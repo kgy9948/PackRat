@@ -92,13 +92,17 @@ namespace NowKit
             if (key == null || (!_pages.ContainsKey(key) && !_cards.ContainsKey(key))) return;
             OnLeavePage(Page);
             Page = _lastPage = key; Nav.SelectedKey = key;
-            Content.SuspendLayout();
-            if (_cur != null) { Content.Controls.Remove(_cur); _cur.Dispose(); }
-            if (_cards.TryGetValue(key, out var b)) _cur = CardHost(b);
-            else { _cur = _pages[key](); _cur.Dock = DockStyle.Fill; }
-            Content.Controls.Add(_cur);
-            Content.ResumeLayout(true);
-            if (_cur.Tag is Action relayout) relayout();
+            // 그리기를 멈춘 채 페이지를 바꾸고 한 번에 그림 (바꾸는 동안 검은 칸 · 회색 칸이 보이지 않게)
+            NoFlicker.Freeze(Content, () =>
+            {
+                Content.SuspendLayout();
+                if (_cur != null) { Content.Controls.Remove(_cur); _cur.Dispose(); }
+                if (_cards.TryGetValue(key, out var b)) _cur = CardHost(b);
+                else { _cur = _pages[key](); _cur.Dock = DockStyle.Fill; }
+                Content.Controls.Add(_cur);
+                Content.ResumeLayout(true);
+                if (_cur.Tag is Action relayout) relayout();
+            });
         }
         protected virtual void OnLeavePage(string key) { }
         public void RefreshPage() { if (Page != null) ShowPage(Page); }
