@@ -1,0 +1,562 @@
+package com.namulabs.zipnow
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import android.system.Os
+import android.system.OsConstants
+import com.github.junrar.Archive
+import com.github.junrar.exception.CrcErrorException
+import com.github.junrar.exception.UnsupportedRarEncryptedException
+import com.github.junrar.exception.UnsupportedRarV5Exception
+import com.github.junrar.io.SeekableReadOnlyByteChannel
+import com.github.junrar.volume.Volume
+import com.github.junrar.volume.VolumeManager
+import net.lingala.zip4j.exception.ZipException
+import org.apache.commons.compress.PasswordRequiredException
+import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import org.apache.commons.compress.archivers.sevenz.SevenZMethod
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipFile
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
+import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.Closeable
+import java.io.EOFException
+import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.channels.SeekableByteChannel
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
+import java.util.zip.CRC32
+
+enum class Fmt(val label: String, val ext: String, val mime: String) {
+    ZIP("ZIP", "zip", "application/zip"),
+    SEVENZ("7z", "7z", "application/x-7z-compressed"),
+    TGZ("tar.gz", "tar.gz", "application/gzip"),
+    TXZ("tar.xz", "tar.xz", "application/x-xz"),
+    TBZ2("tar.bz2", "tar.bz2", "application/x-bzip2"),
+    TAR("tar", "tar", "application/x-tar"),
+    GZ("gz", "gz", "application/gzip"),
+    XZ("xz", "xz", "application/x-xz"),
+    BZ2("bz2", "bz2", "application/x-bzip2"),
+    RAR("RAR", "rar", "application/vnd.rar"),
+    RAR5("RAR5", "rar", "application/vnd.rar"),
+    ZSTD("zst", "zst", "application/zstd"),
+    UNKNOWN("?", "", "application/octet-stream");
+
+    companion object { val creatable = listOf(ZIP, SEVENZ, TGZ, TXZ, TBZ2, TAR) }
+}
+
+/** 압축 파일 안의 항목 하나. path 는 안전하게 다듬은 상대 경로 ("/" 구분, 앞뒤 "/" 없음) */
+class Entry(val path: String, val dir: Boolean, val size: Long, val packed: Long, val time: Long, val encrypted: Boolean)
+
+class ArchiveInfo(
+    val uri: Uri, val name: String, val size: Long, val fmt: Fmt, val entries: List<Entry>,
+    val encrypted: Boolean, val cp949: Boolean, @Volatile var password: String?,
+) {
+    val files get() = entries.count { !it.dir }
+    val unpacked get() = entries.sumOf { if (it.dir || it.size < 0) 0L else it.size }
+}
+
+/* ───────────── 이름 · 경로 ───────────── */
+
+val CP949: Charset = listOf("x-windows-949", "windows-949", "MS949", "CP949", "EUC-KR")
+    .firstNotNullOfOrNull { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
+
+/** UTF-8 표시가 없는 ZIP 이름: 올바른 UTF-8 이면 UTF-8, 아니면 옛 한국어(CP949) */
+fun decodeName(raw: ByteArray): Pair<String, Boolean> = try {
+    Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(raw)).toString() to false
+} catch (e: CharacterCodingException) {
+    String(raw, CP949) to true
+}
+
+/** ../ · 절대 경로 · 쓸 수 없는 글자를 걸러낸 상대 경로 (Zip Slip 방지) */
+fun cleanPath(p: String): String? {
+    val parts = p.replace('\\', '/').split('/')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && it != "." && it != ".." }
+        .map { s -> buildString { s.forEach { c -> append(if (c < ' ' || c in "\":*?<>|") '_' else c) } }.trimEnd('.').ifEmpty { "_" } }
+    return parts.joinToString("/").ifEmpty { null }
+}
+
+fun baseName(name: String): String {
+    val l = name.lowercase()
+    for (e in listOf(".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tgz", ".txz", ".tbz2", ".tbz", ".zip", ".7z", ".rar", ".tar", ".gz", ".xz", ".bz2", ".zst"))
+        if (l.endsWith(e) && name.length > e.length) return name.substring(0, name.length - e.length)
+    return name.substringBeforeLast('.').ifEmpty { name }
+}
+
+fun displayName(ctx: Context, uri: Uri): Pair<String, Long> {
+    var name: String? = null; var size = -1L
+    runCatching {
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                name = c.getString(0)
+                if (!c.isNull(1)) size = c.getLong(1)
+            }
+        }
+    }
+    if (name == null) name = uri.lastPathSegment?.substringAfterLast('/')
+    return (name ?: "archive") to size
+}
+
+/* ───────────── 형식 알아내기 ───────────── */
+
+private fun ByteArray.starts(vararg b: Int) = size >= b.size && b.indices.all { this[it] == b[it].toByte() }
+
+private fun readHead(i: InputStream, n: Int): ByteArray {
+    val b = ByteArray(n); var r = 0
+    while (r < n) { val k = i.read(b, r, n - r); if (k <= 0) break; r += k }
+    return b.copyOf(r)
+}
+
+fun detect(ctx: Context, uri: Uri, name: String): Fmt {
+    val head = ctx.contentResolver.openInputStream(uri)!!.use { readHead(it, 512) }
+    fun inner(kind: Fmt, tar: Fmt): Fmt = runCatching {
+        ctx.contentResolver.openInputStream(uri)!!.use { raw ->
+            val h = readHead(decompress(kind, BufferedInputStream(raw)), 512)
+            if (h.size >= 263 && TarArchiveInputStream.matches(h, h.size)) tar else kind
+        }
+    }.getOrDefault(kind)
+    val l = name.lowercase()
+    return when {
+        head.starts(0x50, 0x4B, 0x03, 0x04) || head.starts(0x50, 0x4B, 0x05, 0x06) || head.starts(0x50, 0x4B, 0x07, 0x08) -> Fmt.ZIP
+        head.starts(0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C) -> Fmt.SEVENZ
+        head.starts(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00) -> Fmt.RAR5
+        head.starts(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00) -> Fmt.RAR
+        head.starts(0x1F, 0x8B) -> inner(Fmt.GZ, Fmt.TGZ)
+        head.starts(0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00) -> inner(Fmt.XZ, Fmt.TXZ)
+        head.starts(0x42, 0x5A, 0x68) -> inner(Fmt.BZ2, Fmt.TBZ2)
+        head.starts(0x28, 0xB5, 0x2F, 0xFD) -> Fmt.ZSTD
+        head.size >= 263 && TarArchiveInputStream.matches(head, head.size) -> Fmt.TAR
+        l.endsWith(".zip") || l.endsWith(".jar") || l.endsWith(".apk") -> Fmt.ZIP   // 앞에 다른 데이터가 붙은 ZIP
+        l.endsWith(".tar") -> Fmt.TAR
+        else -> Fmt.UNKNOWN
+    }
+}
+
+private fun decompress(f: Fmt, i: InputStream): InputStream = when (f) {
+    Fmt.GZ, Fmt.TGZ -> GzipCompressorInputStream(i, true)
+    Fmt.XZ, Fmt.TXZ -> XZCompressorInputStream(i, true)
+    Fmt.BZ2, Fmt.TBZ2 -> BZip2CompressorInputStream(i, true)
+    else -> i
+}
+
+/* ───────────── 임의 접근 (ZIP · 7z · RAR) ───────────── */
+
+/** 고른 파일을 앞뒤로 오가며 읽기. 진짜 파일이면 그대로, 파이프 · 클라우드면 임시 파일로 복사 */
+class Seek(val ch: SeekableByteChannel, private val closers: List<Closeable>, private val temp: File?) : Closeable {
+    override fun close() { closers.forEach { runCatching { it.close() } }; temp?.delete() }
+}
+
+fun openSeek(ctx: Context, uri: Uri, prog: Prog?): Seek {
+    try {
+        val pfd = ctx.contentResolver.openFileDescriptor(uri, "r")
+        if (pfd != null) {
+            if (OsConstants.S_ISREG(Os.fstat(pfd.fileDescriptor).st_mode)) {
+                val fis = FileInputStream(pfd.fileDescriptor)
+                val ch = fis.channel; ch.position(0)
+                return Seek(ch, listOf(fis, pfd), null)
+            }
+            pfd.close()
+        }
+    } catch (e: SecurityException) { throw e } catch (e: Exception) { /* 아래에서 복사 */ }
+    val f = File.createTempFile("zn-", ".tmp", ctx.cacheDir)
+    try {
+        prog?.phase = t("임시 파일로 복사하는 중", "Copying to a temp file")
+        ctx.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { o -> copy(i, o, prog) } }
+        val raf = RandomAccessFile(f, "r")
+        return Seek(raf.channel, listOf(raf), f)
+    } catch (e: Throwable) { f.delete(); throw e }
+}
+
+/** junrar 가 우리 채널을 읽게 하는 다리 */
+private class RarChannel(private val ch: SeekableByteChannel) : SeekableReadOnlyByteChannel {
+    private var pos = 0L
+    private val one = ByteArray(1)
+    override fun getPosition() = pos
+    override fun setPosition(p: Long) { pos = p }
+    override fun read(): Int = if (read(one, 0, 1) <= 0) -1 else one[0].toInt() and 0xFF
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        val bb = ByteBuffer.wrap(b, off, len)
+        val n = if (ch is FileChannel) ch.read(bb, pos) else synchronized(ch) { ch.position(pos); ch.read(bb) }
+        if (n > 0) pos += n
+        return n
+    }
+    override fun readFully(b: ByteArray, len: Int): Int {
+        var r = 0
+        while (r < len) { val n = read(b, r, len - r); if (n <= 0) throw EOFException(); r += n }
+        return len
+    }
+    override fun close() {}
+}
+
+internal fun openRar(seek: Seek, password: String?): Archive {
+    val length = seek.ch.size()
+    val vm = object : VolumeManager {
+        override fun nextVolume(archive: Archive, last: Volume?): Volume? = if (last != null) null else object : Volume {
+            override fun getChannel(): SeekableReadOnlyByteChannel = RarChannel(seek.ch)
+            override fun getLength() = length
+            override fun getArchive() = archive
+        }
+    }
+    return Archive(vm, null, password)
+}
+
+/* ───────────── 목록 ───────────── */
+
+private fun zipEntryOf(ze: ZipArchiveEntry): Pair<Entry?, Boolean> {
+    val (name, cp) = if (ze.nameSource == ZipArchiveEntry.NameSource.NAME) decodeName(ze.rawName ?: ze.name.toByteArray()) else ze.name to false
+    val p = cleanPath(name) ?: return null to cp
+    return Entry(p, ze.isDirectory, ze.size, ze.compressedSize, ze.time, ze.generalPurposeBit.usesEncryption()) to cp
+}
+
+private fun openZip(seek: Seek): ZipFile = ZipFile.builder().setSeekableByteChannel(seek.ch).setUseUnicodeExtraFields(true).get()
+
+private fun open7z(seek: Seek, name: String, pw: String?): SevenZFile {
+    val b = SevenZFile.builder().setSeekableByteChannel(seek.ch).setDefaultName(baseName(name)).setUseDefaultNameForUnnamedEntries(true)
+    if (pw != null) b.setPassword(pw.toCharArray())
+    return b.get()
+}
+
+fun singleName(archive: String): String {
+    val b = baseName(archive)
+    return if (b == archive) "$archive.out" else b
+}
+
+class Unsupported(msg: String) : IOException(msg)
+
+/** 압축 파일을 열어 항목 목록 만들기 */
+fun list(ctx: Context, uri: Uri, password: String?, prog: Prog): ArchiveInfo {
+    val (name, size) = displayName(ctx, uri)
+    prog.phase = t("여는 중", "Opening"); prog.cur = name
+    val fmt = detect(ctx, uri, name)
+    val out = ArrayList<Entry>()
+    var cp949 = false
+    when (fmt) {
+        Fmt.ZIP -> openSeek(ctx, uri, prog).use { s ->
+            openZip(s).use { zf ->
+                for (ze in zf.entries.toList()) { prog.check(); val (e, cp) = zipEntryOf(ze); if (cp) cp949 = true; e?.let { out += it } }
+            }
+        }
+        Fmt.SEVENZ -> openSeek(ctx, uri, prog).use { s ->
+            try {
+                open7z(s, name, password).use { sz ->
+                    for (ze in sz.entries) {
+                        val p = cleanPath(ze.name ?: baseName(name)) ?: continue
+                        val enc = runCatching { ze.contentMethods?.any { it.method == SevenZMethod.AES256SHA256 } == true }.getOrDefault(false)
+                        out += Entry(p, ze.isDirectory, if (ze.isDirectory) 0 else ze.size, -1, if (ze.hasLastModifiedDate) ze.lastModifiedDate.time else 0, enc)
+                    }
+                }
+            } catch (e: PasswordRequiredException) { throw NeedPassword(false) }
+            catch (e: IOException) { if (password != null && e !is CancelledIO) throw NeedPassword(true) else throw e }
+        }
+        Fmt.RAR -> openSeek(ctx, uri, prog).use { s ->
+            try {
+                openRar(s, password).use { ar ->
+                    if (ar.isEncrypted && password == null) throw NeedPassword(false)    // 헤더까지 암호화된 RAR
+                    for (fh in ar.fileHeaders) {
+                        val p = cleanPath(fh.fileName) ?: continue
+                        out += Entry(p, fh.isDirectory, fh.fullUnpackSize, fh.fullPackSize, fh.mTime?.time ?: 0, fh.isEncrypted)
+                    }
+                }
+            } catch (e: UnsupportedRarV5Exception) { throw rar5() }
+            catch (e: UnsupportedRarEncryptedException) { throw NeedPassword(password != null) }
+        }
+        Fmt.RAR5 -> throw rar5()
+        Fmt.ZSTD -> throw Unsupported(t("zstd(.zst) 압축 파일은 아직 열 수 없습니다.", "zstd (.zst) archives can't be opened yet."))
+        Fmt.UNKNOWN -> throw Unsupported(t("압축 파일이 아니거나 모르는 형식입니다.", "Not an archive, or an unknown format."))
+        Fmt.GZ, Fmt.XZ, Fmt.BZ2 -> out += Entry(cleanPath(singleName(name)) ?: "file", false, -1, size, 0, false)
+        Fmt.TAR, Fmt.TGZ, Fmt.TXZ, Fmt.TBZ2 -> {
+            prog.total = size; prog.phase = t("목록 읽는 중", "Reading the list")
+            ctx.contentResolver.openInputStream(uri)!!.use { raw ->
+                val tin = TarArchiveInputStream(decompress(fmt, BufferedInputStream(CountIn(raw, prog), 1 shl 16)), "UTF-8")
+                while (true) {
+                    val te = tin.nextEntry ?: break
+                    if (!te.isDirectory && !te.isFile) continue
+                    val p = cleanPath(te.name) ?: continue
+                    out += Entry(p, te.isDirectory, if (te.isDirectory) 0 else te.size, -1, te.modTime?.time ?: 0, false)
+                }
+            }
+        }
+    }
+    val enc = out.any { it.encrypted }
+    return ArchiveInfo(uri, name, size, fmt, out, enc, cp949, password)
+}
+
+private fun rar5() = Unsupported(t(
+    "RAR5 형식은 아직 풀 수 없습니다 (RAR4 까지 지원). PC 의 ZipNow 나 7-Zip 으로 풀어 주세요.",
+    "RAR5 archives aren't supported yet (RAR4 only). Please extract it with ZipNow on a PC or 7-Zip."))
+
+/* ───────────── 읽기 (풀기 · 검사 공용) ───────────── */
+
+/** pump(out): 항목 데이터를 out 에 쓴다 */
+typealias Sink = suspend (Entry, (OutputStream) -> Unit) -> Unit
+
+private fun isPwError(e: Throwable) = e is ZipException && e.type == ZipException.Type.WRONG_PASSWORD
+
+/** 원하는 항목만 순서대로 읽어 sink 에 넘긴다 */
+suspend fun read(ctx: Context, info: ArchiveInfo, password: String?, want: (Entry) -> Boolean, prog: Prog, sink: Sink) {
+    when (info.fmt) {
+        Fmt.ZIP -> if (info.entries.any { it.encrypted && want(it) }) readZipEncrypted(ctx, info, password, want, prog, sink)
+                   else openSeek(ctx, info.uri, prog).use { s ->
+            openZip(s).use { zf ->
+                for (ze in zf.entriesInPhysicalOrder.toList()) {
+                    val e = zipEntryOf(ze).first ?: continue
+                    if (!want(e)) continue
+                    prog.cur = e.path
+                    sink(e) { out ->
+                        if (!e.dir) zf.getInputStream(ze).use { i ->
+                            val crc = CRC32(); val buf = ByteArray(1 shl 16)
+                            while (true) { val n = i.read(buf); if (n < 0) break; crc.update(buf, 0, n); out.write(buf, 0, n) }
+                            if (ze.crc >= 0 && crc.value != ze.crc) throw EntryError(e.path + t(" — CRC 가 맞지 않습니다 (손상됨)", " — CRC mismatch (damaged)"))
+                        }
+                    }
+                }
+            }
+        }
+        Fmt.SEVENZ -> openSeek(ctx, info.uri, prog).use { s ->
+            val pw = password ?: info.password
+            try {
+                open7z(s, info.name, pw).use { sz ->
+                    val ins = object : InputStream() {
+                        override fun read(): Int = sz.read()
+                        override fun read(b: ByteArray, off: Int, len: Int): Int = sz.read(b, off, len)
+                    }
+                    while (true) {
+                        val ze = sz.nextEntry ?: break
+                        val p = cleanPath(ze.name ?: baseName(info.name)) ?: continue
+                        val e = Entry(p, ze.isDirectory, ze.size, -1, 0, false)
+                        if (!want(e)) continue
+                        prog.cur = e.path
+                        sink(e) { out ->
+                            if (!e.dir) try { copy(ins, out, prog) } catch (x: IOException) {
+                                // 7z 는 암호가 틀리면 풀린 데이터가 깨져서 여기서 드러난다
+                                if (x is CancelledIO || x is EntryError) throw x
+                                if (x is PasswordRequiredException) throw NeedPassword(false)
+                                if (pw != null && info.encrypted) throw NeedPassword(true)
+                                throw x
+                            }
+                        }
+                    }
+                }
+            } catch (e: PasswordRequiredException) { throw NeedPassword(false) }
+        }
+        Fmt.RAR -> openSeek(ctx, info.uri, prog).use { s ->
+            try {
+                openRar(s, password ?: info.password).use { ar ->
+                    for (fh in ar.fileHeaders) {
+                        val p = cleanPath(fh.fileName) ?: continue
+                        val e = Entry(p, fh.isDirectory, fh.fullUnpackSize, fh.fullPackSize, 0, fh.isEncrypted)
+                        if (!want(e)) continue
+                        if (e.encrypted && password == null && info.password == null) throw NeedPassword(false)
+                        prog.cur = e.path
+                        sink(e) { out ->
+                            if (!e.dir) try { ar.extractFile(fh, out) }
+                            catch (x: CrcErrorException) { throw if (e.encrypted) NeedPassword(true) else EntryError(e.path + t(" — CRC 가 맞지 않습니다 (손상됨)", " — CRC mismatch (damaged)")) }
+                            catch (x: com.github.junrar.exception.RarException) { if (prog.cancelled) throw CancelledIO(); throw IOException(x.message ?: "RAR", x) }
+                        }
+                    }
+                }
+            } catch (e: UnsupportedRarV5Exception) { throw rar5() }
+            catch (e: UnsupportedRarEncryptedException) { throw NeedPassword(password != null) }
+        }
+        Fmt.GZ, Fmt.XZ, Fmt.BZ2, Fmt.TAR, Fmt.TGZ, Fmt.TXZ, Fmt.TBZ2 -> {
+            prog.countOut = false; prog.total = info.size
+            ctx.contentResolver.openInputStream(info.uri)!!.use { raw ->
+                val dec = decompress(info.fmt, BufferedInputStream(CountIn(raw, prog), 1 shl 16))
+                if (info.fmt == Fmt.GZ || info.fmt == Fmt.XZ || info.fmt == Fmt.BZ2) {
+                    val e = info.entries.first()
+                    if (want(e)) { prog.cur = e.path; sink(e) { out -> copy(dec, out, prog) } }
+                } else {
+                    val tin = TarArchiveInputStream(dec, "UTF-8")
+                    while (true) {
+                        val te = tin.nextEntry ?: break
+                        if (!te.isDirectory && !te.isFile) continue
+                        val p = cleanPath(te.name) ?: continue
+                        val e = Entry(p, te.isDirectory, te.size, -1, 0, false)
+                        if (!want(e)) continue
+                        prog.cur = e.path
+                        sink(e) { out -> if (!e.dir) copy(tin, out, prog) }
+                    }
+                }
+            }
+        }
+        else -> throw Unsupported(info.fmt.label)
+    }
+}
+
+/** 암호 걸린 ZIP: zip4j 로 앞에서부터 읽기 (AES-256 · ZipCrypto) */
+private suspend fun readZipEncrypted(ctx: Context, info: ArchiveInfo, password: String?, want: (Entry) -> Boolean, prog: Prog, sink: Sink) {
+    val pw = password ?: info.password ?: throw NeedPassword(false)
+    val cs = if (info.cp949) CP949 else Charsets.UTF_8
+    ctx.contentResolver.openInputStream(info.uri)!!.use { raw ->
+        val zis = net.lingala.zip4j.io.inputstream.ZipInputStream(BufferedInputStream(raw, 1 shl 16), pw.toCharArray(), cs)
+        try {
+            while (true) {
+                val h = zis.nextEntry ?: break
+                val p = cleanPath(h.fileName) ?: continue
+                val e = Entry(p, h.isDirectory, h.uncompressedSize, h.compressedSize, 0, h.isEncrypted)
+                if (!want(e)) continue
+                prog.cur = e.path
+                sink(e) { out ->
+                    if (!e.dir) try { copy(zis, out, prog) } catch (x: ZipException) {
+                        if (isPwError(x)) throw NeedPassword(true)
+                        throw EntryError(e.path + " — " + (x.message ?: "CRC"))
+                    }
+                }
+            }
+        } catch (x: ZipException) {
+            if (isPwError(x)) throw NeedPassword(true) else throw x
+        }
+    }
+}
+
+/* ───────────── 풀 곳 (SAF 폴더) ───────────── */
+
+/** 고른 폴더(트리) 안에 폴더 · 파일 만들기. 같은 이름은 묻기 · 덮어쓰기 · 건너뛰기 · 이름 바꾸기 */
+class SafDest(private val ctx: Context, private val tree: Uri) {
+    private class Node(val uri: Uri, val dir: Boolean)
+    private val cr = ctx.contentResolver
+    private val rootDoc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+    private val dirs = HashMap<String, Uri>().apply { put("", rootDoc) }
+    private val kids = HashMap<String, HashMap<String, Node>>()
+    private var always: Clash? = null
+    var written = 0; private set
+    var skipped = 0; private set
+    val created = ArrayList<Uri>()
+
+    private fun children(path: String, dirUri: Uri): HashMap<String, Node> = kids.getOrPut(path) {
+        val m = HashMap<String, Node>()
+        val q = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(dirUri))
+        runCatching {
+            cr.query(q, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE), null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val nm = c.getString(1) ?: continue
+                    m[nm.lowercase()] = Node(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)), c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR)
+                }
+            }
+        }
+        m
+    }
+
+    private fun unique(parent: String, name: String): String {
+        val m = children(parent, dirs[parent]!!)
+        val dot = name.lastIndexOf('.').let { if (it <= 0) name.length else it }
+        val stem = name.substring(0, dot); val ext = name.substring(dot)
+        var i = 2
+        while (true) { val n = "$stem ($i)$ext"; if (!m.containsKey(n.lowercase())) return n; i++ }
+    }
+
+    private fun create(parent: String, mime: String, name: String, dir: Boolean): Uri {
+        val pUri = dirs[parent]!!
+        val u = DocumentsContract.createDocument(cr, pUri, mime, name) ?: throw IOException(t("만들 수 없음: ", "Can't create: ") + name)
+        children(parent, pUri)[name.lowercase()] = Node(u, dir)
+        if (parent.isEmpty()) created += u
+        return u
+    }
+
+    fun dir(path: String): Uri {
+        dirs[path]?.let { return it }
+        val parent = path.substringBeforeLast('/', "")
+        val name = path.substringAfterLast('/')
+        val pUri = dir(parent)
+        val ex = children(parent, pUri)[name.lowercase()]
+        val u = if (ex != null && ex.dir) ex.uri
+                else create(parent, DocumentsContract.Document.MIME_TYPE_DIR, if (ex != null) unique(parent, name) else name, true)
+        dirs[path] = u
+        return u
+    }
+
+    /** 새 폴더 (이미 있으면 "이름 (2)") */
+    fun newDir(name: String): String {
+        val n = if (children("", rootDoc).containsKey(name.lowercase())) unique("", name) else name
+        dir(n); return n
+    }
+
+    /** null = 건너뜀 */
+    suspend fun file(path: String): OutputStream? {
+        val parent = path.substringBeforeLast('/', "")
+        val name = path.substringAfterLast('/')
+        val pUri = dir(parent)
+        val ex = children(parent, pUri)[name.lowercase()]
+        var target: Uri? = null
+        var nm = name
+        if (ex != null) {
+            val c = always ?: Work.askClash(path).let { (c, all) -> if (all) always = c; c }
+            when (c) {
+                Clash.SKIP -> { skipped++; return null }
+                Clash.OVERWRITE -> if (!ex.dir) target = ex.uri else nm = unique(parent, name)
+                Clash.RENAME -> nm = unique(parent, name)
+            }
+        }
+        val os = if (target != null) (runCatching { cr.openOutputStream(target, "wt") }.getOrNull() ?: cr.openOutputStream(target, "w"))
+                 else cr.openOutputStream(create(parent, "application/octet-stream", nm, false), "w")
+        written++
+        return os ?: throw IOException(t("쓸 수 없음: ", "Can't write: ") + path)
+    }
+}
+
+/* ───────────── 풀기 · 검사 ───────────── */
+
+/**
+ * 풀기. selection == null 이면 모두 (똑똑하게: 맨 위 항목이 하나면 그 자리에, 여럿이면 새 폴더에).
+ * selection 이 있으면 base 폴더 기준 상대 경로로 고른 폴더에 바로 푼다.
+ */
+suspend fun extract(ctx: Context, info: ArchiveInfo, password: String?, tree: Uri, selection: Set<String>?, base: String, prog: Prog): Outcome {
+    val want: (Entry) -> Boolean = if (selection == null) { _ -> true } else { e -> selection.any { s -> e.path == s || e.path.startsWith("$s/") } }
+    val wanted = info.entries.filter(want)
+    prog.total = wanted.sumOf { if (it.dir || it.size < 0) 0L else it.size }.takeIf { it > 0 } ?: -1
+    prog.phase = t("푸는 중", "Extracting")
+    val dest = SafDest(ctx, tree)
+    var prefix = ""
+    if (selection == null) {
+        val tops = info.entries.map { it.path.substringBefore('/') }.toSet()
+        if (tops.size > 1) prefix = dest.newDir(baseName(info.name)) + "/"
+    }
+    val errors = ArrayList<String>()
+    read(ctx, info, password, want, prog) { e, pump ->
+        val rel = prefix + (if (base.isNotEmpty() && e.path.startsWith("$base/")) e.path.substring(base.length + 1) else e.path)
+        if (e.dir) { dest.dir(rel); return@read }
+        val os = dest.file(rel) ?: return@read
+        try {
+            BufferedOutputStream(CountOut(os, prog), 1 shl 16).use { pump(it) }
+        } catch (x: EntryError) { errors += x.message ?: rel }
+    }
+    val where = prefix.trimEnd('/').ifEmpty { null }
+    val msg = buildString {
+        append(t("파일 ${dest.written}개를 풀었습니다", "Extracted ${dest.written} files"))
+        if (dest.skipped > 0) append(t(" · ${dest.skipped}개 건너뜀", " · skipped ${dest.skipped}"))
+        if (where != null) append(t("\n새 폴더: $where", "\nNew folder: $where"))
+    }
+    return Outcome(errors.isEmpty(), if (errors.isEmpty()) t("풀기 완료", "Extracted") else t("일부 항목에 문제가 있습니다", "Some items had problems"), msg, errors)
+}
+
+suspend fun test(ctx: Context, info: ArchiveInfo, password: String?, prog: Prog): Outcome {
+    prog.total = info.unpacked.takeIf { it > 0 } ?: -1
+    prog.phase = t("검사하는 중", "Testing")
+    val errors = ArrayList<String>()
+    var n = 0
+    read(ctx, info, password, { true }, prog) { e, pump ->
+        if (e.dir) return@read
+        try { pump(CountOut(NullOut, prog)); n++ }
+        catch (x: EntryError) { errors += x.message ?: e.path }
+        catch (x: IOException) { if (prog.cancelled || x is NeedPassword) throw x; errors += e.path + " — " + (x.message ?: x.javaClass.simpleName) }
+    }
+    return if (errors.isEmpty()) Outcome(true, t("문제 없음", "No errors found"), t("파일 ${n}개를 모두 확인했습니다.", "All $n files checked OK."))
+           else Outcome(false, t("손상된 항목이 있습니다", "Damaged items found"), t("${errors.size}개 항목에 오류", "${errors.size} items failed"), errors)
+}

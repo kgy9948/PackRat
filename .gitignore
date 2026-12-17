@@ -4,3 +4,19 @@ obj/
 out/
 *.user
 .vs/
+
+# Android (android/)
+android/**/build/
+android/.gradle/
+android/.kotlin/
+android/**/.cxx/
+android/.idea/
+*.apk
+*.aab
+# local / secret files - never publish
+android/local.properties
+android/signing/
+android/keystore/
+*.jks
+*.keystore
+keystore.properties
