@@ -61,20 +61,30 @@ namespace NowKit
         static Dictionary<string, object> _set;
         static readonly object SetLock = new object();
         static string SetPath => Path.Combine(DataDir, "settings.json");
+        // 다른 프로세스 (명령 줄 · 관리자로 다시 실행 · 스트리밍 서버가 부른 PlayNow) 가 바꾼 값도 보이게:
+        // 파일이 바뀌었으면 다시 읽음 (0.5초에 한 번만 확인). 저장 전에도 다시 읽어 남의 값을 덮어쓰지 않음.
+        static DateTime _setTime; static int _setCheck;
         static Dictionary<string, object> S
         {
             get
             {
-                if (_set != null) return _set;
-                try { _set = File.Exists(SetPath) ? MiniJson.Obj(MiniJson.Parse(File.ReadAllText(SetPath, Encoding.UTF8))) : null; } catch { _set = null; }
-                return _set ?? (_set = new Dictionary<string, object>());
+                if (_set != null && Environment.TickCount - _setCheck < 500) return _set;
+                _setCheck = Environment.TickCount;
+                DateTime t = DateTime.MinValue;
+                try { if (File.Exists(SetPath)) t = File.GetLastWriteTimeUtc(SetPath); } catch { }
+                if (_set != null && t == _setTime) return _set;
+                Dictionary<string, object> d = null;
+                try { d = File.Exists(SetPath) ? MiniJson.Obj(MiniJson.Parse(File.ReadAllText(SetPath, Encoding.UTF8))) : null; } catch { d = null; }
+                if (d != null || _set == null) _set = d ?? new Dictionary<string, object>();   // 읽다 실패하면 (쓰는 중) 지금 것을 유지
+                _setTime = t;
+                return _set;
             }
         }
         public static string Get(string k, string def = "") { lock (SetLock) return S.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : def; }
         public static bool GetBool(string k, bool def) { lock (SetLock) return S.TryGetValue(k, out var v) && v is bool b ? b : def; }
         public static double GetNum(string k, double def) { lock (SetLock) return S.TryGetValue(k, out var v) && v is double d ? d : def; }
         public static object GetRaw(string k) { lock (SetLock) return S.TryGetValue(k, out var v) ? v : null; }
-        public static void Set(string k, object v) { lock (SetLock) { if (v is int i) v = (double)i; else if (v is long l) v = (double)l; if (v == null) S.Remove(k); else S[k] = v; Save(); } }
+        public static void Set(string k, object v) { lock (SetLock) { _setCheck -= 1000; if (v is int i) v = (double)i; else if (v is long l) v = (double)l; if (v == null) S.Remove(k); else S[k] = v; Save(); } }
         static void Save()
         {
             try
@@ -82,6 +92,7 @@ namespace NowKit
                 string tmp = SetPath + ".tmp";
                 File.WriteAllText(tmp, MiniJson.Write(S), new UTF8Encoding(false));
                 if (File.Exists(SetPath)) File.Replace(tmp, SetPath, null); else File.Move(tmp, SetPath);
+                try { _setTime = File.GetLastWriteTimeUtc(SetPath); } catch { }   // our own write is not "changed by someone else"
             }
             catch (Exception ex) { Log("설정 저장 실패: " + ex.Message); }
         }
