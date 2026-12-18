@@ -20,6 +20,7 @@
 - 실험실 (기본 꺼짐): 🧪 받은 압축 파일 자동으로 풀기 · 🧪 내용을 보고 저장만 하기 · 🧪 안에 든 압축 파일도 풀기 · 🧪 Ctrl+V 로 바로 압축
 - 관리자 권한은 쓸 수 없는 폴더에 풀 때만 요청
 - 심플 다크 / 심플 라이트(시스템 따름), 한국어 / English, 자체 자동 업데이트
+- 처음 설정 마법사: 모양 · 탐색기 연결 · 업데이트 · 압축 · 풀기 · 실험실을 한 단계씩 (건너뛰기 가능, 설정 › 처음 설정 다시)
 - 설정 › 정보: 버그 리포트(개인정보를 가린 로그 ZIP + 요약이 채워진 메일) · 이메일 · X · 후원
 
 ## 속도 (예시: 12스레드 i5-12400F, 657 MB · 파일 2,008개)
@@ -62,6 +63,6 @@ zipnow formats
 공용 코드 `src\Kit` 는 NowKit(NAMU.LABS 공용 UI · 업데이트 · CLI)에서 옵니다.
 
 ## English
-ZipNow is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It can convert between formats, leave out names by pattern, verify right after compressing and optionally move originals to the Recycle Bin, plus opt-in Labs features (auto-extract downloads, store-by-content, nested extraction, Ctrl+V to compress). It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. Windows 10/11.
+ZipNow is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It can convert between formats, leave out names by pattern, verify right after compressing and optionally move originals to the Recycle Bin, plus opt-in Labs features (auto-extract downloads, store-by-content, nested extraction, Ctrl+V to compress). It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. A short, skippable first-run setup wizard (also in Settings › Run setup again) walks through look, Explorer integration, updates, compression, extraction and Labs. Windows 10/11.
 
 MIT License · NAMU.LABS

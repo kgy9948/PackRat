@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0 (2026-12-18) — 처음 설정 · First-run setup
+- 새 기능: **처음 설정 마법사** (PC · 안드로이드). 처음 켤 때 한 번만 단계별로 보여 주고, 중간에 닫아도 · 업데이트 뒤에도 다시 뜨지 않습니다. 모든 단계를 건너뛸 수 있고(모두 건너뛰기), 아무것도 안 바꾸면 지금 기본값 그대로입니다. 설정 › **처음 설정 다시** 로 언제든 다시 엽니다
+- PC 단계: ① 모양 (테마 자동 / 심플 라이트 / 심플 다크, 언어 자동 / 한국어 / English — 바로 적용) → ② 탐색기 · 업데이트 (오른쪽 클릭 메뉴 · 보내기 · 연결 프로그램, 자동 확인 · 자동 설치) → ③ 압축 (형식 · 수준 · 여러 개를 놓으면 · 압축한 뒤 검사) → ④ 풀기 (풀 위치 · 같은 이름 · 푼 뒤 폴더 열기) → ⑤ 실험실 (시스템을 바꾸는 것은 원래 경고 · 관리자 권한을 그대로 거침) → ⑥ 준비 완료 (고른 내용 요약 · 쓰는 법). 키보드: Enter · Alt+→ 다음, Alt+← 이전, Esc 닫기
+- 안드로이드 단계: ① 모양 (테마 · **언어 고르기** 새로 추가) → ② 파일 접근 (모든 파일 접근(권장) 또는 저장소마다 폴더 하나, 진행 알림) → ③ 압축 (기본 형식 · 수준) → ④ 파일 탐색기 (정렬 · 숨김 파일 보기) → ⑤ 실험실 → ⑥ 준비 완료
+- 안드로이드: 설정 › 화면에 언어(자동 · 한국어 · English), 파일 탐색기의 정렬 · 숨김 파일 보기를 기억합니다
+---
+- New: **first-run setup wizard** (PC and Android). Shown once on first launch, step by step; closing it midway or updating won't bring it back. Every step can be skipped (Skip all), and changing nothing keeps the current defaults. Reopen it any time from Settings › **Run setup again**
+- PC steps: ① Look (theme Auto / Simple light / Simple dark, language Auto / 한국어 / English — applied right away) → ② Explorer · Updates (right-click menu · Send to · Open with, auto check · auto install) → ③ Compress (format · level · several items · verify after) → ④ Extract (where · same names · open folder afterwards) → ⑤ Labs (system tweaks still go through their original warning and admin prompt) → ⑥ All set (summary · how to use). Keyboard: Enter · Alt+→ next, Alt+← back, Esc close
+- Android steps: ① Look (theme · new **language choice**) → ② File access (All files access (recommended) or one folder per storage, progress notifications) → ③ Compression (default format · level) → ④ File browser (sort · show hidden files) → ⑤ Labs → ⑥ All set
+- Android: Settings › Appearance gets a language choice (Auto · 한국어 · English); the file browser remembers its sort order and hidden-files setting
+
 ## 1.3.1 (2026-12-18) — 업데이트 확인 · Update check
 - 업데이트 확인이 사이트의 releases.json 을 먼저 읽어 GitHub 요청 한도(403)에 덜 걸립니다 (3시간 이내 정보는 그대로 쓰고, 아니면 GitHub 에 물어봄).
 ---

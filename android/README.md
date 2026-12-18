@@ -17,7 +17,8 @@
 - 긴 작업은 진행 알림과 함께 계속됨 (화면 회전 · 다른 앱으로 가도 유지): 진행률 · 지금 파일 · 속도 · 취소
 - **파일 탐색기**: 내부 저장소 · SD 카드 · USB 저장소(OTG)를 이름 · 남은 공간과 함께 보여 주고, 폴더를 둘러보며 그 자리에서 압축 · 여기에 풀기 · 열기 (USB 를 꽂고 뽑으면 바로 반영). '모든 파일 접근' 또는 저장소마다 폴더 하나(SAF)
 - 최근 압축 파일 목록, 설정: 테마(자동 · 라이트 · 다크), 기본 형식 · 수준, 정보
-- 한국어 / English (폰 언어를 따름)
+- 한국어 / English (자동 = 폰 언어, 설정에서 고르기)
+- 처음 설정: 모양 · 파일 접근(모든 파일 접근 / 저장소마다 폴더 하나) · 압축 · 파일 탐색기 · 실험실을 한 단계씩 (건너뛰기 가능, 설정 › 처음 설정 다시)
 
 아직 안 되는 것: RAR5 · zstd(.zst) 풀기, 7z 암호 만들기, 여러 조각(분할) 압축 파일.
 
@@ -41,7 +42,7 @@ Apache Commons Compress (Apache-2.0) · XZ for Java (0BSD) · zip4j (Apache-2.0)
 ## English
 ZipNow for Android compresses files and folders into ZIP (default), 7z, tar.gz, tar.xz, tar.bz2 or tar, with Fast / Normal / Small levels. ZIP without a password is compressed on every core in parallel (ZIP64, UTF-8 names), already-compressed files are stored, and ZIP can be encrypted with AES-256.
 It opens ZIP, 7z, RAR (v4), tar, tar.gz, tar.xz, tar.bz2, gz, xz and bz2: browse the folder tree, extract everything (smart: a single top item goes in place, several go into a new folder) or just the selected items, choose overwrite / skip / rename on name clashes, enter passwords for encrypted archives, auto-detect legacy Korean CP949 ZIP names and test archives for CRC errors.
-A built-in **file browser** shows internal storage, SD cards and USB drives (OTG) with their name and free space (updates when a drive is plugged in or removed); browse folders and compress, extract here or open files in place, with All files access or one folder per storage (SAF). Share files to ZipNow to compress them, or open archives with it from any file manager. Long jobs run with a progress notification, current file, speed and Cancel, and survive rotation. Theme: Auto / Light / Dark; language follows the phone (Korean / English).
+A built-in **file browser** shows internal storage, SD cards and USB drives (OTG) with their name and free space (updates when a drive is plugged in or removed); browse folders and compress, extract here or open files in place, with All files access or one folder per storage (SAF). Share files to ZipNow to compress them, or open archives with it from any file manager. Long jobs run with a progress notification, current file, speed and Cancel, and survive rotation. Theme: Auto / Light / Dark; language: Auto (follows the phone) / Korean / English. A short, skippable first-run setup (also in Settings › Run setup again) covers look, file access (All files access or one folder per storage), compression, the file browser and Labs.
 
 Not yet supported: RAR5 and zstd extraction, creating encrypted 7z, multi-volume archives.
 

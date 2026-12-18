@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-enum class Scr { HOME, COMPRESS, ARCHIVE, SETTINGS, FILES }
+enum class Scr { HOME, COMPRESS, ARCHIVE, SETTINGS, FILES, SETUP }
 
 /** 암호 묻기 */
 class PwAsk(val wrong: Boolean, val onOk: (String) -> Unit)

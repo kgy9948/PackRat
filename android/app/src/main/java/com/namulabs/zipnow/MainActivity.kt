@@ -63,9 +63,9 @@ class Pal(val dark: Boolean, val window: Color, val surface: Color, val border: 
 private fun c(rgb: Long) = Color(0xFF000000 or rgb)
 private val Light = Pal(false, c(0xF5F6FA), c(0xFFFFFF), c(0xE3E5EC), c(0x15171C), c(0x6A6F7E), c(0xE83E74), c(0x2EA043), c(0xD68C00), c(0xD93025))
 private val Dark = Pal(true, c(0x111215), c(0x1B1C21), c(0x2E3038), c(0xECECF1), c(0x9A9CAA), c(0xF2628F), c(0x46D17E), c(0xFFC14D), c(0xFF6B6B))
-private val LocalPal = staticCompositionLocalOf { Dark }
-private val Shape = RoundedCornerShape(16.dp)
-private val Btn = RoundedCornerShape(11.dp)
+internal val LocalPal = staticCompositionLocalOf { Dark }
+internal val Shape = RoundedCornerShape(16.dp)
+internal val Btn = RoundedCornerShape(11.dp)
 
 class MainActivity : ComponentActivity() {
     private val notif = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         val u = r.data?.data ?: return@registerForActivityResult
         val key = Storage.saveSafTree(this, u)
         Storage.refresh(this)
+        if (Ui.screen == Scr.SETUP) { pendingVol = null; Toast.makeText(this, t("허용했습니다", "Allowed"), Toast.LENGTH_SHORT).show(); return@registerForActivityResult }
         val v = Storage.byKey(key)
         if (v == null || !Browser.openVol(this, v))
             Browser.open(Place(key, displayName(this, android.provider.DocumentsContract.buildDocumentUriUsingTree(u, android.provider.DocumentsContract.getTreeDocumentId(u))).first,
@@ -87,6 +88,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openPending() {
         val k = pendingVol ?: return
+        if (Ui.screen == Scr.SETUP) { if (Storage.allAccess) pendingVol = null; return }   // 처음 설정 중에는 탐색기로 넘어가지 않음
         if (!Storage.allAccess) return
         pendingVol = null
         Storage.byKey(k)?.let { Browser.openVol(this, it) }
@@ -111,6 +113,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
+        // 처음 실행: 처음 설정 (파일을 열거나 공유로 들어온 때는 다음에)
+        if (savedInstanceState == null && !Prefs.setupDone && (intent?.action == null || intent.action == Intent.ACTION_MAIN)) Setup.start(Scr.HOME)
         setContent {
             val dark = when (Prefs.theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
             DisposableEffect(dark) {
@@ -130,7 +134,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); Storage.watch(this) }
     override fun onStop() { Storage.unwatch(this); super.onStop() }
     // 권한 화면에서 돌아왔을 수 있다
-    override fun onResume() { super.onResume(); Storage.refresh(this); openPending() }
+    override fun onResume() { super.onResume(); Storage.refresh(this); openPending(); if (Ui.screen == Scr.SETUP) Setup.tick++ }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -180,6 +184,7 @@ private fun Root(act: MainActivity) {
             Scr.ARCHIVE -> { val a = Ui.archive; if (a != null) ArchiveScreen(act, a) else LaunchedEffect(Unit) { Ui.screen = Scr.HOME } }
             Scr.SETTINGS -> SettingsScreen(act)
             Scr.FILES -> FilesScreen(act)
+            Scr.SETUP -> SetupScreen(act)
         }
     }
     // 실험실: 작업 중 화면 켜 두기
@@ -218,7 +223,7 @@ private fun Root(act: MainActivity) {
 /* ───────────── 공통 조각 ───────────── */
 
 @Composable
-private fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPal.current
     Surface(modifier.fillMaxWidth(), shape = Shape, color = p.surface, border = if (p.dark) null else BorderStroke(1.dp, p.border)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
@@ -226,7 +231,7 @@ private fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope
 }
 
 @Composable
-private fun TopBar(title: String, sub: String? = null, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun TopBar(title: String, sub: String? = null, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     val p = LocalPal.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("뒤로", "Back"), tint = p.text) }
@@ -240,10 +245,10 @@ private fun TopBar(title: String, sub: String? = null, onBack: (() -> Unit)?, ac
 }
 
 @Composable
-private fun SectionTitle(s: String) = Text(s, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = LocalPal.current.text)
+internal fun SectionTitle(s: String) = Text(s, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = LocalPal.current.text)
 
 @Composable
-private fun Chips(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+internal fun Chips(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (k, l) -> FilterChip(selected == k, { onSelect(k) }, label = { Text(l) }) }
     }
@@ -322,7 +327,7 @@ private fun BigAction(modifier: Modifier, icon: ImageVector, title: String, sub:
 
 /* ───────────── 저장소 · 파일 탐색기 ───────────── */
 
-private fun volIcon(k: VolKind) = when (k) { VolKind.INTERNAL -> Icons.Outlined.PhoneAndroid; VolKind.SD -> Icons.Outlined.SdCard; VolKind.USB -> Icons.Outlined.Usb }
+internal fun volIcon(k: VolKind) = when (k) { VolKind.INTERNAL -> Icons.Outlined.PhoneAndroid; VolKind.SD -> Icons.Outlined.SdCard; VolKind.USB -> Icons.Outlined.Usb }
 
 @Composable
 private fun StorageSection() {
@@ -409,11 +414,11 @@ private fun FilesScreen(act: MainActivity) {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, t("보기", "View"), tint = p.sub) }
                 DropdownMenu(menu, { menu = false }) {
                     listOf(Sort.NAME to t("이름순", "By name"), Sort.DATE to t("최근 바뀐 순", "Newest first"), Sort.SIZE to t("큰 것부터", "Largest first")).forEach { (k, l) ->
-                        DropdownMenuItem(text = { Text(l) }, onClick = { Browser.sort = k; menu = false },
+                        DropdownMenuItem(text = { Text(l) }, onClick = { Prefs.saveSort(k); menu = false },
                             leadingIcon = { Icon(if (Browser.sort == k) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, null) })
                     }
                     HorizontalDivider()
-                    DropdownMenuItem(text = { Text(t("숨김 파일 보기", "Show hidden files")) }, onClick = { Browser.hidden = !Browser.hidden; menu = false },
+                    DropdownMenuItem(text = { Text(t("숨김 파일 보기", "Show hidden files")) }, onClick = { Prefs.saveHidden(!Browser.hidden); menu = false },
                         leadingIcon = { Icon(if (Browser.hidden) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank, null) })
                     DropdownMenuItem(text = { Text(t("새로 고침", "Refresh")) }, onClick = { Browser.tick++; Storage.refresh(ctx); menu = false },
                         leadingIcon = { Icon(Icons.Filled.Refresh, null) })
@@ -487,7 +492,7 @@ private fun FilesScreen(act: MainActivity) {
 
 /* ───────────── 압축 ───────────── */
 
-private fun levelNames() = listOf(t("빠르게", "Fast"), t("보통", "Normal"), t("작게", "Small"))
+internal fun levelNames() = listOf(t("빠르게", "Fast"), t("보통", "Normal"), t("작게", "Small"))
 
 @Composable
 private fun CompressScreen(act: MainActivity) {
@@ -722,7 +727,15 @@ private fun SettingsScreen(act: MainActivity) {
                 SectionTitle(t("화면", "Appearance"))
                 Chips(listOf("system" to t("자동", "Auto"), "light" to t("라이트", "Light"), "dark" to t("다크", "Dark")), Prefs.theme) { Prefs.saveTheme(it) }
                 Text(t("자동은 폰의 다크 모드를 따릅니다 (심플 라이트 · 심플 다크).", "Auto follows the phone's dark mode (Simple light · Simple dark)."), fontSize = 12.sp, color = p.sub)
-                Text(t("언어: 폰 언어를 따릅니다 (한국어 · English)", "Language: follows the phone (Korean · English)"), fontSize = 12.sp, color = p.sub)
+                SectionTitle(t("언어", "Language"))
+                Chips(listOf("auto" to t("자동", "Auto"), "ko" to "한국어", "en" to "English"), Prefs.lang) { Prefs.saveLang(it) }
+                Text(t("자동은 폰 언어를 따릅니다.", "Auto follows the phone's language."), fontSize = 12.sp, color = p.sub)
+            }
+            Card {
+                SectionTitle(t("처음 설정", "First-run setup"))
+                Text(t("처음 실행할 때 본 설정을 다시 엽니다 — 모양 · 파일 접근 · 압축 · 파일 탐색기 · 실험실 (건너뛰어도 됨).",
+                       "Opens the first-run setup again — look, file access, compression, file browser, Labs (skippable)."), fontSize = 12.sp, color = p.sub)
+                OutlinedButton(onClick = { Setup.start(Scr.SETTINGS) }, shape = Btn) { Icon(Icons.Filled.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("처음 설정 다시", "Run setup again")) }
             }
             Card {
                 SectionTitle(t("기본 압축 형식", "Default format"))
@@ -799,7 +812,7 @@ private fun SettingsScreen(act: MainActivity) {
 
 /** 시스템 튜닝 경고: 무엇을 바꾸는지 · 생길 수 있는 문제 · 되돌리는 법. '이해했고 켭니다' 를 눌러야 켜짐 */
 @Composable
-private fun SysAnimDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
+internal fun SysAnimDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
     val p = LocalPal.current
     val ctx = LocalContext.current
     var can by remember { mutableStateOf(SysAnim.canWrite(ctx)) }
@@ -841,7 +854,7 @@ private fun SysAnimDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
 }
 
 @Composable
-private fun SelectionContainerText(s: String) {
+internal fun SelectionContainerText(s: String) {
     val p = LocalPal.current
     androidx.compose.foundation.text.selection.SelectionContainer {
         Text(s, fontSize = 11.sp, color = p.text, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
@@ -852,7 +865,7 @@ private fun SelectionContainerText(s: String) {
 /* ───────────── 창 ───────────── */
 
 @Composable
-private fun Sheet(onDismiss: () -> Unit, dismissable: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun Sheet(onDismiss: () -> Unit, dismissable: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPal.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(dismissOnBackPress = dismissable, dismissOnClickOutside = dismissable)) {
         Surface(shape = RoundedCornerShape(22.dp), color = p.surface) {

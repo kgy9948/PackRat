@@ -265,3 +265,43 @@ NTFS 가 새 파일마다 PROGRA~1 같은 짧은 이름을 같이 만드는 것�
 확인을 위해 '{0}' 를 입력하세요.	To confirm, type '{0}'.
 켭니다	turn on
 켜지 못했습니다 (관리자 권한을 취소했거나 오류).	Couldn't turn it on (admin rights were cancelled, or an error).
+모양	Look
+탐색기 · 업데이트	Explorer · Updates
+준비 완료	All set
+ZipNow 에 오신 것을 환영합니다. 몇 가지만 정하면 바로 쓸 수 있습니다 — 아무것도 바꾸지 않고 넘어가면 지금 기본값 그대로입니다.	Welcome to ZipNow. Pick a few things and you're ready — if you change nothing, the current defaults stay as they are.
+탐색기 오른쪽 클릭 메뉴 · 보내기 · 연결 프로그램, 그리고 자동 업데이트	Explorer right-click menu · Send to · Open with, and automatic updates
+끌어다 놓기 · 탐색기 메뉴 · 보내기로 압축할 때 쓰는 기본값	Defaults for compressing by drag and drop, the Explorer menu and Send to
+압축 파일을 풀 때	When extracting archives
+다 됐습니다. 고른 내용은 설정에서 언제든 바꿀 수 있습니다.	Done. You can change any of this in Settings at any time.
+ZipNow 처음 설정	ZipNow setup
+모두 건너뛰기	Skip all
+이전	Back
+다음	Next
+{0} / {1} 단계	Step {0} of {1}
+시작하기	Get started
+화면 · 언어	Theme · Language
+기본은 '자동' — Windows 의 밝은/어두운 모드와 표시 언어를 따라갑니다. 바꾸면 바로 적용됩니다.	The default is 'Auto' — it follows Windows' light/dark mode and display language. Changes apply right away.
+조작	Controls
+Enter · Alt+→ 다음   ·   Alt+← 이전   ·   Esc 닫기 (닫아도 다시 뜨지 않음)\n언제든 '모두 건너뛰기' 를 누르면 지금 기본값 그대로 시작합니다.	Enter · Alt+→ next   ·   Alt+← back   ·   Esc close (it won't show up again)\nPress 'Skip all' at any time to start with the current defaults.
+포터블 판은 기본으로 꺼져 있습니다 (켜면 이 폴더의 ZipNow 를 등록).	Off by default in the portable version (turning it on registers the ZipNow in this folder).
+설치 판은 기본으로 켜져 있습니다. Windows 11 에서는 오른쪽 클릭 → '더 많은 옵션 표시' 안에 나타납니다.	On by default in the installed version. On Windows 11 it appears under right-click → 'Show more options'.
+ZipNow 는 작업 표시줄 트레이 · 자동 실행 없이, 쓸 때만 켜집니다.	ZipNow has no tray icon or auto-start — it only runs when you use it.
+압축 기본값	Compression defaults
+더 있어요	There's more
+빼고 압축할 이름(Thumbs.db 등) · 압축한 뒤 원본을 휴지통으로 · 동시에 쓸 코어는 설정 › 압축 · 성능에서 바꿀 수 있습니다.	Names to leave out (Thumbs.db etc.), moving originals to the Recycle Bin after compressing, and the number of cores are in Settings › Compress · Performance.
+풀기 기본값	Extraction defaults
+똑똑하게: 압축 파일 맨 위에 항목이 하나면 그대로, 여럿이면 압축 파일 이름의 새 폴더에 풀어 바탕 화면 · 다운로드가 어질러지지 않습니다.	Smart: a single top item is extracted as is; several go into a new folder named after the archive, so your Desktop or Downloads don't get cluttered.
+다 푼 뒤 압축 파일을 휴지통으로 보내기는 설정 › 풀기에서 켤 수 있습니다.	Moving the archive to the Recycle Bin after extracting can be turned on in Settings › Extract.
+모두 기본 꺼짐 · 설정 맨 아래에서도 켜고 끌 수 있습니다	All off by default · also at the bottom of Settings
+고른 내용	Your choices
+보내기	Send to
+자동 업데이트	Automatic updates
+똑똑하게	Smart
+{0}개 켜짐	{0} on
+이렇게 쓰세요	How to use it
+• 파일 · 폴더를 ZipNow 창에 끌어다 놓으면 압축, 압축 파일을 놓으면 풉니다.\n• 탐색기에서 오른쪽 클릭 → 'ZipNow' 메뉴로 바로 압축 · 풀기.\n• 명령 줄: zipnow a 백업.zip 폴더  ·  zipnow x 받은파일.7z\n\n이 마법사는 설정 › 처음 설정 다시 에서 언제든 다시 열 수 있습니다.	• Drop files or folders on the ZipNow window to compress them; drop an archive to extract it.\n• In Explorer, right-click → 'ZipNow' to compress or extract right away.\n• Command line: zipnow a backup.zip folder  ·  zipnow x download.7z\n\nYou can open this wizard again at any time from Settings › Run setup again.
+형식: {0}\n파일 {1}개 · 폴더 {2}개\n원래 크기 {3} → 압축 {4} ({5}%)\n암호 걸린 파일 {6}개\n\n{7}	Format: {0}\n{1} files · {2} folders\nOriginal size {3} → packed {4} ({5}%)\n{6} encrypted files\n\n{7}
+처음 설정	First-run setup
+처음 실행할 때 본 설정 마법사를 다시 엽니다	Opens the setup wizard you saw on first launch again
+처음 설정 다시…	Run setup again…
+모양 · 탐색기 연결 · 압축 · 풀기 · 실험실을 한 단계씩 (건너뛰어도 됨)	Look · Explorer integration · Compress · Extract · Labs, one step at a time (skippable)

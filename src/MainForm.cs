@@ -63,7 +63,13 @@ namespace ZipNow
             AllowDrop = true;
             DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += (s, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] f) BeginInvoke(new Action(() => HandleDrop(f))); };
-            Shown += (s, e) => { if (_pendingOpen != null) { var p = _pendingOpen; _pendingOpen = null; OpenArchive(p); } SyncWatch(); };
+            Shown += (s, e) =>
+            {
+                bool first = _pendingOpen == null && !SetupWizard.Done && !DevShot.On;   // 파일을 열려고 켠 때는 다음에 (그 파일부터)
+                if (_pendingOpen != null) { var p = _pendingOpen; _pendingOpen = null; OpenArchive(p); }
+                SyncWatch();
+                if (first) BeginInvoke(new Action(RunSetup));
+            };
             FormClosed += (s, e) => { _fsw?.Dispose(); _fsw = null; _wt?.Dispose(); _wt = null; };
         }
 
@@ -155,10 +161,10 @@ namespace ZipNow
 
         static bool Unlocked(string p) { try { using (new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.None)) return true; } catch { return false; } }
 
-        static readonly string[] LevelNames = { "저장", "빠르게", "보통", "최대" };
-        static readonly int[] LevelVals = { 0, 1, 5, 9 };
-        static string Fmt { get => Kit.Get("format", ".zip"); set => Kit.Set("format", value); }
-        static int Lv { get => (int)Kit.GetNum("level", 5); set => Kit.Set("level", value); }
+        internal static readonly string[] LevelNames = { "저장", "빠르게", "보통", "최대" };
+        internal static readonly int[] LevelVals = { 0, 1, 5, 9 };
+        internal static string Fmt { get => Kit.Get("format", ".zip"); set => Kit.Set("format", value); }
+        internal static int Lv { get => (int)Kit.GetNum("level", 5); set => Kit.Set("level", value); }
 
         // ── 압축 · 풀기 ──
         void BuildHome(FlowLayoutPanel f)
@@ -555,9 +561,22 @@ namespace ZipNow
             if (f != null && File.Exists(f)) Kit.Open(f);
         }
 
+        /// <summary>처음 설정 마법사 (처음 켤 때 · 설정 › 처음 설정 다시)</summary>
+        void RunSetup()
+        {
+            if (IsDisposed) return;
+            SetupWizard.Open(this, () => { if (IsDisposed) return; SyncWatch(); BeginInvoke(new Action(RefreshPage)); });
+        }
+
         // ── 설정 ──
         void BuildMore(FlowLayoutPanel f)
         {
+            var su = new TCard("처음 설정", "처음 실행할 때 본 설정 마법사를 다시 엽니다");
+            var sb = new TButton("처음 설정 다시…", BtnKind.Normal, "");
+            sb.Click += (s, e) => BeginInvoke(new Action(RunSetup));
+            Full(su, L.Row(sb, L.Text(I18n.T("모양 · 탐색기 연결 · 압축 · 풀기 · 실험실을 한 단계씩 (건너뛰어도 됨)"), true, 620)));
+            f.Controls.Add(su);
+
             var c = new TCard("탐색기 연결", "현재 사용자에게만 등록합니다 (관리자 권한 필요 없음)");
             var m = new TCheck("오른쪽 클릭 메뉴 (압축 · 여기에 풀기 · 새 폴더에 풀기)") { Checked = Shell.MenuOn };
             var st = new TCheck("보내기 메뉴에 'ZipNow 로 압축'") { Checked = Shell.SendToOn };
@@ -623,7 +642,7 @@ namespace ZipNow
                 cb.CheckedChanged += (s, e) =>
                 {
                     if (cb.Checked == Labs.On(it.Id)) return;
-                    if (it.System) { cb.Checked = SysToggle(it, cb.Checked); return; }
+                    if (it.System) { cb.Checked = SysToggle(this, it, cb.Checked); return; }
                     if (cb.Checked && it.Risky && !Dialogs.Confirm(this, I18n.T(it.Desc) + "\n\n" + I18n.T(Labs.Warning), "켜기", "취소", true, "🧪 " + I18n.T(it.Name))) { cb.Checked = false; return; }
                     Labs.Set(it.Id, cb.Checked);
                     if (it.Id == "watch") SyncWatch();
@@ -657,24 +676,24 @@ namespace ZipNow
         }
 
         /// <summary>시스템 튜닝 켜기/끄기: 켤 때 경고(무엇을 · 문제 · 되돌리는 법) → 관리자 권한으로 실행. 결과 상태</summary>
-        bool SysToggle(Labs.Lab it, bool on)
+        internal static bool SysToggle(IWin32Window owner, Labs.Lab it, bool on)
         {
             var t = SysTune.Find(it.Id);
-            if (!on) { if (!SysTune.Run("off " + t.Id)) Dialogs.Error(this, I18n.T("원래 값으로 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 해 주세요.")); return SysTune.IsOn(t); }
+            if (!on) { if (!SysTune.Run("off " + t.Id)) Dialogs.Error(owner, I18n.T("원래 값으로 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 해 주세요.")); return SysTune.IsOn(t); }
             string what = I18n.F("바꾸는 값: {0}\n지금: {1} → 켜면: dword:{2}", SysTune.FullName(t), SysTune.Current(t), t.On);
             string body = t.Id == "longpaths"
                 ? I18n.T("좋아지는 점: 경로가 260자를 넘는 파일(폴더가 깊은 압축 파일)을 ZipNow 와 긴 경로를 지원하는 다른 프로그램이 풀고 만들 수 있습니다. 새로 시작한 프로그램부터 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 긴 경로를 모르는 옛 프로그램은 그런 파일을 여전히 열지 못하거나 이상하게 다룰 수 있습니다.")
                 : I18n.T("좋아지는 점: 새 파일을 만들 때 NTFS 가 8.3 짧은 이름(PROGRA~1 같은)을 같이 만들지 않아, 파일이 아주 많은 압축 파일을 더 빨리 풉니다. 이미 있는 파일은 그대로이고, 다시 시작한 뒤부터 확실히 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 8.3 이름에 기대는 아주 옛 프로그램 · 설치 프로그램이 새로 만든 폴더에서 제대로 동작하지 않을 수 있습니다.");
             string undo = I18n.F("되돌리는 법: 이 항목을 끄거나 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다 (원래 값은 {0} 에 저장). ZipNow 를 제거할 때도 되돌립니다.\n\n관리자 권한(UAC)이 필요합니다.", @"HKLM\" + SysTune.BackupKey);
-            if (!Dialogs.Confirm(this, what + "\n\n" + body + "\n\n" + undo, "이해했고 켭니다", "취소", true, "🧪 " + I18n.T(it.Name))) return false;
+            if (!Dialogs.Confirm(owner, what + "\n\n" + body + "\n\n" + undo, "이해했고 켭니다", "취소", true, "🧪 " + I18n.T(it.Name))) return false;
             // 위험이 더 큰 것은 문구 입력으로 한 번 더
             if (t.Id == "no8dot3")
             {
                 string word = I18n.T("켭니다");
-                var typed = Dialogs.Input(this, I18n.F("확인을 위해 '{0}' 를 입력하세요.", word), "", "🧪 " + I18n.T(it.Name));
+                var typed = Dialogs.Input(owner, I18n.F("확인을 위해 '{0}' 를 입력하세요.", word), "", "🧪 " + I18n.T(it.Name));
                 if (typed == null || typed.Trim() != word) return false;
             }
-            if (!SysTune.Run("on " + t.Id)) Dialogs.Error(this, I18n.T("켜지 못했습니다 (관리자 권한을 취소했거나 오류)."));
+            if (!SysTune.Run("on " + t.Id)) Dialogs.Error(owner, I18n.T("켜지 못했습니다 (관리자 권한을 취소했거나 오류)."));
             return SysTune.IsOn(t);
         }
 

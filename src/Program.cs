@@ -22,6 +22,7 @@ namespace ZipNow
                 NeedsAdmin = false, ExtraThemes = false, Cli = true,
             };
             if (Updater.HandleApplyUpdate(args)) return 0;
+            if (args.Length >= 2 && args[0] == "--shot-setup") { SetupWizard.Shot(args); return 0; }
             if (args.Length >= 2 && args[0] == "--shot") { DevShot.Run(args, () => { MainForm.Demo(); return new MainForm(null); }); return 0; }
             if (args.Length > 0 && args[0] == "--unregister")
             {
@@ -32,10 +33,11 @@ namespace ZipNow
             }
             if (args.Length > 0 && args[0] == "--lab-sys") return SysTune.Cli(args);
             if (args.Length > 0 && (args[0] == "--compress" || args[0] == "--extract-smart" || args[0] == "--extract-folder" || args[0] == "--extract-here")) return Verb(args[0], args.Skip(1).ToList());
-            if (args.Length > 0 && args[0] == "--open") { Gui(); Shell.Refresh(); Kit.RunGui(() => new MainForm(args.Length > 1 ? args[1] : null)); return 0; }
+            if (args.Length > 0 && args[0] == "--open") { SetupWizard.MarkExistingUser(); Gui(); Shell.Refresh(); Kit.RunGui(() => new MainForm(args.Length > 1 ? args[1] : null)); return 0; }
             if (args.Length > 0 && !args[0].StartsWith("--")) return CliMain(args);
             if (args.Length > 0 && (args[0] == "--help" || args[0] == "-h" || args[0] == "/?")) return CliMain(new[] { "help" });
             if (!Kit.SingleInstance()) return 0;
+            SetupWizard.MarkExistingUser();   // 전부터 쓰던 사람은 업데이트 뒤 처음 설정을 띄우지 않음
             Shell.Refresh();
             Shell.Sync();   // 설치판: 탐색기 메뉴 · 보내기 · 연결 프로그램 (기본 켬, 현재 사용자만, 제거할 때 지움 → 다시 설치하면 다시 켬)
             Kit.RunGui(() => new MainForm(null));
