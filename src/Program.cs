@@ -74,6 +74,7 @@ namespace ZipNow
                     case "x": case "extract": case "e": return Extract(a, cts.Token, false);
                     case "t": case "test": return Extract(a, cts.Token, true);
                     case "l": case "list": return ListCmd(a);
+                    case "cv": case "convert": return ConvertCmd(a, cts.Token);
                     case "u": case "update": return UpdateCmd(a, cts.Token, false);
                     case "d": case "delete": return UpdateCmd(a, cts.Token, true);
                     case "formats": return Formats();
@@ -109,7 +110,8 @@ namespace ZipNow
             Cli.Out(I18n.T("사용법: zipnow <명령> [옵션] [--json] [-q] [-y]"));
             Cli.Out("");
             foreach (var (u, d) in new[] {
-                ("a <압축 파일> <파일|폴더>... [--store|--fast|--max|-l 0-9] [-p 암호] [-t 코어 수]", "만들기 — 확장자로 형식 결정: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar"),
+                ("a <압축 파일> <파일|폴더>... [--store|--fast|--max|-l 0-9] [-p 암호] [-t 코어 수] [-x 패턴]... [--verify]", "만들기 — 확장자로 형식 결정: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar · -x 는 뺄 이름 (* ? 사용, 여러 번)"),
+                ("cv <압축 파일> <새 압축 파일> [-p 암호] [--fast|--max|-l 0-9] [--verify]", "형식 바꾸기 — 예: zipnow cv 받은파일.rar 받은파일.zip (원본은 그대로)"),
                 ("x <압축 파일> [-o 폴더] [--here|--folder] [-y|--skip|--rename] [-p 암호] [-t 코어 수] [항목...]", "풀기 — 기본은 똑똑하게 (맨 위 항목이 여럿이면 새 폴더)"),
                 ("l <압축 파일>", "목록"),
                 ("u <압축 파일.zip> <파일|폴더>... [--in 폴더] [--store|--fast]", "ZIP 에 넣기 (같은 이름은 바꿈, 나머지는 다시 압축하지 않음)"),
@@ -135,7 +137,7 @@ namespace ZipNow
         static void Report(OpResult r, string verb)
         {
             Cli.ProgressEnd();
-            if (Cli.Json) { Cli.JsonOut(new Dictionary<string, object> { ["output"] = r.Output, ["files"] = r.Files, ["bytes"] = r.Bytes, ["skipped"] = r.Skipped, ["seconds"] = Math.Round(r.Time.TotalSeconds, 3), ["errors"] = r.Errors.Cast<object>().ToList() }); return; }
+            if (Cli.Json) { Cli.JsonOut(new Dictionary<string, object> { ["output"] = r.Output, ["files"] = r.Files, ["bytes"] = r.Bytes, ["skipped"] = r.Skipped, ["seconds"] = Math.Round(r.Time.TotalSeconds, 3), ["errors"] = r.Errors.Cast<object>().ToList(), ["verified"] = r.Verified });  return; }
             foreach (var e in r.Errors.Take(30)) Cli.Err("! " + e);
             if (r.Errors.Count > 30) Cli.Err(I18n.F("… 오류 {0}개 더", r.Errors.Count - 30));
             double mbs = r.Bytes / 1048576.0 / Math.Max(0.001, r.Time.TotalSeconds);
@@ -175,6 +177,9 @@ namespace ZipNow
         {
             string pw = Cli.Opt(a, "-p"), th = Cli.Opt(a, "-t"), lv = Cli.Opt(a, "-l");
             int level = Cli.Flag(a, "--store") ? 0 : Cli.Flag(a, "--fast") ? 1 : Cli.Flag(a, "--max") ? 9 : lv != null ? Math.Max(0, Math.Min(9, int.Parse(lv))) : 5;
+            bool verify = Cli.Flag(a, "--verify");
+            var pats = new List<string>(); for (string x; (x = Cli.Opt(a, "-x")) != null;) pats.Add(x);
+            var excl = Excl.Parse(pats);
             if (a.Count < 2) { Cli.Err(I18n.T("압축 파일 이름과 넣을 파일을 주세요. 예: zipnow a 백업.zip 문서 사진")); return 2; }
             string output = Path.GetFullPath(a[0]);
             var inputs = a.Skip(1).Select(Path.GetFullPath).ToList();
@@ -183,11 +188,36 @@ namespace ZipNow
             if (File.Exists(output) && !Cli.Confirm(I18n.F("{0} 이(가) 이미 있습니다. 덮어쓸까요?", output))) return 1;
             if (th != null) Zip.ThreadOverride = int.Parse(th);
             {
-                var r = Archive.Create(output, inputs, level, pw, CliProg("압축"), ct);
+                var r = Archive.Create(output, inputs, level, pw, CliProg("압축"), ct, excl);
+                if (verify && File.Exists(output)) Archive.Verify(r, pw, Cli.Quiet ? null : CliProg("검사"), ct);
                 Report(r, "압축");
+                if (r.Verified == true && !Cli.Json) Cli.Out(I18n.T("검사 통과"));
                 if (!Cli.Json && File.Exists(output)) { long sz = new FileInfo(output).Length; Cli.Out(I18n.F("{0} → {1} ({2}%)", Kit.Size(r.Bytes), Kit.Size(sz), r.Bytes > 0 ? (sz * 100 / r.Bytes) : 100)); }
                 return r.Errors.Count > 0 ? 3 : 0;
             }
+        }
+
+        /// <summary>cv: 형식 바꾸기 (임시 폴더에 풀고 → 새 형식으로 압축)</summary>
+        static int ConvertCmd(List<string> a, CancellationToken ct)
+        {
+            string pw = Cli.Opt(a, "-p"), th = Cli.Opt(a, "-t"), lv = Cli.Opt(a, "-l");
+            int level = Cli.Flag(a, "--store") ? 0 : Cli.Flag(a, "--fast") ? 1 : Cli.Flag(a, "--max") ? 9 : lv != null ? Math.Max(0, Math.Min(9, int.Parse(lv))) : 5;
+            bool verify = Cli.Flag(a, "--verify");
+            if (th != null) Zip.ThreadOverride = int.Parse(th);
+            if (a.Count < 2) { Cli.Err(I18n.T("바꿀 압축 파일과 새 이름을 주세요. 예: zipnow cv 받은파일.rar 받은파일.zip")); return 2; }
+            string src = Path.GetFullPath(a[0]), output = Path.GetFullPath(a[1]);
+            if (!File.Exists(src)) { Cli.Err(I18n.F("찾을 수 없음: {0}", src)); return 2; }
+            if (string.Equals(src, output, StringComparison.OrdinalIgnoreCase)) { Cli.Err(I18n.T("새 압축 파일 이름이 원본과 같습니다.")); return 2; }
+            var arc = Archive.Open(src, pw);
+            if (arc.Encrypted && pw == null) { Cli.Err(I18n.T("암호가 걸린 압축 파일입니다. -p 암호 로 알려 주세요.")); return 2; }
+            if (File.Exists(output) && !Cli.Confirm(I18n.F("{0} 이(가) 이미 있습니다. 덮어쓸까요?", output))) return 1;
+            string outPw = output.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? pw : null;
+            if (pw != null && outPw == null) Cli.Err(I18n.T("이 형식은 암호를 걸 수 없어 암호 없이 만듭니다."));
+            var r = Archive.Convert(arc, output, level, outPw, Cli.Quiet ? null : CliProg("변환"), ct);
+            if (verify && File.Exists(output)) Archive.Verify(r, outPw, Cli.Quiet ? null : CliProg("검사"), ct);
+            Report(r, "변환");
+            if (r.Verified == true && !Cli.Json) Cli.Out(I18n.T("검사 통과"));
+            return r.Errors.Count > 0 ? 3 : 0;
         }
 
         static int Extract(List<string> a, CancellationToken ct, bool test)

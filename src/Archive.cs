@@ -175,7 +175,7 @@ namespace ZipNow
         }
 
         // ── 만들기 ──
-        public static (int files, long bytes) Measure(IEnumerable<string> inputs, CancellationToken ct)
+        public static (int files, long bytes) Measure(IEnumerable<string> inputs, CancellationToken ct, Excl excl = null)
         {
             int n = 0; long b = 0;
             foreach (var p in inputs)
@@ -187,7 +187,7 @@ namespace ZipNow
                 {
                     ct.ThrowIfCancellationRequested();
                     var d = st.Pop();
-                    try { foreach (var f in new DirectoryInfo(d).EnumerateFileSystemInfos()) { if (f is FileInfo fi) { n++; b += fi.Length; } else if ((f.Attributes & FileAttributes.ReparsePoint) == 0) st.Push(f.FullName); } } catch { }
+                    try { foreach (var f in new DirectoryInfo(d).EnumerateFileSystemInfos()) { if (excl != null && excl.Skip(f.FullName.Substring(p.TrimEnd('\\').Length).Replace('\\', '/'))) continue; if (f is FileInfo fi) { n++; b += fi.Length; } else if ((f.Attributes & FileAttributes.ReparsePoint) == 0) st.Push(f.FullName); } } catch { }
                 }
             }
             return (n, b);
@@ -204,16 +204,51 @@ namespace ZipNow
         }
 
         /// <summary>level: 0 저장 · 1 빠르게 · 5 보통 · 9 최대</summary>
-        public static OpResult Create(string output, IList<string> inputs, int level, string password, Prog prog, CancellationToken ct)
+        public static OpResult Create(string output, IList<string> inputs, int level, string password, Prog prog, CancellationToken ct, Excl excl = null)
         {
             string ext = output.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) || output.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) ? ".tar.gz"
                 : output.EndsWith(".tar.xz", StringComparison.OrdinalIgnoreCase) ? ".tar.xz" : output.EndsWith(".tar.bz2", StringComparison.OrdinalIgnoreCase) ? ".tar.bz2"
                 : output.EndsWith(".tar.zst", StringComparison.OrdinalIgnoreCase) ? ".tar.zst" : Path.GetExtension(output).ToLowerInvariant();
             if (ext == ".zip" && string.IsNullOrEmpty(password))
-                return Zip.Create(output, inputs, level == 0 ? Level.Store : level <= 2 ? Level.Fast : Level.Normal, prog, ct);
+                return Zip.Create(output, inputs, level == 0 ? Level.Store : level <= 2 ? Level.Fast : Level.Normal, prog, ct, 0, excl);
             if (!Tar.Available) throw new NotSupportedException("이 형식으로 만들려면 Windows 의 tar 가 필요합니다 (Windows 10 1803 이상).");
-            var (n, b) = Measure(inputs, ct);
-            return Tar.Create(output, inputs, ext, level, password, prog, ct, n, b);
+            var (n, b) = Measure(inputs, ct, excl);
+            return Tar.Create(output, inputs, ext, level, password, prog, ct, n, b, excl);
+        }
+
+        /// <summary>압축 후 검사: 만든 파일을 다시 열어 CRC 확인. 결과는 r.Verified, 문제는 r.Errors 에</summary>
+        public static void Verify(OpResult r, string password, Prog prog, CancellationToken ct)
+        {
+            try
+            {
+                var a = Open(r.Output, string.IsNullOrEmpty(password) ? null : password);
+                var t = Extract(a, null, null, Conflict.Skip, prog, ct, true);
+                r.Verified = t.Errors.Count == 0;
+                foreach (var e in t.Errors) r.Errors.Add("검사: " + e);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { r.Verified = false; r.Errors.Add("검사: " + ex.GetBaseException().Message); }
+        }
+
+        /// <summary>형식 바꾸기: 임시 폴더(만들 파일과 같은 드라이브)에 다 풀고 → 새 형식으로 압축. 원본은 그대로</summary>
+        public static OpResult Convert(Arc a, string output, int level, string password, Prog prog, CancellationToken ct)
+        {
+            string dir = Path.GetDirectoryName(Path.GetFullPath(output));
+            string tmp = Path.Combine(dir, ".zipnow-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                try { File.SetAttributes(tmp, FileAttributes.Hidden | FileAttributes.Directory); } catch { }
+                var x = Extract(a, tmp, null, Conflict.Overwrite, prog == null ? null : (Prog)((d, t, c) => prog(d, t * 2, c)), ct);
+                if (x.Errors.Count > 0) throw new IOException(string.Join("\n", x.Errors.Take(10)));
+                var inputs = Directory.EnumerateFileSystemEntries(tmp).ToList();
+                if (inputs.Count == 0) throw new InvalidDataException("빈 압축 파일입니다");
+                var r = Create(output, inputs, level, password, prog == null ? null : (Prog)((d, t, c) => prog(t + d, t * 2, c)), ct);
+                r.Time = sw.Elapsed;
+                return r;
+            }
+            finally { try { Directory.Delete(tmp, true); } catch { } }
         }
     }
 }

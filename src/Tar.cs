@@ -114,7 +114,7 @@ namespace ZipNow
         }
 
         /// <summary>만들기. ext = .7z · .tar.gz … / level 0(저장) ~ 9</summary>
-        public static OpResult Create(string output, IList<string> inputs, string ext, int level, string password, Prog prog, CancellationToken ct, int fileCount, long totalBytes)
+        public static OpResult Create(string output, IList<string> inputs, string ext, int level, string password, Prog prog, CancellationToken ct, int fileCount, long totalBytes, Excl excl = null)
         {
             var sw = Stopwatch.StartNew();
             var res = new OpResult { Output = output };
@@ -132,6 +132,7 @@ namespace ZipNow
             var sb = new StringBuilder("-cvf " + Q(part) + " " + fmt + filt);
             if (opts.Count > 0) sb.Append(" --options " + Q(string.Join(",", opts)));
             sb.Append(Pass(password));
+            if (excl != null) foreach (var x in excl.Raw) sb.Append(" --exclude " + Q(x));
             foreach (var g in inputs.Select(Path.GetFullPath).GroupBy(p => Path.GetDirectoryName(p.TrimEnd('\\'))))
             {
                 sb.Append(" -C " + Q(g.Key));

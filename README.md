@@ -14,6 +14,10 @@
 - 압축 파일 창: 큰 아이콘 도구 모음(새로 압축 · 열기 · 풀기 · 골라 풀기 · 넣기 · 지우기 · 검사 · 위치 보기 · 정보), 폴더 트리 · 경로 줄 · 파일 종류 아이콘
 - 끌어다 놓기 한 번으로 압축 · 풀기, 압축 파일 열어 보기 · 고른 항목 풀기 · 검사
 - ZIP 고치기: 열어 보기에서 파일 넣기 · 항목 지우기 (남는 항목은 다시 압축하지 않고 그대로 옮겨서 큰 ZIP 도 빠름, 끝까지 성공해야 원본이 바뀜)
+- 형식 바꾸기(변환): rar · 7z · tar.* · zip 을 다른 형식으로 (원본은 그대로)
+- 압축할 때 뺄 이름 (기본: Thumbs.db · desktop.ini · .DS_Store, `*.tmp; node_modules; .git` 처럼 직접), 여러 개를 놓으면 하나로 묶기 / 각각 따로
+- 압축한 뒤 바로 검사, 작업 후 원본 · 다 푼 압축 파일을 휴지통으로 (선택, 기본 꺼짐)
+- 실험실 (기본 꺼짐): 🧪 받은 압축 파일 자동으로 풀기 · 🧪 내용을 보고 저장만 하기 · 🧪 안에 든 압축 파일도 풀기 · 🧪 Ctrl+V 로 바로 압축
 - 관리자 권한은 쓸 수 없는 폴더에 풀 때만 요청
 - 심플 다크 / 심플 라이트(시스템 따름), 한국어 / English, 자체 자동 업데이트
 - 설정 › 정보: 버그 리포트(개인정보를 가린 로그 ZIP + 요약이 채워진 메일) · 이메일 · X · 후원
@@ -30,6 +34,8 @@
 zipnow a 백업.zip 문서 사진            # 형식은 확장자로: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar
 zipnow a 소스.tar.zst src --max
 zipnow a 비밀.zip 서류 -p 암호          # AES-256
+zipnow a 소스.zip 프로젝트 -x node_modules -x "*.tmp" --verify   # 빼고 압축 · 만든 뒤 검사
+zipnow cv 받은파일.rar 받은파일.zip      # 형식 바꾸기
 zipnow x 받은파일.7z                    # 똑똑하게 풀기
 zipnow x 백업.zip -o D:\복원 -y         # 덮어쓰기
 zipnow l 백업.zip
@@ -56,6 +62,6 @@ zipnow formats
 공용 코드 `src\Kit` 는 NowKit(NAMU.LABS 공용 UI · 업데이트 · CLI)에서 옵니다.
 
 ## English
-ZipNow is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. Windows 10/11.
+ZipNow is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It can convert between formats, leave out names by pattern, verify right after compressing and optionally move originals to the Recycle Bin, plus opt-in Labs features (auto-extract downloads, store-by-content, nested extraction, Ctrl+V to compress). It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. Windows 10/11.
 
 MIT License · NAMU.LABS

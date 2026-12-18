@@ -114,6 +114,10 @@ namespace ZipNow
                             path.CloseFigure(); g.FillPath(fa, path); g.DrawPath(pk, path);
                         }
                         g.DrawEllipse(pa, x + 8.5f * u, y + 8.5f * u, 7 * u, 7 * u); break;
+                    case "convert":  // 상자 + 위 · 아래로 엇갈린 두 화살표 (형식 바꾸기)
+                        Box(false);
+                        g.DrawLine(pa, Q(7, 1.5f), Q(15, 1.5f)); g.DrawLines(pa, new[] { Q(13, -0.2f), Q(15.5f, 1.5f), Q(13, 3.2f) });
+                        g.DrawLine(pa, Q(17, 6.5f), Q(9, 6.5f)); g.DrawLines(pa, new[] { Q(11, 4.8f), Q(8.5f, 6.5f), Q(11, 8.2f) }); break;
                     case "up":       // 위 폴더
                         g.DrawLine(pa, Q(12, 20), Q(12, 5)); g.DrawLines(pa, new[] { Q(6, 11), Q(12, 5), Q(18, 11) }); break;
                 }

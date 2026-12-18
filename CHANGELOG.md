@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0 — 2026-12-18
+- 새 기능: 형식 바꾸기 — 압축 파일 창의 '변환' 단추로 rar · 7z · tar.* · zip 을 다른 형식으로 (원본은 그대로, 암호 ZIP → ZIP 은 암호 유지). CLI `zipnow cv 원본 새파일`
+- 새 기능: 압축할 때 뺄 이름 (설정 › 압축, 기본 Thumbs.db · desktop.ini · .DS_Store, `*` `?` 사용). CLI `-x 패턴`
+- 새 기능: 여러 개를 놓으면 하나로 묶기 / 각각 따로 압축 (탐색기 메뉴 · 보내기에도 적용)
+- 새 기능: 압축한 뒤 바로 검사 (다시 읽어 CRC 확인). CLI `--verify`
+- 새 기능: 작업 후 정리 — 압축한 뒤 원본을, 다 푼 뒤 압축 파일을 휴지통으로 (기본 꺼짐, 오류 없이 끝났을 때만)
+- 실험실 (설정 맨 아래, 모두 기본 꺼짐): 🧪 받은 압축 파일 자동으로 풀기 (다운로드 폴더 감시) · 🧪 내용을 보고 저장만 하기 · 🧪 안에 든 압축 파일도 풀기 · 🧪 Ctrl+V 로 바로 압축
+
+---
+
+- New: Convert — the 'Convert' button in the archive window turns rar · 7z · tar.* · zip into another format (the original is kept; password ZIP → ZIP keeps the password). CLI `zipnow cv source new`
+- New: names to leave out when compressing (Settings › Compress, default Thumbs.db · desktop.ini · .DS_Store, `*` `?` allowed). CLI `-x pattern`
+- New: with several items, compress into one or each separately (also for the Explorer menu and Send to)
+- New: check right after compressing (re-read and verify CRC). CLI `--verify`
+- New: clean up afterwards — move the originals after compressing, or the archive after extracting, to the Recycle Bin (off by default, only when everything finished without errors)
+- Labs (bottom of Settings, all off by default): 🧪 auto-extract downloaded archives (watches the Downloads folder) · 🧪 store by content · 🧪 extract nested archives · 🧪 Ctrl+V to compress
+
 ## 1.1.3 — 2026-12-18
 - 고침: 다른 프로세스(명령 줄 · 관리자로 다시 실행 등)가 바꾼 설정을 켜져 있는 앱이 몰랐고, 나중에 저장하면서 그 값을 덮어쓰던 문제 (설정 파일이 바뀌면 다시 읽고, 저장 직전에도 다시 읽음)
 

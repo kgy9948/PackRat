@@ -60,6 +60,7 @@ namespace ZipNow
         public List<string> Errors = new List<string>();
         public string Output;
         public TimeSpan Time;
+        public bool? Verified;   // 압축 후 검사 결과 (null = 안 함)
     }
 
     /// <summary>진행 보고: (처리한 바이트, 전체 바이트, 지금 파일)</summary>
@@ -79,7 +80,7 @@ namespace ZipNow
         sealed class Done { public Item It; public int Method; public uint Crc; public long CSize; public MemoryStream Mem; public string Temp; public long Offset; public bool Zip64Local; }
 
         /// <summary>입력(파일 · 폴더)을 압축할 항목 목록으로 (각 입력의 부모 폴더 기준 상대 경로)</summary>
-        static List<Item> Collect(IEnumerable<string> inputs, List<string> errors, CancellationToken ct)
+        static List<Item> Collect(IEnumerable<string> inputs, List<string> errors, CancellationToken ct, Excl excl = null)
         {
             var list = new List<Item>();
             foreach (var raw in inputs)
@@ -99,6 +100,7 @@ namespace ZipNow
                     try { kids = d.GetFileSystemInfos(); } catch (Exception ex) { errors.Add(d.FullName + ": " + ex.Message); continue; }
                     foreach (var k in kids)
                     {
+                        if (excl != null && excl.Skip(Rel(baseDir, k.FullName))) continue;
                         if (k is DirectoryInfo sd) { if ((sd.Attributes & FileAttributes.ReparsePoint) == 0) stack.Push(sd); else list.Add(new Item { Full = sd.FullName, Name = Rel(baseDir, sd.FullName) + "/", Dir = true, Time = sd.LastWriteTime, Attr = sd.Attributes }); }
                         else if (k is FileInfo f) list.Add(new Item { Full = f.FullName, Name = Rel(baseDir, f.FullName), Size = f.Length, Time = f.LastWriteTime, Attr = f.Attributes });
                     }
@@ -109,11 +111,12 @@ namespace ZipNow
         static string Rel(string baseDir, string full) => full.Substring(baseDir.TrimEnd('\\').Length).TrimStart('\\').Replace('\\', '/');
 
         /// <summary>ZIP 만들기 (파일마다 다른 코어에서 동시에 압축)</summary>
-        public static OpResult Create(string output, IList<string> inputs, Level level, Prog prog, CancellationToken ct, int threads = 0)
+        public static OpResult Create(string output, IList<string> inputs, Level level, Prog prog, CancellationToken ct, int threads = 0, Excl excl = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var res = new OpResult { Output = output };
-            var items = Collect(inputs, res.Errors, ct);
+            var items = Collect(inputs, res.Errors, ct, excl);
+            bool sniff = Labs.On("sniff");   // 실험실: 내용을 보고 저장만
             // 같은 이름 중복 제거 (다른 폴더에서 같은 이름을 고른 경우)
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             items = items.Where(i => seen.Add(i.Name)).ToList();
@@ -144,6 +147,7 @@ namespace ZipNow
                             ct.ThrowIfCancellationRequested();
                             var dn = new Done { It = it };
                             bool store = level == Level.Store || it.Size < 64 || Packed.Contains(System.IO.Path.GetExtension(it.Name));
+                            if (!store && sniff && it.Size >= 256 << 10 && Labs.LooksPacked(it.Full)) store = true;
                             bool inMem = it.Size <= MemMax;
                             long reserve = inMem && !store ? it.Size : 0;
                             if (reserve > 0) budget.Acquire(reserve, ct);

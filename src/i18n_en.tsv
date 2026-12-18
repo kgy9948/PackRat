@@ -194,3 +194,50 @@ Original {3} → packed {4} ({5}%)
 Encrypted files: {6}
 
 {7}
+계속	Continue
+켜기	Turn on
+변환	Convert
+기본값	Default
+실험실	Labs
+실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요.	Experimental features can be unstable and may change or disappear without notice. Turn them off if something goes wrong.
+받은 압축 파일 자동으로 풀기	Auto-extract downloaded archives
+ZipNow 창이 열려 있는 동안 고른 폴더(기본: 다운로드)에 새로 생긴 압축 파일을 풀기 설정대로 바로 풉니다.	While the ZipNow window is open, new archives that appear in the chosen folder (default: Downloads) are extracted right away using your extract settings.
+내용을 보고 저장만 하기	Store by content
+ZIP 을 만들 때 파일 앞부분을 시험 삼아 압축해 보고, 거의 줄지 않는 파일(확장자로는 모르는 동영상 · 암호화된 파일 등)은 저장만 해서 더 빠르게 만듭니다.	When creating a ZIP, test-compresses the start of each file and only stores files that barely shrink (videos or encrypted files the extension doesn't reveal), so it finishes faster.
+안에 든 압축 파일도 풀기	Extract nested archives
+압축 파일을 모두 푼 뒤, 거기서 나온 압축 파일(최대 20개)도 각각 새 폴더에 한 번 더 풉니다.	After extracting an archive, archives found inside it (up to 20) are each extracted once more into a new folder.
+Ctrl+V 로 바로 압축	Compress with Ctrl+V
+탐색기에서 복사한 파일 · 폴더를 ZipNow 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다).	Press Ctrl+V in the ZipNow window to compress files or folders copied in File Explorer with your compression settings (if only archives were copied, they are extracted).
+압축: {0}개 각각	Compress: {0} items separately
+{0} 을(를) 만들었지만 검사에서 문제가 나왔습니다:\n\n{2}	Created {0}, but the check found problems:\n\n{2}
+원본 {0}개를 휴지통으로 보내지 못했습니다:\n\n{1}	Couldn't move {0} originals to the Recycle Bin:\n\n{1}
+오류가 있었던 압축 파일의 원본은 휴지통으로 보내지 않았습니다.	Originals of archives that had errors were not moved to the Recycle Bin.
+압축 파일을 휴지통으로 보내지 못했습니다:\n\n{0}	Couldn't move the archive to the Recycle Bin:\n\n{0}
+암호가 걸린 압축 파일입니다. 고른 형식은 ZipNow 가 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?	This archive is password-protected. ZipNow can't set a password on the chosen format, so it will be created without one. Continue?
+변환: {0} → {1}	Convert: {0} → {1}
+{0} 을(를) 만들었지만 문제가 있었습니다:\n\n{1}	Created {0}, but there were problems:\n\n{1}
+빈 압축 파일입니다	The archive is empty
+🧪 받은 {0} 을(를) 자동으로 풀었습니다 — {1}	🧪 Auto-extracted downloaded {0} — {1}
+하나로 묶기	Into one
+각각 따로	Each separately
+여러 개를 놓으면	With several items
+검사 통과	Check passed
+압축 파일 {0}개를 만들었습니다 — 각각 따로	Created {0} archives — one per item
+{0} 로 바꾸기	Convert to {0}
+다 푼 뒤 압축 파일을 휴지통으로 (오류 없이 다 풀었을 때만)	Move the archive to the Recycle Bin after extracting (only if everything extracted without errors)
+끌어다 놓기 · 탐색기 메뉴 · 보내기로 압축할 때	For drag and drop, the Explorer menu and Send to
+빼고 압축할 이름	Names to leave out
+; 로 구분, * ? 를 쓸 수 있습니다. 예: *.tmp; node_modules; .git; build/*.obj — 폴더 안에서 찾은 항목에만 적용 (직접 고른 파일은 그대로).	Separate with ;, * and ? allowed. E.g. *.tmp; node_modules; .git; build/*.obj — applies to items found inside folders (files you pick directly are kept).
+압축한 뒤 바로 검사 (다시 읽어 CRC 확인)	Check right after compressing (re-read and verify CRC)
+압축한 뒤 원본을 휴지통으로 (오류 없이 끝났을 때만, 검사를 켰으면 통과했을 때만)	Move the originals to the Recycle Bin after compressing (only without errors, and only if the check passed when it's on)
+압축이 끝나면 원본 파일 · 폴더를 휴지통으로 보냅니다. 휴지통에서 되살릴 수 있지만, 휴지통을 비우면 되돌릴 수 없습니다. 켤까요?	When compression finishes, the original files and folders go to the Recycle Bin. You can restore them from there, but not after emptying it. Turn this on?
+감시할 폴더: {0}	Watched folder: {0}
+폴더 바꾸기…	Change folder…
+새로 생긴 압축 파일을 자동으로 풀 폴더	Folder whose new archives are extracted automatically
+a <압축 파일> <파일|폴더>... [--store|--fast|--max|-l 0-9] [-p 암호] [-t 코어 수] [-x 패턴]... [--verify]	a <archive> <file|folder>... [--store|--fast|--max|-l 0-9] [-p password] [-t cores] [-x pattern]... [--verify]
+만들기 — 확장자로 형식 결정: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar · -x 는 뺄 이름 (* ? 사용, 여러 번)	Create — format from the extension: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar · -x leaves out names (* ? allowed, repeatable)
+cv <압축 파일> <새 압축 파일> [-p 암호] [--fast|--max|-l 0-9] [--verify]	cv <archive> <new archive> [-p password] [--fast|--max|-l 0-9] [--verify]
+형식 바꾸기 — 예: zipnow cv 받은파일.rar 받은파일.zip (원본은 그대로)	Convert format — e.g. zipnow cv download.rar download.zip (the original is kept)
+바꿀 압축 파일과 새 이름을 주세요. 예: zipnow cv 받은파일.rar 받은파일.zip	Give the archive to convert and the new name. E.g. zipnow cv download.rar download.zip
+새 압축 파일 이름이 원본과 같습니다.	The new archive name is the same as the original.
+이 형식은 암호를 걸 수 없어 암호 없이 만듭니다.	This format can't have a password, so it's created without one.

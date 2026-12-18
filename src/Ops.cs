@@ -15,6 +15,18 @@ namespace ZipNow
         public static string ExtractMode => Kit.Get("extract.mode", "smart");
         public static string ConflictMode => Kit.Get("conflict", "ask");
         public static bool OpenAfter => Kit.GetBool("open.after", true);
+        public const string DefaultExclude = "Thumbs.db; desktop.ini; .DS_Store";
+        public static string ExcludeText => Kit.Get("exclude", DefaultExclude);
+        public static bool Each => Kit.GetBool("compress.each", false);
+        public static bool VerifyAfter => Kit.GetBool("verify.after", false);
+        public static bool RecycleInputs => Kit.GetBool("after.compress.recycle", false);
+        public static bool RecycleArchive => Kit.GetBool("after.extract.recycle", false);
+
+        /// <summary>지금 진행 중인 압축 · 풀기 수 (실험실 '자동으로 풀기' 가 끼어들지 않게)</summary>
+        public static int Busy;
+        /// <summary>ZipNow 가 만든 압축 파일 (자동으로 풀기가 다시 풀지 않게)</summary>
+        public static readonly HashSet<string> Made = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static void Mark(string p) { lock (Made) Made.Add(Path.GetFullPath(p)); }
 
         static Prog UiProg(Action<double, string> pr)
         {
@@ -29,21 +41,58 @@ namespace ZipNow
 
         static string Speed(OpResult r) => I18n.F("{0}개 · {1} · {2}초", r.Files.ToString("N0"), Kit.Size(r.Bytes), r.Time.TotalSeconds.ToString("0.0"));
 
-        /// <summary>압축. 결과 (취소 = null)</summary>
-        public static OpResult CompressUi(IWin32Window owner, IList<string> paths, string ext, int level, string password, string output)
+        /// <summary>압축. '각각 압축' 이 켜져 있고 여럿이면 항목마다 압축 파일 하나씩. 결과 목록 (취소 = null)</summary>
+        public static List<OpResult> CompressUi(IWin32Window owner, IList<string> paths, string ext, int level, string password, string output)
         {
             if (password != null && password.Length == 0) password = null;
             if (password != null && ext != ".zip" && ext != ".7z") ext = ".zip";
             if (password != null && ext == ".7z") ext = ".zip";   // libarchive 는 7z 암호를 만들 수 없음 → ZIP(AES-256)
-            output = output ?? Archive.DefaultOutput(paths, ext);
-            OpResult res = null;
-            bool ok = Dialogs.Progress(owner, I18n.F("압축: {0}", Path.GetFileName(output)), async (pr, ct) =>
+            var groups = output == null && Each && paths.Count > 1 ? paths.Select(p => (IList<string>)new[] { p }).ToList() : new List<IList<string>> { paths };
+            if (groups.Count == 1) output = output ?? Archive.DefaultOutput(paths, ext);
+            var excl = Excl.Parse(ExcludeText);
+            bool verify = VerifyAfter;
+            var res = new List<OpResult>();
+            string title = groups.Count == 1 ? I18n.F("압축: {0}", Path.GetFileName(output)) : I18n.F("압축: {0}개 각각", groups.Count);
+            System.Threading.Interlocked.Increment(ref Busy);
+            bool ok;
+            try
             {
-                pr(0, "파일 목록을 만드는 중…");
-                res = await Task.Run(() => Archive.Create(output, paths, level, password, UiProg(pr), ct));
-            });
-            if (!ok || res == null) return null;
-            if (res.Errors.Count > 0) Dialogs.Info(owner, I18n.F("{0} 을(를) 만들었지만 {1}개 항목을 넣지 못했습니다:\n\n{2}", Path.GetFileName(output), res.Errors.Count, string.Join("\n", res.Errors.Take(15))), I18n.T("압축"));
+                ok = Dialogs.Progress(owner, title, async (pr, ct) =>
+                {
+                    for (int i = 0; i < groups.Count; i++)
+                    {
+                        var g = groups[i];
+                        double b0 = i / (double)groups.Count, span = 1.0 / groups.Count;
+                        Action<double, string> sub = (p, m) => pr(p < 0 ? p : b0 + p * span, m);
+                        sub(0, "파일 목록을 만드는 중…");
+                        string o = output ?? Archive.DefaultOutput(g, ext);
+                        Mark(o);
+                        var r = await Task.Run(() => Archive.Create(o, g, level, password, UiProg(sub), ct, excl));
+                        if (verify && File.Exists(o)) { sub(-1, "검사하는 중…"); await Task.Run(() => Archive.Verify(r, password, UiProg((p, m) => sub(-1, m)), ct)); }
+                        res.Add(r);
+                    }
+                });
+            }
+            finally { System.Threading.Interlocked.Decrement(ref Busy); }
+            if (!ok || res.Count == 0) return null;
+            var bad = res.Where(r => r.Errors.Count > 0).ToList();
+            foreach (var r in bad)
+                Dialogs.Info(owner, I18n.F(r.Verified == false ? "{0} 을(를) 만들었지만 검사에서 문제가 나왔습니다:\n\n{2}" : "{0} 을(를) 만들었지만 {1}개 항목을 넣지 못했습니다:\n\n{2}", Path.GetFileName(r.Output), r.Errors.Count, string.Join("\n", r.Errors.Take(15).Select(I18n.T))), I18n.T("압축"));
+            // 작업 후 원본을 휴지통으로 (오류 없이 끝난 묶음만, 검사를 켰으면 검사를 통과한 것만)
+            if (RecycleInputs)
+            {
+                var gone = new List<string>();
+                for (int i = 0; i < res.Count; i++)
+                {
+                    var r = res[i];
+                    if (r.Errors.Count > 0 || r.Verified == false || !File.Exists(r.Output)) continue;
+                    string outFull = Path.GetFullPath(r.Output);
+                    gone.AddRange(groups[i].Select(Path.GetFullPath).Where(p => !outFull.StartsWith(p.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) && !p.Equals(outFull, StringComparison.OrdinalIgnoreCase)));
+                }
+                var errs = Bin.Recycle(gone);
+                if (errs.Count > 0) Dialogs.Error(owner, I18n.F("원본 {0}개를 휴지통으로 보내지 못했습니다:\n\n{1}", errs.Count, string.Join("\n", errs.Take(10))));
+                if (bad.Count > 0) Dialogs.Info(owner, I18n.T("오류가 있었던 압축 파일의 원본은 휴지통으로 보내지 않았습니다."), I18n.T("압축"));
+            }
             return res;
         }
 
@@ -73,7 +122,7 @@ namespace ZipNow
         }
 
         /// <summary>풀기. mode = smart · here · folder. names = 고른 항목 (null = 전부)</summary>
-        public static OpResult ExtractUi(IWin32Window owner, string path, string mode, string dest, IList<string> names, bool openAfter, Arc arc = null)
+        public static OpResult ExtractUi(IWin32Window owner, string path, string mode, string dest, IList<string> names, bool openAfter, Arc arc = null, int depth = 0)
         {
             arc = arc ?? OpenUi(owner, path);
             if (arc == null) return null;
@@ -99,14 +148,33 @@ namespace ZipNow
                 return null;
             }
             OpResult res = null;
-            bool ok = Dialogs.Progress(owner, I18n.F("풀기: {0}", Path.GetFileName(path)), async (pr, ct) =>
+            System.Threading.Interlocked.Increment(ref Busy);
+            bool ok;
+            try
             {
-                pr(0, "푸는 중…");
-                res = await Task.Run(() => Archive.Extract(arc, dest, names, conflict, UiProg(pr), ct));
-            });
+                ok = Dialogs.Progress(owner, I18n.F("풀기: {0}", Path.GetFileName(path)), async (pr, ct) =>
+                {
+                    pr(0, "푸는 중…");
+                    res = await Task.Run(() => Archive.Extract(arc, dest, names, conflict, UiProg(pr), ct));
+                });
+            }
+            finally { System.Threading.Interlocked.Decrement(ref Busy); }
             if (!ok || res == null) return null;
-            if (res.Errors.Count > 0) Dialogs.Error(owner, I18n.F("{0}개 항목을 풀지 못했습니다:\n\n{1}", res.Errors.Count, string.Join("\n", res.Errors.Take(15).Select(I18n.T))));
-            else if (openAfter && OpenAfter) Kit.Open(dest);
+            if (res.Errors.Count > 0) { Dialogs.Error(owner, I18n.F("{0}개 항목을 풀지 못했습니다:\n\n{1}", res.Errors.Count, string.Join("\n", res.Errors.Take(15).Select(I18n.T)))); return res; }
+            if (depth == 0 && names == null)
+            {
+                // 실험실: 안에서 나온 압축 파일도 한 번 더 풀기 (한 단계만)
+                if (Labs.On("nested"))
+                    foreach (var p in arc.Entries.Where(e => !e.IsDir && Labs.ArchiveName(e.Name)).Select(e => Zip.SafeJoin(dest, e.Name)).Where(p => p != null && File.Exists(p)).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList())
+                        ExtractUi(owner, p, "folder", null, null, false, null, depth + 1);
+                // 다 푼 압축 파일을 휴지통으로
+                if (RecycleArchive && File.Exists(arc.Path))
+                {
+                    var errs = Bin.Recycle(new[] { arc.Path });
+                    if (errs.Count > 0) Dialogs.Error(owner, I18n.F("압축 파일을 휴지통으로 보내지 못했습니다:\n\n{0}", string.Join("\n", errs)));
+                }
+            }
+            if (openAfter && OpenAfter) Kit.Open(dest);
             return res;
         }
 
@@ -123,6 +191,34 @@ namespace ZipNow
             if (!ok || res == null) return false;
             if (res.Errors.Count > 0) Dialogs.Info(owner, I18n.F("{0}개 항목을 넣지 못했습니다:\n\n{1}", res.Errors.Count, string.Join("\n", res.Errors.Take(15))), I18n.T("넣기"));
             return true;
+        }
+
+        /// <summary>형식 바꾸기 (새 파일을 원본 옆에 만듦, 원본은 그대로). 취소 · 실패 = null</summary>
+        public static OpResult ConvertUi(IWin32Window owner, Arc arc, string ext, int level)
+        {
+            string pw = ext == ".zip" ? arc.Password : null;
+            if (arc.Encrypted && pw == null && !Dialogs.Confirm(owner, I18n.T("암호가 걸린 압축 파일입니다. 고른 형식은 ZipNow 가 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?"), "계속", "취소", true)) return null;
+            string dir = Path.GetDirectoryName(arc.Path);
+            if (!CanWrite(dir)) { Dialogs.Error(owner, I18n.F("{0} 에 쓸 수 없습니다.", dir)); return null; }
+            string output = Zip.Unique(Path.Combine(dir, Archive.BaseName(arc.Path) + ext));
+            Mark(output);
+            OpResult res = null;
+            bool verify = VerifyAfter;
+            System.Threading.Interlocked.Increment(ref Busy);
+            bool ok;
+            try
+            {
+                ok = Dialogs.Progress(owner, I18n.F("변환: {0} → {1}", Path.GetFileName(arc.Path), Path.GetFileName(output)), async (pr, ct) =>
+                {
+                    pr(0, "푸는 중…");
+                    res = await Task.Run(() => Archive.Convert(arc, output, level, pw, UiProg(pr), ct));
+                    if (verify) { pr(-1, "검사하는 중…"); await Task.Run(() => Archive.Verify(res, pw, UiProg((p, m) => pr(-1, m)), ct)); }
+                });
+            }
+            finally { System.Threading.Interlocked.Decrement(ref Busy); }
+            if (!ok || res == null) return null;
+            if (res.Errors.Count > 0) Dialogs.Info(owner, I18n.F("{0} 을(를) 만들었지만 문제가 있었습니다:\n\n{1}", Path.GetFileName(output), string.Join("\n", res.Errors.Take(15).Select(I18n.T))), I18n.T("변환"));
+            return res;
         }
 
         public static OpResult TestUi(IWin32Window owner, Arc arc)
