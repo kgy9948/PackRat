@@ -51,6 +51,8 @@ namespace NowKit
         public static async Task<ReleaseInfo> LatestAsync(string repo, string prefix)
         {
             var r = new ReleaseInfo { Url = "https://github.com/" + repo + "/releases" };
+            // 1. 사이트의 releases.json (모든 앱의 최근 릴리스, 3시간 이내면 믿음): GitHub API 한도(시간당 60회)에 걸리지 않음
+            try { var site = await FromSite(repo, prefix).ConfigureAwait(false); if (site != null) return site; } catch { }
             try
             {
                 using (var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + repo + "/releases/latest"))
@@ -80,6 +82,39 @@ namespace NowKit
             }
             catch (Exception ex) { r.Error = ex is TaskCanceledException ? "응답 시간 초과" : ex.GetBaseException().Message; }
             return r;
+        }
+
+        /// <summary>kgy9948.github.io/releases.json 에서 이 저장소의 최신 정식 릴리스 (없거나 오래되면 null)</summary>
+        static async Task<ReleaseInfo> FromSite(string repo, string prefix)
+        {
+            string name = repo.Substring(repo.IndexOf('/') + 1);
+            var j = MiniJson.Parse(await Http.GetStringAsync("https://kgy9948.github.io/releases.json").ConfigureAwait(false));
+            // generated: 유닉스 초 (숫자) 또는 ISO 날짜 문자열
+            double secs = MiniJson.Num(j, 0, "generated");
+            DateTime gen;
+            if (secs > 0) gen = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(secs);
+            else if (!DateTime.TryParse(MiniJson.Str(j, "generated") ?? "", null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out gen)) return null;
+            if (DateTime.UtcNow - gen > TimeSpan.FromHours(3)) return null;
+            var list = MiniJson.Arr(MiniJson.Get(MiniJson.Get(j, "repos"), name));
+            if (list == null) return null;
+            foreach (var rel in list)
+            {
+                if (MiniJson.Get(rel, "prerelease") is bool pre && pre) continue;
+                var r = new ReleaseInfo { Url = MiniJson.Str(rel, "html_url") ?? "https://github.com/" + repo + "/releases" };
+                r.Tag = MiniJson.Str(rel, "tag_name") ?? ""; r.Ver = Parse(r.Tag); r.Notes = MiniJson.Str(rel, "body") ?? "";
+                if (r.Ver == null) return null;
+                if (DateTime.TryParse(MiniJson.Str(rel, "published_at") ?? "", null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var pub)) r.Published = pub;
+                foreach (var a in MiniJson.Arr(MiniJson.Get(rel, "assets")) ?? new List<object>())
+                {
+                    string n = MiniJson.Str(a, "name") ?? "", u = MiniJson.Str(a, "browser_download_url");
+                    long sz = (long)MiniJson.Num(a, 0, "size");
+                    r.Assets.Add(new KeyValuePair<string, string>(n, u));
+                    if (Regex.IsMatch(n, "^" + Regex.Escape(prefix) + @"-[\d.]+-Setup\.exe$", RegexOptions.IgnoreCase)) { r.SetupUrl = u; r.SetupSize = sz; }
+                    else if (Regex.IsMatch(n, "^" + Regex.Escape(prefix) + @"-[\d.]+-Portable\.zip$", RegexOptions.IgnoreCase)) { r.PortableUrl = u; r.PortableSize = sz; }
+                }
+                return r;
+            }
+            return null;
         }
 
         static HttpClient _noRedirect;

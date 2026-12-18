@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 (2026-12-18) — 업데이트 확인 · Update check
+- 업데이트 확인이 사이트의 releases.json 을 먼저 읽어 GitHub 요청 한도(403)에 덜 걸립니다 (3시간 이내 정보는 그대로 쓰고, 아니면 GitHub 에 물어봄).
+---
+- Update checks read the site's releases.json first, so they hit GitHub's rate limit (403) less often (data under 3 hours old is used as is, otherwise GitHub is asked).
+
 ## 1.3.0 — 2026-12-18
 - 안드로이드 새 기능: **파일 탐색기** — 홈의 '저장소 · 파일' 에서 내부 저장소 · SD 카드 · USB 저장소(OTG)를 이름 · 남은 공간과 함께 보여 주고, 폴더를 둘러보며 바로 압축 · 풀기 · 열기. 길게 눌러 여러 개 골라 '압축'(이 폴더에 저장) · '여기에 풀기', 압축 파일을 누르면 열어 보고 '여기에 풀기', 그 밖의 파일은 다른 앱으로 열기. 이름 · 날짜 · 크기순, 숨김 파일 보기
 - 안드로이드: USB · SD 를 꽂거나 뽑으면 목록이 바로 바뀌고 알려 줌. 접근은 '모든 파일 접근'(권장, 설명 후 요청) 또는 저장소마다 폴더 하나만 허용(SAF) 중에서 고름
