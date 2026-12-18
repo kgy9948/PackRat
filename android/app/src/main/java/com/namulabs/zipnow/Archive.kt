@@ -100,6 +100,8 @@ fun baseName(name: String): String {
 }
 
 fun displayName(ctx: Context, uri: Uri): Pair<String, Long> {
+    // 파일 탐색기(모든 파일 접근)에서 온 file:// 은 파일에서 바로
+    if (uri.scheme == "file") uri.path?.let { val f = File(it); return f.name to (if (f.isFile) f.length() else -1L) }
     var name: String? = null; var size = -1L
     runCatching {
         ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
@@ -426,18 +428,76 @@ private suspend fun readZipEncrypted(ctx: Context, info: ArchiveInfo, password: 
     }
 }
 
-/* ───────────── 풀 곳 (SAF 폴더) ───────────── */
+/* ───────────── 풀 곳 (SAF 폴더 · 파일 경로) ───────────── */
 
-/** 고른 폴더(트리) 안에 폴더 · 파일 만들기. 같은 이름은 묻기 · 덮어쓰기 · 건너뛰기 · 이름 바꾸기 */
-class SafDest(private val ctx: Context, private val tree: Uri) {
+/** 풀 곳: 폴더 · 파일 만들기. 같은 이름은 묻기 · 덮어쓰기 · 건너뛰기 · 이름 바꾸기 */
+interface Dest {
+    val written: Int
+    val skipped: Int
+    fun dir(path: String)
+    /** 새 폴더 (이미 있으면 "이름 (2)") → 실제 이름 */
+    fun newDir(name: String): String
+    /** null = 건너뜀 */
+    suspend fun file(path: String): OutputStream?
+}
+
+/** 파일 탐색기에서 '여기에 풀기': 진짜 폴더(모든 파일 접근)에 바로 쓴다 */
+class FileDest(private val root: File) : Dest {
+    private var always: Clash? = null
+    override var written = 0; private set
+    override var skipped = 0; private set
+
+    private fun at(path: String) = if (path.isEmpty()) root else File(root, path)
+    private fun unique(parent: File, name: String): String {
+        val dot = name.lastIndexOf('.').let { if (it <= 0) name.length else it }
+        val stem = name.substring(0, dot); val ext = name.substring(dot)
+        var i = 2
+        while (true) { val n = "$stem ($i)$ext"; if (!File(parent, n).exists()) return n; i++ }
+    }
+    private val made = HashMap<String, File>()
+    private fun dirFile(path: String): File {
+        if (path.isEmpty()) return root.also { it.mkdirs() }
+        made[path]?.let { return it }
+        val parent = dirFile(path.substringBeforeLast('/', ""))
+        val name = path.substringAfterLast('/')
+        var f = File(parent, name)
+        if (f.exists() && !f.isDirectory) f = File(parent, unique(parent, name))
+        if (!f.isDirectory && !f.mkdirs()) throw IOException(t("만들 수 없음: ", "Can't create: ") + f.path)
+        made[path] = f
+        return f
+    }
+    override fun dir(path: String) { dirFile(path) }
+    override fun newDir(name: String): String {
+        root.mkdirs()
+        val n = if (File(root, name).exists()) unique(root, name) else name
+        dirFile(n); return n
+    }
+    override suspend fun file(path: String): OutputStream? {
+        val parent = dirFile(path.substringBeforeLast('/', ""))
+        var f = File(parent, path.substringAfterLast('/'))
+        if (f.exists()) {
+            val c = always ?: Work.askClash(path).let { (c, all) -> if (all) always = c; c }
+            when (c) {
+                Clash.SKIP -> { skipped++; return null }
+                Clash.OVERWRITE -> if (f.isDirectory) f = File(parent, unique(parent, f.name))
+                Clash.RENAME -> f = File(parent, unique(parent, f.name))
+            }
+        }
+        written++
+        return f.outputStream()
+    }
+}
+
+/** 고른 폴더(트리) 안에 폴더 · 파일 만들기. rootId 를 주면 트리 안의 그 폴더가 기준 */
+class SafDest(private val ctx: Context, private val tree: Uri, rootId: String? = null) : Dest {
     private class Node(val uri: Uri, val dir: Boolean)
     private val cr = ctx.contentResolver
-    private val rootDoc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+    private val rootDoc = DocumentsContract.buildDocumentUriUsingTree(tree, rootId ?: DocumentsContract.getTreeDocumentId(tree))
     private val dirs = HashMap<String, Uri>().apply { put("", rootDoc) }
     private val kids = HashMap<String, HashMap<String, Node>>()
     private var always: Clash? = null
-    var written = 0; private set
-    var skipped = 0; private set
+    override var written = 0; private set
+    override var skipped = 0; private set
     val created = ArrayList<Uri>()
 
     private fun children(path: String, dirUri: Uri): HashMap<String, Node> = kids.getOrPut(path) {
@@ -470,11 +530,13 @@ class SafDest(private val ctx: Context, private val tree: Uri) {
         return u
     }
 
-    fun dir(path: String): Uri {
+    override fun dir(path: String) { dirUri(path) }
+
+    private fun dirUri(path: String): Uri {
         dirs[path]?.let { return it }
         val parent = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
-        val pUri = dir(parent)
+        val pUri = dirUri(parent)
         val ex = children(parent, pUri)[name.lowercase()]
         val u = if (ex != null && ex.dir) ex.uri
                 else create(parent, DocumentsContract.Document.MIME_TYPE_DIR, if (ex != null) unique(parent, name) else name, true)
@@ -483,16 +545,16 @@ class SafDest(private val ctx: Context, private val tree: Uri) {
     }
 
     /** 새 폴더 (이미 있으면 "이름 (2)") */
-    fun newDir(name: String): String {
+    override fun newDir(name: String): String {
         val n = if (children("", rootDoc).containsKey(name.lowercase())) unique("", name) else name
-        dir(n); return n
+        dirUri(n); return n
     }
 
     /** null = 건너뜀 */
-    suspend fun file(path: String): OutputStream? {
+    override suspend fun file(path: String): OutputStream? {
         val parent = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
-        val pUri = dir(parent)
+        val pUri = dirUri(parent)
         val ex = children(parent, pUri)[name.lowercase()]
         var target: Uri? = null
         var nm = name
@@ -517,12 +579,11 @@ class SafDest(private val ctx: Context, private val tree: Uri) {
  * 풀기. selection == null 이면 모두 (똑똑하게: 맨 위 항목이 하나면 그 자리에, 여럿이면 새 폴더에).
  * selection 이 있으면 base 폴더 기준 상대 경로로 고른 폴더에 바로 푼다.
  */
-suspend fun extract(ctx: Context, info: ArchiveInfo, password: String?, tree: Uri, selection: Set<String>?, base: String, prog: Prog): Outcome {
+suspend fun extract(ctx: Context, info: ArchiveInfo, password: String?, dest: Dest, selection: Set<String>?, base: String, prog: Prog): Outcome {
     val want: (Entry) -> Boolean = if (selection == null) { _ -> true } else { e -> selection.any { s -> e.path == s || e.path.startsWith("$s/") } }
     val wanted = info.entries.filter(want)
     prog.total = wanted.sumOf { if (it.dir || it.size < 0) 0L else it.size }.takeIf { it > 0 } ?: -1
     prog.phase = t("푸는 중", "Extracting")
-    val dest = SafDest(ctx, tree)
     var prefix = ""
     if (selection == null) {
         val tops = info.entries.map { it.path.substringBefore('/') }.toSet()

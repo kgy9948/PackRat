@@ -241,3 +241,27 @@ cv <압축 파일> <새 압축 파일> [-p 암호] [--fast|--max|-l 0-9] [--veri
 바꿀 압축 파일과 새 이름을 주세요. 예: zipnow cv 받은파일.rar 받은파일.zip	Give the archive to convert and the new name. E.g. zipnow cv download.rar download.zip
 새 압축 파일 이름이 원본과 같습니다.	The new archive name is the same as the original.
 이 형식은 암호를 걸 수 없어 암호 없이 만듭니다.	This format can't have a password, so it's created without one.
+뒤에서 조용히 작업	Work quietly in the background
+압축 · 풀기 · 변환하는 동안 ZipNow 를 Windows 의 '백그라운드 모드'(CPU · 디스크 · 메모리 우선순위 낮춤)로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다.	While compressing, extracting or converting, ZipNow runs in Windows 'background mode' (lower CPU · disk · memory priority) so other programs stay smooth during big jobs. Jobs may take a little longer.
+인터넷에서 받은 표시 옮기기	Carry over the downloaded-from-the-internet mark
+인터넷에서 받은 압축 파일(Zone.Identifier 가 붙은 것)을 풀면, 풀린 파일에도 같은 표시를 붙여 Windows 가 실행 전에 경고하게 합니다 (Windows 탐색기와 같은 동작).	When you extract an archive downloaded from the internet (one with a Zone.Identifier), the extracted files get the same mark so Windows warns before running them (same as Windows Explorer).
+긴 경로 켜기 (시스템 설정)	Enable long paths (system setting)
+Windows 의 긴 경로(260자 넘는 경로) 지원을 켜서, 폴더가 깊은 압축 파일도 오류 없이 풀고 만듭니다. 관리자 권한 · 레지스트리 값 1개를 바꾸고, 끄면 원래 값으로 정확히 되돌립니다.	Turns on Windows long path (over 260 characters) support so deeply nested archives extract and compress without errors. Needs admin rights and changes one registry value; turning it off restores the original value exactly.
+8.3 짧은 이름 만들기 끄기 (시스템 설정)	Stop creating 8.3 short names (system setting)
+NTFS 가 새 파일마다 PROGRA~1 같은 짧은 이름을 같이 만드는 것을 꺼서, 수만 개짜리 압축 파일을 더 빨리 풉니다. 관리자 권한 · 레지스트리 값 1개를 바꾸고, 끄면 원래 값으로 정확히 되돌립니다.	Stops NTFS from also creating a short name like PROGRA~1 for every new file, so archives with tens of thousands of files extract faster. Needs admin rights and changes one registry value; turning it off restores the original value exactly.
+⚠ 시스템 설정을 바꿉니다 · 켤 때 경고와 관리자 권한(UAC)을 묻습니다	⚠ Changes a system setting · shows a warning and asks for admin rights (UAC) when turned on
+모두 되돌리기	Undo all
+모든 실험 기능을 끄고, 실험실이 바꾼 시스템 값을 원래대로 되돌립니다. 계속할까요?	This turns off every experiment and restores the system values Labs changed. Continue?
+되돌리기	Undo
+모두 되돌렸습니다.	Everything has been undone.
+시스템 값을 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 눌러 주세요.	Couldn't restore the system values (admin rights were cancelled, or an error). Please try again.
+실험 기능을 모두 끄고 바꾼 시스템 값을 원래대로 (ZipNow 를 제거할 때도 자동으로 되돌림)	Turns every experiment off and restores changed system values (also done automatically when ZipNow is uninstalled)
+원래 값으로 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 해 주세요.	Couldn't restore the original value (admin rights were cancelled, or an error). Please try again.
+바꾸는 값: {0}\n지금: {1} → 켜면: dword:{2}	Value changed: {0}\nNow: {1} → when on: dword:{2}
+좋아지는 점: 경로가 260자를 넘는 파일(폴더가 깊은 압축 파일)을 ZipNow 와 긴 경로를 지원하는 다른 프로그램이 풀고 만들 수 있습니다. 새로 시작한 프로그램부터 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 긴 경로를 모르는 옛 프로그램은 그런 파일을 여전히 열지 못하거나 이상하게 다룰 수 있습니다.	Benefit: ZipNow and other long-path-aware programs can extract and create files whose path is over 260 characters (deeply nested archives). Applies to programs started afterwards.\n\nPossible problems: this is a Windows-wide setting. Old programs that don't know long paths may still fail to open such files or handle them oddly.
+좋아지는 점: 새 파일을 만들 때 NTFS 가 8.3 짧은 이름(PROGRA~1 같은)을 같이 만들지 않아, 파일이 아주 많은 압축 파일을 더 빨리 풉니다. 이미 있는 파일은 그대로이고, 다시 시작한 뒤부터 확실히 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 8.3 이름에 기대는 아주 옛 프로그램 · 설치 프로그램이 새로 만든 폴더에서 제대로 동작하지 않을 수 있습니다.	Benefit: NTFS no longer creates an 8.3 short name (like PROGRA~1) for each new file, so archives with very many files extract faster. Existing files are unchanged; fully applies after a restart.\n\nPossible problems: this is a Windows-wide setting. Very old programs or installers that rely on 8.3 names may not work properly in newly created folders.
+되돌리는 법: 이 항목을 끄거나 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다 (원래 값은 {0} 에 저장). ZipNow 를 제거할 때도 되돌립니다.\n\n관리자 권한(UAC)이 필요합니다.	How to undo: turn this off, or Labs › Undo all → the saved original value comes back exactly (saved in {0}). It is also restored when ZipNow is uninstalled.\n\nAdmin rights (UAC) are required.
+이해했고 켭니다	I understand, turn on
+확인을 위해 '{0}' 를 입력하세요.	To confirm, type '{0}'.
+켭니다	turn on
+켜지 못했습니다 (관리자 권한을 취소했거나 오류).	Couldn't turn it on (admin rights were cancelled, or an error).

@@ -23,7 +23,14 @@ namespace ZipNow
             };
             if (Updater.HandleApplyUpdate(args)) return 0;
             if (args.Length >= 2 && args[0] == "--shot") { DevShot.Run(args, () => { MainForm.Demo(); return new MainForm(null); }); return 0; }
-            if (args.Length > 0 && args[0] == "--unregister") { Shell.RemoveAll(); return 0; }
+            if (args.Length > 0 && args[0] == "--unregister")
+            {
+                Shell.RemoveAll();
+                // 제거할 때: 실험실이 바꾼 시스템 값을 원래대로 (관리자가 아니면 UAC 로 한 번 묻기)
+                try { if (SysTune.AnyOn) SysTune.Run("restore-all"); } catch (Exception ex) { Kit.Log("제거 중 실험실 되돌리기 실패: " + ex.Message); }
+                return 0;
+            }
+            if (args.Length > 0 && args[0] == "--lab-sys") return SysTune.Cli(args);
             if (args.Length > 0 && (args[0] == "--compress" || args[0] == "--extract-smart" || args[0] == "--extract-folder" || args[0] == "--extract-here")) return Verb(args[0], args.Skip(1).ToList());
             if (args.Length > 0 && args[0] == "--open") { Gui(); Shell.Refresh(); Kit.RunGui(() => new MainForm(args.Length > 1 ? args[1] : null)); return 0; }
             if (args.Length > 0 && !args[0].StartsWith("--")) return CliMain(args);

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 파일 탐색기 '다른 앱으로 열기': 내부 저장소 · SD 카드 · USB (모두 /storage 아래) -->
+<paths>
+    <external-path name="ext" path="." />
+    <root-path name="storage" path="storage/" />
+</paths>

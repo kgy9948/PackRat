@@ -1,10 +1,14 @@
 // 1.2.0 에 더한 것: 빼고 압축할 패턴 · 휴지통으로 보내기 · 실험실 (Labs)
+// 1.3.0: 실험실 2차 — 조용히 작업 · 인터넷 표시 옮기기 · 시스템 튜닝(긴 경로 · 8.3 이름 끄기, 원래 값 백업 · 정확히 복원)
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 using NowKit;
 
 namespace ZipNow
@@ -68,7 +72,7 @@ namespace ZipNow
     public static class Labs
     {
         public const string Warning = "실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요.";
-        public sealed class Lab { public string Id, Name, Desc; public bool Risky; }
+        public sealed class Lab { public string Id, Name, Desc; public bool Risky, System; }
         public static readonly Lab[] All =
         {
             new Lab { Id = "watch", Name = "받은 압축 파일 자동으로 풀기", Risky = true,
@@ -79,9 +83,80 @@ namespace ZipNow
                 Desc = "압축 파일을 모두 푼 뒤, 거기서 나온 압축 파일(최대 20개)도 각각 새 폴더에 한 번 더 풉니다." },
             new Lab { Id = "paste", Name = "Ctrl+V 로 바로 압축",
                 Desc = "탐색기에서 복사한 파일 · 폴더를 ZipNow 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다)." },
+            new Lab { Id = "quiet", Name = "뒤에서 조용히 작업",
+                Desc = "압축 · 풀기 · 변환하는 동안 ZipNow 를 Windows 의 '백그라운드 모드'(CPU · 디스크 · 메모리 우선순위 낮춤)로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다." },
+            new Lab { Id = "motw", Name = "인터넷에서 받은 표시 옮기기",
+                Desc = "인터넷에서 받은 압축 파일(Zone.Identifier 가 붙은 것)을 풀면, 풀린 파일에도 같은 표시를 붙여 Windows 가 실행 전에 경고하게 합니다 (Windows 탐색기와 같은 동작)." },
+            new Lab { Id = "longpaths", Name = "긴 경로 켜기 (시스템 설정)", System = true,
+                Desc = "Windows 의 긴 경로(260자 넘는 경로) 지원을 켜서, 폴더가 깊은 압축 파일도 오류 없이 풀고 만듭니다. 관리자 권한 · 레지스트리 값 1개를 바꾸고, 끄면 원래 값으로 정확히 되돌립니다." },
+            new Lab { Id = "no8dot3", Name = "8.3 짧은 이름 만들기 끄기 (시스템 설정)", System = true,
+                Desc = "NTFS 가 새 파일마다 PROGRA~1 같은 짧은 이름을 같이 만드는 것을 꺼서, 수만 개짜리 압축 파일을 더 빨리 풉니다. 관리자 권한 · 레지스트리 값 1개를 바꾸고, 끄면 원래 값으로 정확히 되돌립니다." },
         };
-        public static bool On(string id) => Kit.GetBool("lab." + id, false);
+        public static bool On(string id) => SysTune.Find(id) is SysTune.Tune t ? SysTune.IsOn(t) : Kit.GetBool("lab." + id, false);
         public static void Set(string id, bool on) => Kit.Set("lab." + id, on ? (object)true : null);
+
+        // ── quiet: 작업하는 동안만 프로세스 백그라운드 모드 (겹쳐 불려도 한 번만 켜고 끔) ──
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetPriorityClass(IntPtr h, uint cls);
+        const uint BG_BEGIN = 0x00100000, BG_END = 0x00200000;
+        static int _quiet;
+        sealed class QuietScope : IDisposable
+        {
+            bool _on;
+            public QuietScope() { if (System.Threading.Interlocked.Increment(ref _quiet) == 1) _on = SetPriorityClass(GetCurrentProcess(), BG_BEGIN); else _on = true; }
+            public void Dispose() { if (!_on) { System.Threading.Interlocked.Decrement(ref _quiet); return; } _on = false; if (System.Threading.Interlocked.Decrement(ref _quiet) == 0) SetPriorityClass(GetCurrentProcess(), BG_END); }
+        }
+        sealed class NoScope : IDisposable { public void Dispose() { } }
+        /// <summary>using (Labs.Quiet()) { 작업 } — 꺼져 있으면 아무것도 안 함</summary>
+        public static IDisposable Quiet() => On("quiet") ? (IDisposable)new QuietScope() : new NoScope();
+
+        // ── motw: Zone.Identifier (인터넷 영역 표시) 읽기 · 쓰기 ──
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr sa, uint disp, uint flags, IntPtr tmpl);
+        const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000, OPEN_EXISTING = 3, CREATE_ALWAYS = 2;
+
+        /// <summary>파일의 Zone.Identifier 내용 (없으면 null)</summary>
+        public static string ReadZone(string path)
+        {
+            using (var h = CreateFileW(path + ":Zone.Identifier", GENERIC_READ, 7, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero))
+            {
+                if (h.IsInvalid) return null;
+                using (var fs = new FileStream(h, FileAccess.Read))
+                using (var r = new StreamReader(fs)) return r.ReadToEnd();
+            }
+        }
+        public static bool WriteZone(string path, string content)
+        {
+            using (var h = CreateFileW(path + ":Zone.Identifier", GENERIC_WRITE, 0, IntPtr.Zero, CREATE_ALWAYS, 0, IntPtr.Zero))
+            {
+                if (h.IsInvalid) return false;
+                using (var fs = new FileStream(h, FileAccess.Write))
+                using (var w = new StreamWriter(fs, new System.Text.UTF8Encoding(false))) w.Write(content);
+                return true;
+            }
+        }
+        /// <summary>인터넷(3) · 제한(4) 영역에서 온 압축 파일이면 그 표시</summary>
+        public static string InternetZone(string archive)
+        {
+            try
+            {
+                var z = ReadZone(archive);
+                var m = z == null ? null : Regex.Match(z, @"ZoneId\s*=\s*(\d+)");
+                return m != null && m.Success && int.Parse(m.Groups[1].Value) >= 3 ? z : null;
+            }
+            catch { return null; }
+        }
+        /// <summary>풀린 파일들에 표시 붙이기. 붙인 개수</summary>
+        public static int CopyZone(string archive, IEnumerable<string> files)
+        {
+            var z = InternetZone(archive);
+            if (z == null) return 0;
+            int n = 0;
+            foreach (var f in files)
+                try { if (File.Exists(f) && WriteZone(f, z)) n++; } catch { }
+            if (n > 0) Kit.Log("인터넷 표시를 붙임: " + n + "개 (" + Path.GetFileName(archive) + ")");
+            return n;
+        }
 
         public static string WatchDir
         {
@@ -111,5 +186,132 @@ namespace ZipNow
         /// <summary>이름만 보고 압축 파일인지 (nested · watch 용)</summary>
         public static bool ArchiveName(string name) =>
             new[] { ".zip" }.Concat(Tar.OpenExts).Any(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase)) && !name.EndsWith(".part", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 실험실의 시스템 튜닝 (HKLM 레지스트리 DWORD 값 1개씩).
+    /// 켜기 전에 원래 값(또는 '없음')을 HKLM\SOFTWARE\NAMU.LABS\ZipNow\LabBackup 에 저장하고, 끄면 그대로 되돌린다.
+    /// 바꾸는 함수는 (root, 대상 키, 백업 키) 를 받아 시험 때는 HKCU\Software\NowTest 로 돌릴 수 있다.
+    /// </summary>
+    public static class SysTune
+    {
+        public const string FsKey = @"SYSTEM\CurrentControlSet\Control\FileSystem";
+        public const string BackupKey = @"SOFTWARE\NAMU.LABS\ZipNow\LabBackup";
+        public const string Absent = "absent";
+        public sealed class Tune { public string Id, Key, Value; public int On; }
+        public static readonly Tune[] All =
+        {
+            new Tune { Id = "longpaths", Key = FsKey, Value = "LongPathsEnabled", On = 1 },
+            new Tune { Id = "no8dot3", Key = FsKey, Value = "NtfsDisable8dot3NameCreation", On = 1 },
+        };
+        public static Tune Find(string id) => All.FirstOrDefault(t => t.Id == id);
+        public static string FullName(Tune t) => @"HKLM\" + t.Key + " › " + t.Value;
+
+        static RegistryKey Hklm() => RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+
+        public static bool IsOn(Tune t) { try { using (var r = Hklm()) return IsOn(r, BackupKey, t.Value); } catch { return false; } }
+        public static string Current(Tune t) { try { using (var r = Hklm()) return Read(r, t.Key, t.Value); } catch { return "?"; } }
+        public static bool AnyOn => All.Any(IsOn);
+
+        // ── 시험할 수 있는 핵심 ──
+        public static bool IsOn(RegistryKey root, string backupKey, string value)
+        {
+            using (var b = root.OpenSubKey(backupKey)) return b?.GetValue(value) != null;
+        }
+        /// <summary>지금 값: "absent" 또는 "dword:N" 등</summary>
+        public static string Read(RegistryKey root, string key, string value)
+        {
+            using (var k = root.OpenSubKey(key))
+            {
+                object v = k?.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                if (v == null) return Absent;
+                var kind = k.GetValueKind(value);
+                switch (kind)
+                {
+                    case RegistryValueKind.DWord: return "dword:" + unchecked((uint)(int)v);
+                    case RegistryValueKind.QWord: return "qword:" + unchecked((ulong)(long)v);
+                    case RegistryValueKind.String: return "string:" + v;
+                    case RegistryValueKind.ExpandString: return "expand:" + v;
+                    default: throw new InvalidOperationException(value + ": " + kind);
+                }
+            }
+        }
+        static void Write(RegistryKey root, string key, string value, string saved)
+        {
+            using (var k = root.CreateSubKey(key))
+            {
+                if (saved == Absent) { k.DeleteValue(value, false); return; }
+                int i = saved.IndexOf(':');
+                string kind = saved.Substring(0, i), v = saved.Substring(i + 1);
+                switch (kind)
+                {
+                    case "dword": k.SetValue(value, unchecked((int)uint.Parse(v)), RegistryValueKind.DWord); break;
+                    case "qword": k.SetValue(value, unchecked((long)ulong.Parse(v)), RegistryValueKind.QWord); break;
+                    case "string": k.SetValue(value, v, RegistryValueKind.String); break;
+                    case "expand": k.SetValue(value, v, RegistryValueKind.ExpandString); break;
+                    default: throw new InvalidOperationException(saved);
+                }
+            }
+        }
+        /// <summary>켜기: 백업이 없을 때만 원래 값을 저장(이미 있으면 그게 진짜 원래 값) → 새 값</summary>
+        public static void Apply(RegistryKey root, string key, string backupKey, string value, int on)
+        {
+            string orig = Read(root, key, value);
+            using (var b = root.CreateSubKey(backupKey))
+                if (b.GetValue(value) == null) b.SetValue(value, orig, RegistryValueKind.String);
+            using (var k = root.CreateSubKey(key)) k.SetValue(value, on, RegistryValueKind.DWord);
+        }
+        /// <summary>끄기: 저장한 원래 값으로 (없던 값이면 지움) → 백업 지움 (빈 백업 키도 지움)</summary>
+        public static void Restore(RegistryKey root, string key, string backupKey, string value)
+        {
+            string saved;
+            using (var b = root.OpenSubKey(backupKey)) saved = b?.GetValue(value) as string;
+            if (saved == null) return;
+            Write(root, key, value, saved);
+            using (var b = root.OpenSubKey(backupKey, true))
+            {
+                b?.DeleteValue(value, false);
+                if (b != null && b.ValueCount == 0 && b.SubKeyCount == 0) { b.Close(); root.DeleteSubKey(backupKey, false); }
+            }
+        }
+
+        // ── 실제 (관리자 권한 프로세스에서) ──
+        public static void On(Tune t) { using (var r = Hklm()) Apply(r, t.Key, BackupKey, t.Value, t.On); Kit.Log("실험실 시스템 튜닝 켬: " + FullName(t) + " = " + t.On); }
+        public static void Off(Tune t) { using (var r = Hklm()) Restore(r, t.Key, BackupKey, t.Value); Kit.Log("실험실 시스템 튜닝 되돌림: " + FullName(t) + " = " + Current(t)); }
+        public static List<string> RestoreAll()
+        {
+            var errs = new List<string>();
+            foreach (var t in All) if (IsOn(t)) try { Off(t); } catch (Exception ex) { errs.Add(FullName(t) + ": " + ex.Message); }
+            return errs;
+        }
+
+        /// <summary>CLI: --lab-sys on|off ID · --lab-sys restore-all (관리자 권한 필요). 0 = 성공</summary>
+        public static int Cli(string[] a)
+        {
+            try
+            {
+                if (!Kit.IsAdmin) { Kit.Log("--lab-sys: 관리자 권한이 아님"); return 2; }
+                if (a.Length >= 2 && a[1] == "restore-all") return RestoreAll().Count == 0 ? 0 : 1;
+                var t = a.Length >= 3 ? Find(a[2]) : null;
+                if (t == null) return 3;
+                if (a[1] == "on") On(t); else if (a[1] == "off") Off(t); else return 3;
+                return 0;
+            }
+            catch (Exception ex) { Kit.Log("--lab-sys 실패: " + ex.Message); return 1; }
+        }
+
+        /// <summary>UI: 관리자면 바로, 아니면 UAC 로 같은 exe 를 --lab-sys 로 실행하고 기다림. 성공 = true</summary>
+        public static bool Run(string args)
+        {
+            if (Kit.IsAdmin) return Cli(("--lab-sys " + args).Split(' ')) == 0;
+            try
+            {
+                var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Kit.ExePath, "--lab-sys " + args) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Kit.ExeDir });
+                if (p == null) return false;
+                p.WaitForExit();
+                return p.ExitCode == 0;
+            }
+            catch (System.ComponentModel.Win32Exception) { return false; }   // UAC 취소
+        }
     }
 }

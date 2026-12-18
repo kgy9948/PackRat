@@ -614,18 +614,21 @@ namespace ZipNow
 
             // ── 실험실 ──
             var lab = new TCard("실험실", Labs.Warning);
+            var checks = new List<(Labs.Lab, TCheck)>();
             foreach (var lb in Labs.All)
             {
                 var it = lb;
                 var cb = new TCheck("🧪 " + I18n.T(it.Name)) { Checked = Labs.On(it.Id) };
+                checks.Add((it, cb));
                 cb.CheckedChanged += (s, e) =>
                 {
                     if (cb.Checked == Labs.On(it.Id)) return;
+                    if (it.System) { cb.Checked = SysToggle(it, cb.Checked); return; }
                     if (cb.Checked && it.Risky && !Dialogs.Confirm(this, I18n.T(it.Desc) + "\n\n" + I18n.T(Labs.Warning), "켜기", "취소", true, "🧪 " + I18n.T(it.Name))) { cb.Checked = false; return; }
                     Labs.Set(it.Id, cb.Checked);
                     if (it.Id == "watch") SyncWatch();
                 };
-                Full(lab, L.Stack(cb, L.Text(I18n.T(it.Desc), true, 860)));
+                Full(lab, L.Stack(cb, L.Text(I18n.T(it.Desc) + (it.System ? "\n" + I18n.T("⚠ 시스템 설정을 바꿉니다 · 켤 때 경고와 관리자 권한(UAC)을 묻습니다") : ""), true, 860)));
                 if (it.Id == "watch")
                 {
                     var wd = L.Text(I18n.F("감시할 폴더: {0}", Labs.WatchDir), true, 700);
@@ -638,7 +641,41 @@ namespace ZipNow
                     Full(lab, L.Row(wb, wd));
                 }
             }
+            var undo = new TButton("모두 되돌리기", BtnKind.Normal, "");
+            undo.Click += (s, e) =>
+            {
+                if (!Dialogs.Confirm(this, I18n.T("모든 실험 기능을 끄고, 실험실이 바꾼 시스템 값을 원래대로 되돌립니다. 계속할까요?"), "되돌리기", "취소")) return;
+                bool sysOk = !SysTune.AnyOn || SysTune.Run("restore-all");
+                foreach (var x in Labs.All) if (!x.System) Labs.Set(x.Id, false);
+                SyncWatch();
+                foreach (var (x, c) in checks) c.Checked = Labs.On(x.Id);
+                if (sysOk) Dialogs.Info(this, I18n.T("모두 되돌렸습니다."), I18n.T("실험실"));
+                else Dialogs.Error(this, I18n.T("시스템 값을 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 눌러 주세요."));
+            };
+            Full(lab, L.Row(undo, L.Text(I18n.T("실험 기능을 모두 끄고 바꾼 시스템 값을 원래대로 (ZipNow 를 제거할 때도 자동으로 되돌림)"), true, 640)));
             f.Controls.Add(lab);
+        }
+
+        /// <summary>시스템 튜닝 켜기/끄기: 켤 때 경고(무엇을 · 문제 · 되돌리는 법) → 관리자 권한으로 실행. 결과 상태</summary>
+        bool SysToggle(Labs.Lab it, bool on)
+        {
+            var t = SysTune.Find(it.Id);
+            if (!on) { if (!SysTune.Run("off " + t.Id)) Dialogs.Error(this, I18n.T("원래 값으로 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 해 주세요.")); return SysTune.IsOn(t); }
+            string what = I18n.F("바꾸는 값: {0}\n지금: {1} → 켜면: dword:{2}", SysTune.FullName(t), SysTune.Current(t), t.On);
+            string body = t.Id == "longpaths"
+                ? I18n.T("좋아지는 점: 경로가 260자를 넘는 파일(폴더가 깊은 압축 파일)을 ZipNow 와 긴 경로를 지원하는 다른 프로그램이 풀고 만들 수 있습니다. 새로 시작한 프로그램부터 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 긴 경로를 모르는 옛 프로그램은 그런 파일을 여전히 열지 못하거나 이상하게 다룰 수 있습니다.")
+                : I18n.T("좋아지는 점: 새 파일을 만들 때 NTFS 가 8.3 짧은 이름(PROGRA~1 같은)을 같이 만들지 않아, 파일이 아주 많은 압축 파일을 더 빨리 풉니다. 이미 있는 파일은 그대로이고, 다시 시작한 뒤부터 확실히 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 8.3 이름에 기대는 아주 옛 프로그램 · 설치 프로그램이 새로 만든 폴더에서 제대로 동작하지 않을 수 있습니다.");
+            string undo = I18n.F("되돌리는 법: 이 항목을 끄거나 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다 (원래 값은 {0} 에 저장). ZipNow 를 제거할 때도 되돌립니다.\n\n관리자 권한(UAC)이 필요합니다.", @"HKLM\" + SysTune.BackupKey);
+            if (!Dialogs.Confirm(this, what + "\n\n" + body + "\n\n" + undo, "이해했고 켭니다", "취소", true, "🧪 " + I18n.T(it.Name))) return false;
+            // 위험이 더 큰 것은 문구 입력으로 한 번 더
+            if (t.Id == "no8dot3")
+            {
+                string word = I18n.T("켭니다");
+                var typed = Dialogs.Input(this, I18n.F("확인을 위해 '{0}' 를 입력하세요.", word), "", "🧪 " + I18n.T(it.Name));
+                if (typed == null || typed.Trim() != word) return false;
+            }
+            if (!SysTune.Run("on " + t.Id)) Dialogs.Error(this, I18n.T("켜지 못했습니다 (관리자 권한을 취소했거나 오류)."));
+            return SysTune.IsOn(t);
         }
 
         // DevShot 용

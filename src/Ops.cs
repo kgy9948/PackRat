@@ -57,6 +57,7 @@ namespace ZipNow
             bool ok;
             try
             {
+                using (Labs.Quiet())
                 ok = Dialogs.Progress(owner, title, async (pr, ct) =>
                 {
                     for (int i = 0; i < groups.Count; i++)
@@ -152,6 +153,7 @@ namespace ZipNow
             bool ok;
             try
             {
+                using (Labs.Quiet())
                 ok = Dialogs.Progress(owner, I18n.F("풀기: {0}", Path.GetFileName(path)), async (pr, ct) =>
                 {
                     pr(0, "푸는 중…");
@@ -160,6 +162,9 @@ namespace ZipNow
             }
             finally { System.Threading.Interlocked.Decrement(ref Busy); }
             if (!ok || res == null) return null;
+            // 실험실: 인터넷에서 받은 압축 파일이면 풀린 파일에도 그 표시 (Windows 탐색기처럼)
+            if (Labs.On("motw") && !string.IsNullOrEmpty(arc.Path))
+                Labs.CopyZone(arc.Path, arc.Entries.Where(e => !e.IsDir && (only == null || only(e))).Select(e => Zip.SafeJoin(dest, e.Name)).Where(x => x != null));
             if (res.Errors.Count > 0) { Dialogs.Error(owner, I18n.F("{0}개 항목을 풀지 못했습니다:\n\n{1}", res.Errors.Count, string.Join("\n", res.Errors.Take(15).Select(I18n.T)))); return res; }
             if (depth == 0 && names == null)
             {
@@ -208,6 +213,7 @@ namespace ZipNow
             bool ok;
             try
             {
+                using (Labs.Quiet())
                 ok = Dialogs.Progress(owner, I18n.F("변환: {0} → {1}", Path.GetFileName(arc.Path), Path.GetFileName(output)), async (pr, ct) =>
                 {
                     pr(0, "푸는 중…");

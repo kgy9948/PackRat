@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.0 — 2026-12-18
+- 안드로이드 새 기능: **파일 탐색기** — 홈의 '저장소 · 파일' 에서 내부 저장소 · SD 카드 · USB 저장소(OTG)를 이름 · 남은 공간과 함께 보여 주고, 폴더를 둘러보며 바로 압축 · 풀기 · 열기. 길게 눌러 여러 개 골라 '압축'(이 폴더에 저장) · '여기에 풀기', 압축 파일을 누르면 열어 보고 '여기에 풀기', 그 밖의 파일은 다른 앱으로 열기. 이름 · 날짜 · 크기순, 숨김 파일 보기
+- 안드로이드: USB · SD 를 꽂거나 뽑으면 목록이 바로 바뀌고 알려 줌. 접근은 '모든 파일 접근'(권장, 설명 후 요청) 또는 저장소마다 폴더 하나만 허용(SAF) 중에서 고름
+- 안드로이드 실험실 (설정 맨 아래, 모두 기본 꺼짐, 모두 되돌리기 버튼): 🧪 작업 중 화면 켜 두기 · 🧪 USB · SD 를 꽂으면 바로 열기 · 🧪 폴더 크기 보기 · 🧪 화면 전환 빠르게 (⚠ 시스템 설정: Settings.Global 애니메이션 배율 3개 → 0.5, 경고 후 켜짐, 원래 값을 저장해 두고 끄면 정확히 되돌림, adb 로 WRITE_SECURE_SETTINGS 를 줘야 함)
+- PC 실험실 추가: 🧪 뒤에서 조용히 작업 (작업 중 Windows 백그라운드 모드) · 🧪 인터넷에서 받은 표시 옮기기 (Zone.Identifier) · 🧪 긴 경로 켜기 (⚠ 시스템 설정: LongPathsEnabled = 1) · 🧪 8.3 짧은 이름 만들기 끄기 (⚠ 시스템 설정: NtfsDisable8dot3NameCreation = 1)
+- PC 시스템 튜닝은 켤 때 바꾸는 값 · 생길 수 있는 문제 · 되돌리는 법을 보여 주고 관리자 권한(UAC)을 묻습니다. 원래 값은 HKLM\SOFTWARE\NAMU.LABS\ZipNow\LabBackup 에 저장해 끄면 정확히 되돌리고, 설정 › 실험실 › 모두 되돌리기 · ZipNow 제거 때도 되돌립니다
+
+---
+
+- Android new: **file browser** — 'Storage · Files' on the home screen lists internal storage, SD cards and USB drives (OTG) with their name and free space; browse folders and compress, extract or open right there. Long-press to select several and 'Compress' (saved in this folder) or 'Extract here'; tap an archive to open it and 'Extract here'; other files open in another app. Sort by name · date · size, show hidden files
+- Android: plugging in or removing a USB drive or SD card updates the list right away and tells you. Access is either 'All files access' (recommended, asked with an explanation) or one folder per storage (SAF)
+- Android Labs (bottom of Settings, all off by default, with an Undo all button): 🧪 keep the screen on while working · 🧪 open USB · SD as soon as it's plugged in · 🧪 show folder sizes · 🧪 faster transitions (⚠ system setting: the three Settings.Global animation scales → 0.5, enabled only after a warning, originals saved and restored exactly when turned off, needs WRITE_SECURE_SETTINGS granted via adb)
+- More PC Labs: 🧪 work quietly in the background (Windows background mode during jobs) · 🧪 carry over the downloaded-from-the-internet mark (Zone.Identifier) · 🧪 enable long paths (⚠ system setting: LongPathsEnabled = 1) · 🧪 stop creating 8.3 short names (⚠ system setting: NtfsDisable8dot3NameCreation = 1)
+- PC system tweaks show the value changed, possible problems and how to undo before turning on, and ask for admin rights (UAC). The original value is saved in HKLM\SOFTWARE\NAMU.LABS\ZipNow\LabBackup and restored exactly when turned off, with Settings › Labs › Undo all, and when ZipNow is uninstalled
+
 ## 1.2.0 — 2026-12-18
 - 새 기능: 형식 바꾸기 — 압축 파일 창의 '변환' 단추로 rar · 7z · tar.* · zip 을 다른 형식으로 (원본은 그대로, 암호 ZIP → ZIP 은 암호 유지). CLI `zipnow cv 원본 새파일`
 - 새 기능: 압축할 때 뺄 이름 (설정 › 압축, 기본 Thumbs.db · desktop.ini · .DS_Store, `*` `?` 사용). CLI `-x 패턴`

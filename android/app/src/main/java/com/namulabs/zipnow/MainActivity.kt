@@ -17,6 +17,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -51,6 +53,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
@@ -65,6 +69,43 @@ private val Btn = RoundedCornerShape(11.dp)
 
 class MainActivity : ComponentActivity() {
     private val notif = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    /** 권한을 받으러 간 동안 기다리는 저장소 (돌아오면 바로 연다) */
+    private var pendingVol: String? = null
+    private val storagePerm = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        Storage.refresh(this); openPending()
+    }
+    private val safPick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val u = r.data?.data ?: return@registerForActivityResult
+        val key = Storage.saveSafTree(this, u)
+        Storage.refresh(this)
+        val v = Storage.byKey(key)
+        if (v == null || !Browser.openVol(this, v))
+            Browser.open(Place(key, displayName(this, android.provider.DocumentsContract.buildDocumentUriUsingTree(u, android.provider.DocumentsContract.getTreeDocumentId(u))).first,
+                tree = u, docId = android.provider.DocumentsContract.getTreeDocumentId(u)))
+        pendingVol = null
+    }
+
+    private fun openPending() {
+        val k = pendingVol ?: return
+        if (!Storage.allAccess) return
+        pendingVol = null
+        Storage.byKey(k)?.let { Browser.openVol(this, it) }
+    }
+
+    /** 모든 파일 접근 (Android 11+) 또는 저장소 권한 (Android 10 이하) 받기 */
+    fun askAllAccess(v: Vol?) {
+        pendingVol = v?.key
+        if (Build.VERSION.SDK_INT >= 30) {
+            try { startActivity(Storage.allAccessIntent(this)) }
+            catch (e: Exception) { runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } }
+        } else storagePerm.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
+    }
+
+    /** 이 저장소의 폴더 하나만 SAF 로 고르기 */
+    fun pickSaf(v: Vol) {
+        pendingVol = v.key
+        try { safPick.launch(Storage.safIntent(v)) } catch (e: Exception) { runCatching { safPick.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)) } }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +126,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStart() { super.onStart(); Storage.watch(this) }
+    override fun onStop() { Storage.unwatch(this); super.onStop() }
+    // 권한 화면에서 돌아왔을 수 있다
+    override fun onResume() { super.onResume(); Storage.refresh(this); openPending() }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -132,9 +178,32 @@ private fun Root(act: MainActivity) {
             Scr.HOME -> Home(act)
             Scr.COMPRESS -> CompressScreen(act)
             Scr.ARCHIVE -> { val a = Ui.archive; if (a != null) ArchiveScreen(act, a) else LaunchedEffect(Unit) { Ui.screen = Scr.HOME } }
-            Scr.SETTINGS -> SettingsScreen()
+            Scr.SETTINGS -> SettingsScreen(act)
+            Scr.FILES -> FilesScreen(act)
         }
     }
+    // 실험실: 작업 중 화면 켜 두기
+    val keep = Work.running && Labs.on("keepScreen")
+    DisposableEffect(keep) {
+        if (keep) act.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { act.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+    // USB · SD 연결 / 분리
+    val ctx = LocalContext.current
+    LaunchedEffect(Storage.event?.id) {
+        val e = Storage.event ?: return@LaunchedEffect
+        Storage.event = null
+        if (e.added) {
+            Toast.makeText(ctx, t("연결됨: ", "Connected: ") + e.name, Toast.LENGTH_SHORT).show()
+            val v = e.vol
+            if (v != null && Labs.on("usbOpen") && v.kind != VolKind.INTERNAL && !Work.running && Ui.screen != Scr.COMPRESS) Browser.openVol(ctx, v)
+        } else {
+            Toast.makeText(ctx, t("분리됨: ", "Removed: ") + e.name, Toast.LENGTH_SHORT).show()
+            // 보고 있던 저장소가 빠졌으면 처음 화면으로
+            if (Ui.screen == Scr.FILES && Browser.place?.volKey != null && Storage.byKey(Browser.place?.volKey) == null) { Browser.stack.clear(); Ui.screen = Scr.HOME }
+        }
+    }
+    Ui.volAsk?.let { VolAccessDialog(act, it) }
     // 겹쳐 뜨는 창들
     if (Work.running) ProgressDialog()
     Work.ask?.let { ClashDialog(it) }
@@ -209,6 +278,7 @@ private fun Home(act: MainActivity) {
                 BigAction(Modifier.weight(1f), Icons.Outlined.Unarchive, t("열기 · 풀기", "Open · Extract"), "ZIP · 7z · RAR · tar") { open.launch(arrayOf("*/*")) }
             }
         }
+        item { StorageSection() }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t("최근 압축 파일", "Recent archives"), fontWeight = FontWeight.Bold, color = p.text, modifier = Modifier.weight(1f))
@@ -250,6 +320,171 @@ private fun BigAction(modifier: Modifier, icon: ImageVector, title: String, sub:
     }
 }
 
+/* ───────────── 저장소 · 파일 탐색기 ───────────── */
+
+private fun volIcon(k: VolKind) = when (k) { VolKind.INTERNAL -> Icons.Outlined.PhoneAndroid; VolKind.SD -> Icons.Outlined.SdCard; VolKind.USB -> Icons.Outlined.Usb }
+
+@Composable
+private fun StorageSection() {
+    val p = LocalPal.current
+    val ctx = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(t("저장소 · 파일", "Storage · Files"), fontWeight = FontWeight.Bold, color = p.text)
+        Storage.vols.forEach { v ->
+            Card(Modifier.clip(Shape).clickable { if (!Browser.openVol(ctx, v)) Ui.volAsk = v }) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(volIcon(v.kind), null, tint = p.accent, modifier = Modifier.size(28.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(v.name + if (v.readOnly) t(" (읽기 전용)", " (read-only)") else "", color = p.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (v.total > 0) {
+                            LinearProgressIndicator(progress = { (1f - v.free.toFloat() / v.total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                color = if (v.free < v.total / 10) p.warn else p.accent, trackColor = p.border, drawStopIndicator = {})
+                            Text(Browser.volLabel(v), fontSize = 12.sp, color = p.sub)
+                        }
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = p.sub)
+                }
+            }
+        }
+        if (Storage.vols.none { it.kind != VolKind.INTERNAL })
+            Text(t("SD 카드나 USB 저장소(OTG)를 연결하면 여기에 나옵니다.", "SD cards and USB drives (OTG) show up here when connected."), fontSize = 12.sp, color = p.sub)
+        if (!Storage.allAccess)
+            Text(t("저장소를 누르면 접근 방법을 고를 수 있습니다 (모든 파일 접근 · 폴더 하나만).", "Tap a storage to choose how ZipNow may access it (All files · one folder)."), fontSize = 12.sp, color = p.sub)
+    }
+}
+
+/** 접근 권한이 없는 저장소: 모든 파일 접근(권장) 또는 SAF 로 폴더 하나 */
+@Composable
+private fun VolAccessDialog(act: MainActivity, v: Vol) {
+    val p = LocalPal.current
+    Sheet(onDismiss = { Ui.volAsk = null }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(volIcon(v.kind), null, tint = p.accent); Spacer(Modifier.width(8.dp))
+            Text(v.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.text)
+        }
+        Text(t("폴더를 둘러보고 그 자리에서 압축 · 풀기를 하려면 저장소에 접근할 권한이 필요합니다. ZipNow 는 파일을 어디로도 보내지 않습니다.",
+               "To browse folders and compress or extract in place, ZipNow needs access to this storage. ZipNow never sends your files anywhere."), fontSize = 13.sp, color = p.sub)
+        Button(onClick = { Ui.volAsk = null; act.askAllAccess(v) }, shape = Btn, modifier = Modifier.fillMaxWidth()) {
+            Text(if (Build.VERSION.SDK_INT >= 30) t("모든 파일 접근 허용 (권장)", "Allow All files access (recommended)") else t("저장소 권한 허용", "Allow storage access"))
+        }
+        if (Build.VERSION.SDK_INT >= 30)
+            Text(t("설정 화면에서 ZipNow 를 켜고 돌아오세요. 내부 저장소 · SD 카드 · USB 를 모두 볼 수 있습니다.",
+                   "Turn ZipNow on in the screen that opens, then come back. Internal storage, SD cards and USB drives all become browsable."), fontSize = 12.sp, color = p.sub)
+        OutlinedButton(onClick = { Ui.volAsk = null; act.pickSaf(v) }, shape = Btn, modifier = Modifier.fillMaxWidth()) {
+            Text(t("이 저장소에서 폴더 하나만 허용", "Allow just one folder on this storage"))
+        }
+        Text(t("시스템 폴더 고르기 화면에서 폴더를 고르면 그 폴더 안만 봅니다 (USB · SD 카드는 맨 위 폴더도 고를 수 있음).",
+               "Pick a folder in the system picker and ZipNow sees only inside it (USB drives and SD cards also allow the top folder)."), fontSize = 12.sp, color = p.sub)
+        TextButton(onClick = { Ui.volAsk = null }, modifier = Modifier.align(Alignment.End)) { Text(t("취소", "Cancel")) }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FilesScreen(act: MainActivity) {
+    val p = LocalPal.current
+    val ctx = LocalContext.current
+    val place = Browser.place
+    if (place == null) { LaunchedEffect(Unit) { Ui.screen = Scr.HOME }; return }
+    val sel = Browser.selected
+    BackHandler { if (sel.isNotEmpty()) sel.clear() else if (!Browser.pop()) Ui.screen = Scr.HOME }
+    var items by remember(place) { mutableStateOf<List<FItem>?>(null) }
+    LaunchedEffect(place, Browser.sort, Browser.hidden, Browser.tick, Work.running) {
+        if (Work.running) return@LaunchedEffect
+        items = withContext(Dispatchers.IO) { runCatching { Browser.list(ctx, place) }.getOrDefault(emptyList()) }
+    }
+    // 실험실: 폴더 크기
+    val sizes = remember(place, Browser.tick) { mutableStateMapOf<String, Long>() }
+    val showSizes = Labs.on("folderSize") && place.file != null
+    if (showSizes) LaunchedEffect(items) {
+        items.orEmpty().filter { it.dir && it.file != null && it.key !in sizes }.forEach { f ->
+            sizes[f.key] = withContext(Dispatchers.IO) { Browser.folderSize(f.file!!, System.currentTimeMillis() + 3000) }
+        }
+    }
+    val vol = Storage.byKey(place.volKey)
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(place.title, vol?.let { v -> v.name + Browser.volLabel(v).let { if (it.isNotEmpty()) " · $it" else "" } }, { if (!Browser.pop()) Ui.screen = Scr.HOME }) {
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, t("보기", "View"), tint = p.sub) }
+                DropdownMenu(menu, { menu = false }) {
+                    listOf(Sort.NAME to t("이름순", "By name"), Sort.DATE to t("최근 바뀐 순", "Newest first"), Sort.SIZE to t("큰 것부터", "Largest first")).forEach { (k, l) ->
+                        DropdownMenuItem(text = { Text(l) }, onClick = { Browser.sort = k; menu = false },
+                            leadingIcon = { Icon(if (Browser.sort == k) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked, null) })
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(text = { Text(t("숨김 파일 보기", "Show hidden files")) }, onClick = { Browser.hidden = !Browser.hidden; menu = false },
+                        leadingIcon = { Icon(if (Browser.hidden) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank, null) })
+                    DropdownMenuItem(text = { Text(t("새로 고침", "Refresh")) }, onClick = { Browser.tick++; Storage.refresh(ctx); menu = false },
+                        leadingIcon = { Icon(Icons.Filled.Refresh, null) })
+                }
+            }
+        }
+        // 경로 줄
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Browser.stack.toList().forEachIndexed { i, pl ->
+                if (i > 0) Icon(Icons.Filled.ChevronRight, null, tint = p.sub, modifier = Modifier.size(18.dp))
+                AssistChip(onClick = { while (Browser.stack.size > i + 1) Browser.stack.removeAt(Browser.stack.size - 1); sel.clear() },
+                    label = { Text(pl.title, maxLines = 1) },
+                    leadingIcon = if (i == 0) ({ Icon(vol?.let { volIcon(it.kind) } ?: Icons.Filled.Folder, null, Modifier.size(16.dp)) }) else null)
+            }
+        }
+        val list = items
+        if (list == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+            if (list.isEmpty()) item { Text(t("비어 있습니다", "Empty"), color = p.sub, modifier = Modifier.padding(16.dp)) }
+            items(list, key = { it.key }) { f ->
+                val checked = f.key in sel
+                Row(Modifier.fillMaxWidth().clip(Btn).background(if (checked) p.accent.copy(alpha = 0.12f) else Color.Transparent)
+                    .combinedClickable(
+                        onClick = {
+                            when {
+                                sel.isNotEmpty() -> if (checked) sel.remove(f.key) else sel.add(f.key)
+                                f.dir -> Browser.push(place.child(f))
+                                f.isArchive -> { act.askNotif(); openArchive(ctx, f.uri, here = place) }
+                                else -> Browser.openWith(ctx, f)
+                            }
+                        },
+                        onLongClick = { if (checked) sel.remove(f.key) else sel.add(f.key) })
+                    .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (sel.isNotEmpty()) Checkbox(checked, { if (it) sel.add(f.key) else sel.remove(f.key) }, Modifier.size(36.dp))
+                    Icon(if (f.dir) Icons.Filled.Folder else fileIcon(f.name), null, tint = if (f.dir || f.isArchive) p.accent else p.sub, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                        val date = if (f.time > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(f.time)) else ""
+                        val size = if (!f.dir) sizeText(f.size) else if (showSizes) sizes[f.key]?.let { if (it < 0) t("크기: 너무 큼", "size: too big") else sizeText(it) } ?: "…" else ""
+                        Text(listOf(size, date).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = p.sub)
+                    }
+                    if (f.dir && sel.isEmpty()) Icon(Icons.Filled.ChevronRight, null, tint = p.sub)
+                }
+            }
+        }
+        Surface(color = p.surface, border = if (p.dark) null else BorderStroke(1.dp, p.border), shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chosen = list.orEmpty().filter { it.key in sel }
+                if (chosen.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { Ui.newCompress(chosen.map { Pick(it.uri, it.name, it.dir, it.size) }, place) }, enabled = !Work.running, shape = Btn, modifier = Modifier.weight(1f).height(48.dp)) {
+                            Icon(Icons.Outlined.FolderZip, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("압축 (${chosen.size})", "Compress (${chosen.size})"), maxLines = 1)
+                        }
+                        if (chosen.all { !it.dir && it.isArchive }) OutlinedButton(onClick = { act.askNotif(); startExtractHere(ctx, chosen.map { it.uri }, place); sel.clear() },
+                            enabled = !Work.running, shape = Btn, modifier = Modifier.weight(1f).height(48.dp)) {
+                            Icon(Icons.Outlined.Unarchive, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("여기에 풀기", "Extract here"), maxLines = 1)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("${chosen.size}개 고름", "${chosen.size} selected"), fontSize = 12.sp, color = p.sub, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { sel.clear(); sel.addAll(list.orEmpty().map { it.key }) }) { Text(t("모두", "All")) }
+                        TextButton(onClick = { sel.clear() }) { Text(t("선택 해제", "Clear")) }
+                    }
+                } else Text(t("길게 눌러 여러 개 고르기 → 압축 · 여기에 풀기. 압축 파일을 누르면 열어 봅니다.",
+                              "Long-press to select → compress or extract here. Tap an archive to open it."), fontSize = 12.sp, color = p.sub)
+            }
+        }
+    }
+}
+
 /* ───────────── 압축 ───────────── */
 
 private fun levelNames() = listOf(t("빠르게", "Fast"), t("보통", "Normal"), t("작게", "Small"))
@@ -258,14 +493,15 @@ private fun levelNames() = listOf(t("빠르게", "Fast"), t("보통", "Normal"),
 private fun CompressScreen(act: MainActivity) {
     val p = LocalPal.current
     val ctx = LocalContext.current
-    BackHandler { Ui.screen = Scr.HOME }
+    val backTo = if (Ui.saveHere != null && Browser.place != null) Scr.FILES else Scr.HOME
+    BackHandler { Ui.screen = backTo }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> Ui.addPicks(l.map { pickOf(ctx, it, false) }) }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> if (u != null) Ui.addPicks(listOf(pickOf(ctx, u, true))) }
     val save = rememberLauncherForActivityResult(CreateDoc()) { u -> if (u != null) startCompress(ctx, u) }
     var showPw by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(t("압축하기", "Compress"), null, { Ui.screen = Scr.HOME })
+        TopBar(t("압축하기", "Compress"), null, { Ui.screen = backTo })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card {
                 SectionTitle(t("넣을 것", "Items") + if (Ui.picks.isNotEmpty()) " ${Ui.picks.size}" else "")
@@ -313,14 +549,23 @@ private fun CompressScreen(act: MainActivity) {
             Card {
                 SectionTitle(t("파일 이름", "File name"))
                 OutlinedTextField(Ui.outName, { Ui.outName = it }, Modifier.fillMaxWidth(), singleLine = true, suffix = { Text("." + Ui.fmt.ext, color = p.sub) })
-                Text(t("다음 화면에서 저장할 곳을 고릅니다.", "You'll choose where to save next."), fontSize = 12.sp, color = p.sub)
+                val here = Ui.saveHere
+                if (here != null) {
+                    Chips(listOf("here" to t("이 폴더에: ", "Here: ") + here.title, "pick" to t("저장할 곳 고르기", "Choose where")), if (Ui.useHere) "here" else "pick") { Ui.useHere = it == "here" }
+                }
+                if (here == null || !Ui.useHere) Text(t("다음 화면에서 저장할 곳을 고릅니다.", "You'll choose where to save next."), fontSize = 12.sp, color = p.sub)
+                else Text(t("같은 이름이 있으면 \"이름 (2)\" 로 만듭니다.", "If the name exists, \"name (2)\" is used."), fontSize = 12.sp, color = p.sub)
             }
             Spacer(Modifier.height(4.dp))
         }
         Button(onClick = {
             act.askNotif()
             val n = (cleanPath(Ui.outName.trim())?.replace('/', '_') ?: defaultArchiveName(Ui.picks)) + "." + Ui.fmt.ext
-            save.launch(n to Ui.fmt.mime)
+            val here = Ui.saveHere
+            if (here != null && Ui.useHere) runCatching { Browser.createIn(ctx, here, n, Ui.fmt.mime) }
+                .onSuccess { startCompress(ctx, it) }
+                .onFailure { Toast.makeText(ctx, errorText(it), Toast.LENGTH_LONG).show() }
+            else save.launch(n to Ui.fmt.mime)
         }, enabled = Ui.picks.isNotEmpty() && !Work.running, shape = Btn, modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp)) {
             Text(t("압축하기", "Compress"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
@@ -368,17 +613,25 @@ private fun ArchiveScreen(act: MainActivity, info: ArchiveInfo) {
     val pickDest = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
         if (u != null) {
             val s = pending
-            startExtract(ctx, info, u, s, if (s == null) "" else Ui.folder)
+            startExtract(ctx, info, { SafDest(ctx, u) }, s, if (s == null) "" else Ui.folder)
             if (s != null) sel.clear()
         }
     }
+    val here = Ui.here
+    fun extractHere(s: Set<String>?) {
+        val h = here ?: return
+        act.askNotif()
+        startExtract(ctx, info, { h.dest(ctx) }, s, if (s == null) "" else Ui.folder)
+        if (s != null) sel.clear()
+    }
+    val leave = { Ui.screen = if (Ui.back == Scr.FILES && Browser.place != null) Scr.FILES else Scr.HOME }
     BackHandler {
-        if (Ui.folder.isNotEmpty()) { Ui.folder = Ui.folder.substringBeforeLast('/', ""); sel.clear() } else Ui.screen = Scr.HOME
+        if (Ui.folder.isNotEmpty()) { Ui.folder = Ui.folder.substringBeforeLast('/', ""); sel.clear() } else leave()
     }
     val children = tree[Ui.folder].orEmpty()
     Column(Modifier.fillMaxSize()) {
         val ratio = if (info.unpacked > 0 && info.size > 0) " · " + sizeText(info.unpacked) + " → " + sizeText(info.size) else if (info.size > 0) " · " + sizeText(info.size) else ""
-        TopBar(info.name, info.fmt.label + t(" · 파일 ${info.files}개", " · ${info.files} files") + ratio, { Ui.screen = Scr.HOME }) {
+        TopBar(info.name, info.fmt.label + t(" · 파일 ${info.files}개", " · ${info.files} files") + ratio, leave) {
             if (info.encrypted) Icon(Icons.Filled.Lock, t("암호", "Encrypted"), tint = p.warn, modifier = Modifier.padding(end = 12.dp).size(20.dp))
         }
         // 경로 줄
@@ -419,22 +672,32 @@ private fun ArchiveScreen(act: MainActivity, info: ArchiveInfo) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (sel.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { act.askNotif(); pending = sel.toSet(); pickDest.launch(null) }, enabled = !Work.running, shape = Btn, modifier = Modifier.weight(1f).height(48.dp)) {
-                            Text(t("고른 것 풀기 (${sel.size})", "Extract selected (${sel.size})"), maxLines = 1)
+                        if (here != null) Button(onClick = { extractHere(sel.toSet()) }, enabled = !Work.running, shape = Btn, modifier = Modifier.weight(1f).height(48.dp)) {
+                            Text(t("고른 것 여기에 (${sel.size})", "Selected here (${sel.size})"), maxLines = 1)
                         }
-                        OutlinedButton(onClick = { sel.clear() }, shape = Btn, modifier = Modifier.height(48.dp)) { Text(t("선택 해제", "Clear")) }
+                        val other = @Composable { Text(if (here != null) t("다른 곳에…", "Elsewhere…") else t("고른 것 풀기 (${sel.size})", "Extract selected (${sel.size})"), maxLines = 1) }
+                        if (here != null) OutlinedButton(onClick = { act.askNotif(); pending = sel.toSet(); pickDest.launch(null) }, enabled = !Work.running, shape = Btn, modifier = Modifier.height(48.dp)) { other() }
+                        else Button(onClick = { act.askNotif(); pending = sel.toSet(); pickDest.launch(null) }, enabled = !Work.running, shape = Btn, modifier = Modifier.weight(1f).height(48.dp)) { other() }
+                        OutlinedButton(onClick = { sel.clear() }, shape = Btn, modifier = Modifier.height(48.dp)) { Text(t("해제", "Clear")) }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { act.askNotif(); pending = null; pickDest.launch(null) }, enabled = !Work.running, shape = Btn, modifier = Modifier.weight(1f).height(48.dp)) {
+                        if (here != null) {
+                            Button(onClick = { extractHere(null) }, enabled = !Work.running, shape = Btn, modifier = Modifier.weight(1f).height(48.dp)) {
+                                Icon(Icons.Outlined.Unarchive, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("여기에 풀기", "Extract here"), maxLines = 1)
+                            }
+                            OutlinedButton(onClick = { act.askNotif(); pending = null; pickDest.launch(null) }, enabled = !Work.running, shape = Btn, modifier = Modifier.height(48.dp)) {
+                                Text(t("다른 곳에…", "Elsewhere…"), maxLines = 1)
+                            }
+                        } else Button(onClick = { act.askNotif(); pending = null; pickDest.launch(null) }, enabled = !Work.running, shape = Btn, modifier = Modifier.weight(1f).height(48.dp)) {
                             Icon(Icons.Outlined.Unarchive, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("모두 풀기", "Extract all"))
                         }
                         OutlinedButton(onClick = { act.askNotif(); startTest(ctx, info) }, enabled = !Work.running, shape = Btn, modifier = Modifier.height(48.dp)) {
                             Icon(Icons.Outlined.FactCheck, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("검사", "Test"))
                         }
                     }
-                    Text(t("모두 풀기: 맨 위 항목이 하나면 고른 폴더에 그대로, 여럿이면 '${baseName(info.name)}' 새 폴더에 풉니다.",
-                           "Extract all: a single top item goes straight into the folder you pick, several go into a new '${baseName(info.name)}' folder."), fontSize = 11.sp, color = p.sub)
+                    Text(t("풀기: 맨 위 항목이 하나면 ${if (here != null) "'${here.title}'" else "고른 폴더"}에 그대로, 여럿이면 '${baseName(info.name)}' 새 폴더에 풉니다.",
+                           "Extract: a single top item goes straight into ${if (here != null) "'${here.title}'" else "the folder you pick"}, several go into a new '${baseName(info.name)}' folder."), fontSize = 11.sp, color = p.sub)
                 }
             }
         }
@@ -444,9 +707,11 @@ private fun ArchiveScreen(act: MainActivity, info: ArchiveInfo) {
 /* ───────────── 설정 ───────────── */
 
 @Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(act: MainActivity) {
     val p = LocalPal.current
     val ctx = LocalContext.current
+    var sysAsk by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
     BackHandler { Ui.screen = Scr.HOME }
     fun open(url: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
@@ -470,6 +735,41 @@ private fun SettingsScreen() {
                 OutlinedButton(onClick = { Prefs.clearRecents(); Toast.makeText(ctx, t("지웠습니다", "Cleared"), Toast.LENGTH_SHORT).show() }, shape = Btn) { Text(t("최근 압축 파일 목록 지우기", "Clear recent archives")) }
             }
             Card {
+                SectionTitle(t("저장소 접근", "Storage access"))
+                Text(if (Storage.allAccess) t("허용됨 — 내부 저장소 · SD 카드 · USB 를 파일 탐색기로 볼 수 있습니다.", "Allowed — internal storage, SD cards and USB drives are browsable.")
+                     else t("허용 안 됨 — 저장소마다 폴더 하나씩만 고를 수 있습니다.", "Not allowed — you can still allow one folder per storage."), fontSize = 13.sp, color = p.sub)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { act.askAllAccess(null) }, shape = Btn) {
+                        Text(if (Storage.allAccess) t("권한 설정 열기", "Open permission settings") else if (Build.VERSION.SDK_INT >= 30) t("모든 파일 접근 허용", "Allow All files access") else t("저장소 권한 허용", "Allow storage access"))
+                    }
+                }
+            }
+            // ── 실험실 ──
+            Card {
+                SectionTitle(t("실험실", "Labs"))
+                Text(Labs.warning(), fontSize = 12.sp, color = p.warn)
+                Labs.all().forEach { lab ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text("🧪 " + lab.name, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(lab.desc, fontSize = 12.sp, color = p.sub)
+                            if (lab.system) Text(t("⚠ 시스템 설정을 바꿉니다 · 켤 때 경고를 보여 줍니다", "⚠ Changes a system setting · shows a warning first"), fontSize = 11.sp, color = p.warn)
+                        }
+                        Switch(Labs.on(lab.id), { on ->
+                            if (lab.id == "fastAnim") {
+                                if (on) sysAsk = true
+                                else { val e = SysAnim.restore(ctx); if (e == null) Labs.set("fastAnim", false) else msg = e }
+                            } else Labs.set(lab.id, on)
+                        })
+                    }
+                }
+                OutlinedButton(onClick = {
+                    val errs = Labs.resetAll(ctx)
+                    msg = if (errs.isEmpty()) t("모든 실험 기능을 끄고, 바꾼 시스템 값을 원래대로 되돌렸습니다.", "All experiments are off and changed system values are restored.")
+                          else errs.joinToString("\n")
+                }, shape = Btn) { Icon(Icons.Filled.Restore, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("모두 되돌리기", "Undo all")) }
+            }
+            Card {
                 SectionTitle(t("정보", "About"))
                 Text("ZipNow $version", color = p.text, fontWeight = FontWeight.SemiBold)
                 Text(t("가볍고 빠른 압축 · 풀기 — ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar 만들기, RAR(4) 까지 풀기", "A light, fast archiver — creates ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar, extracts up to RAR (v4)"), fontSize = 13.sp, color = p.sub)
@@ -483,6 +783,69 @@ private fun SettingsScreen() {
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+    if (sysAsk) SysAnimDialog(onDismiss = { sysAsk = false }) {
+        sysAsk = false
+        val e = SysAnim.apply(ctx)
+        if (e == null) Labs.set("fastAnim", true) else msg = e
+    }
+    msg?.let { m ->
+        Sheet(onDismiss = { msg = null }) {
+            Text(m, fontSize = 14.sp, color = p.text)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Button(onClick = { msg = null }, shape = Btn) { Text(t("확인", "OK")) } }
+        }
+    }
+}
+
+/** 시스템 튜닝 경고: 무엇을 바꾸는지 · 생길 수 있는 문제 · 되돌리는 법. '이해했고 켭니다' 를 눌러야 켜짐 */
+@Composable
+private fun SysAnimDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
+    val p = LocalPal.current
+    val ctx = LocalContext.current
+    var can by remember { mutableStateOf(SysAnim.canWrite(ctx)) }
+    val cur = remember { SysAnim.current(ctx) }
+    Sheet(onDismiss = onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, null, tint = p.warn); Spacer(Modifier.width(8.dp))
+            Text(t("시스템 설정을 바꿉니다", "This changes system settings"), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = p.text)
+        }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(t("바꾸는 값 (Settings.Global)", "Values changed (Settings.Global)"), fontWeight = FontWeight.SemiBold, color = p.text, fontSize = 14.sp)
+            SysAnim.KEYS.forEach { k -> Text("• $k: ${cur[k] ?: t("(없음 = 1)", "(unset = 1)")} → ${SysAnim.VALUE}", fontSize = 12.sp, color = p.sub) }
+            Text(t("생길 수 있는 문제", "Possible problems"), fontWeight = FontWeight.SemiBold, color = p.text, fontSize = 14.sp)
+            Text(t("• ZipNow 만이 아니라 폰 전체(다른 앱 · 홈 화면)의 애니메이션이 빨라집니다.\n• 일부 앱의 전환 효과가 어색하거나 끊겨 보일 수 있습니다.\n• 개발자 옵션의 같은 값과 겹칩니다 — 켜 둔 동안 거기서 바꾸면, 끌 때 켜기 전 값으로 돌아갑니다.",
+                   "• Animations get faster for the whole phone (other apps, home screen), not just ZipNow.\n• Some apps' transitions may look abrupt or choppy.\n• It shares these values with Developer options — if you change them there while this is on, turning it off goes back to the values from before."), fontSize = 12.sp, color = p.sub)
+            Text(t("되돌리는 법", "How to undo"), fontWeight = FontWeight.SemiBold, color = p.text, fontSize = 14.sp)
+            Text(t("• 이 스위치를 끄거나 설정 › 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다.\n• ZipNow 를 지우거나 데이터를 지우기 전에 먼저 끄세요. 이미 지웠다면 개발자 옵션 › 창 애니메이션 배율 · 전환 애니메이션 배율 · Animator 길이 배율을 1x 로 돌리면 됩니다.",
+                   "• Turn this switch off, or Settings › Labs › Undo all → the saved original values come back exactly.\n• Turn it off before uninstalling ZipNow or clearing its data. If you already did, set Developer options › Window / Transition / Animator duration scale back to 1x."), fontSize = 12.sp, color = p.sub)
+            if (!can) {
+                Text(t("필요한 권한", "Permission needed"), fontWeight = FontWeight.SemiBold, color = p.bad, fontSize = 14.sp)
+                Text(t("이 기능은 WRITE_SECURE_SETTINGS 권한이 있어야 합니다. 폰에서는 줄 수 없고, USB 디버깅을 켠 뒤 PC 에서 한 번만 아래 명령을 실행하세요:",
+                       "This needs the WRITE_SECURE_SETTINGS permission. It can't be granted on the phone — enable USB debugging and run this once from a PC:"), fontSize = 12.sp, color = p.sub)
+                SelectionContainerText(SysAnim.GRANT)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("adb", SysAnim.GRANT))
+                        Toast.makeText(ctx, t("복사했습니다", "Copied"), Toast.LENGTH_SHORT).show()
+                    }, shape = Btn) { Text(t("명령 복사", "Copy command")) }
+                    OutlinedButton(onClick = { can = SysAnim.canWrite(ctx) }, shape = Btn) { Text(t("다시 확인", "Check again")) }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onDismiss) { Text(t("취소", "Cancel")) }
+            Button(onClick = onOk, enabled = can, shape = Btn, colors = ButtonDefaults.buttonColors(containerColor = p.warn, contentColor = Color.Black)) { Text(t("이해했고 켭니다", "I understand, turn on")) }
+        }
+    }
+}
+
+@Composable
+private fun SelectionContainerText(s: String) {
+    val p = LocalPal.current
+    androidx.compose.foundation.text.selection.SelectionContainer {
+        Text(s, fontSize = 11.sp, color = p.text, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(p.window).padding(8.dp))
     }
 }
 

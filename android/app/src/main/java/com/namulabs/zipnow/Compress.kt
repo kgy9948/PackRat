@@ -58,9 +58,14 @@ private val STORED = setOf(
 )
 fun isStored(path: String) = path.substringAfterLast('/').substringAfterLast('.', "").lowercase() in STORED
 
+/** 트리(폴더 고르기)면 그 꼭대기, 트리 안 문서(파일 탐색기의 SAF 폴더)면 그 폴더의 문서 ID */
+fun folderDocId(ctx: Context, uri: Uri): String =
+    if (DocumentsContract.isDocumentUri(ctx, uri)) DocumentsContract.getDocumentId(uri) else DocumentsContract.getTreeDocumentId(uri)
+
 fun pickOf(ctx: Context, uri: Uri, tree: Boolean): Pick {
+    if (uri.scheme == "file") { val f = File(uri.path!!); return Pick(uri, f.name, tree, if (tree) -1 else f.length()) }
     if (tree) {
-        val doc = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+        val doc = DocumentsContract.buildDocumentUriUsingTree(uri, folderDocId(ctx, uri))
         val (n, _) = displayName(ctx, doc)
         return Pick(uri, n, true, -1)
     }
@@ -82,12 +87,16 @@ fun gather(ctx: Context, picks: List<Pick>, prog: Prog): List<Src> {
     for (p in picks) {
         prog.check()
         val top = uniq(cleanPath(p.name)?.replace('/', '_') ?: "file")
-        if (!p.tree) {
+        if (p.uri.scheme == "file") {
+            val f = File(p.uri.path!!)
+            if (!p.tree) out += Src(p.uri, top, f.length(), f.lastModified().takeIf { it > 0 } ?: System.currentTimeMillis(), false)
+            else { out += Src(null, top, 0, f.lastModified(), true); walkFile(f, top, out, prog) }
+        } else if (!p.tree) {
             val (_, size) = displayName(ctx, p.uri)
             out += Src(p.uri, top, size, lastModified(ctx, p.uri), false)
         } else {
             out += Src(null, top, 0, System.currentTimeMillis(), true)
-            walk(ctx, p.uri, DocumentsContract.getTreeDocumentId(p.uri), top, out, prog)
+            walk(ctx, p.uri, folderDocId(ctx, p.uri), top, out, prog)
         }
     }
     return out
@@ -98,6 +107,21 @@ private fun lastModified(ctx: Context, uri: Uri): Long = runCatching {
         if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
     }
 }.getOrNull()?.takeIf { it > 0 } ?: System.currentTimeMillis()
+
+/** 진짜 폴더 (모든 파일 접근) 펼치기 */
+private fun walkFile(dir: File, prefix: String, out: MutableList<Src>, prog: Prog) {
+    val kids = dir.listFiles() ?: return
+    val dirs = ArrayList<Pair<File, String>>()
+    for (f in kids.sortedBy { it.name.lowercase() }) {
+        prog.check()
+        val name = cleanPath(f.name)?.replace('/', '_') ?: continue
+        val path = "$prefix/$name"
+        if (f.isDirectory) { out += Src(null, path, 0, f.lastModified(), true); dirs += f to path }
+        else if (f.isFile) out += Src(Uri.fromFile(f), path, f.length(), f.lastModified().takeIf { it > 0 } ?: System.currentTimeMillis(), false)
+        prog.cur = path
+    }
+    for ((f, path) in dirs) walkFile(f, path, out, prog)
+}
 
 private fun walk(ctx: Context, tree: Uri, docId: String, prefix: String, out: MutableList<Src>, prog: Prog) {
     val q = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
@@ -148,7 +172,7 @@ suspend fun compress(ctx: Context, picks: List<Pick>, fmt: Fmt, level: Int, pass
         }
     } catch (e: Throwable) {
         // 반쯤 만든 파일은 지운다
-        runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, out) }
+        runCatching { if (out.scheme == "file") File(out.path!!).delete() else DocumentsContract.deleteDocument(ctx.contentResolver, out) }
         throw if (e is ExecutionException) (e.cause ?: e) else e
     }
     val (_, size) = displayName(ctx, out)

@@ -17,6 +17,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
+        Labs.init(this)
         // 지난번에 남은 임시 파일 정리
         cacheDir.listFiles()?.filter { it.name.startsWith("zn-") }?.forEach { it.deleteRecursively() }
     }
