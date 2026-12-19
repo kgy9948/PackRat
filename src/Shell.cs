@@ -39,15 +39,36 @@ namespace ZipNow
         public static void SetMenu(bool on)
         {
             foreach (var root in new[] { "*", "Directory" }) Del(root + @"\shell\ZipNow.Compress");
-            foreach (var e in Assoc) foreach (var v in new[] { "ZipNow.Smart", "ZipNow.Folder", "ZipNow.Open" }) Del(@"SystemFileAssociations\" + e + @"\shell\" + v);
+            foreach (var e in Assoc) foreach (var v in new[] { "ZipNow.Smart", "ZipNow.Folder", "ZipNow.Open", "ZipNow" }) Del(@"SystemFileAssociations\" + e + @"\shell\" + v);
             if (on)
             {
                 foreach (var root in new[] { "*", "Directory" }) Verb(root + @"\shell\ZipNow.Compress", I18n.T("ZipNow 로 압축 (.zip)"), "--compress");
+                // 압축 파일 오른쪽 클릭 › ZipNow › 풀기 방식 (하위 메뉴). '후 삭제' 는 다 푼 뒤 압축 파일을 휴지통으로 (오류가 있으면 남김)
                 foreach (var e in Assoc)
                 {
-                    Verb(@"SystemFileAssociations\" + e + @"\shell\ZipNow.Smart", I18n.T("여기에 풀기 (똑똑하게)"), "--extract-smart");
-                    Verb(@"SystemFileAssociations\" + e + @"\shell\ZipNow.Folder", I18n.T("새 폴더에 풀기"), "--extract-folder");
-                    Verb(@"SystemFileAssociations\" + e + @"\shell\ZipNow.Open", I18n.T("ZipNow 로 열기"), "--open", multi: false);
+                    string root = @"SystemFileAssociations\" + e + @"\shell\ZipNow";
+                    using (var k = Registry.CurrentUser.CreateSubKey(Cls + root))
+                    {
+                        k.SetValue("MUIVerb", "ZipNow");
+                        k.SetValue("Icon", "\"" + Exe + "\",0");
+                        k.SetValue("SubCommands", "");
+                    }
+                    var items = new[]
+                    {
+                        ("01here", I18n.T("압축 해제 (여기에)"), "--extract-here", false),
+                        ("02hereDel", I18n.T("압축 해제 후 삭제 (여기에)"), "--extract-here-del", false),
+                        ("03folder", I18n.T("파일 이름 폴더로 압축 해제"), "--extract-folder", true),
+                        ("04folderDel", I18n.T("파일 이름 폴더로 압축 해제 후 삭제"), "--extract-folder-del", false),
+                        ("05smart", I18n.T("알아서 압축 해제"), "--extract-smart", true),
+                        ("06smartDel", I18n.T("알아서 압축 해제 후 삭제"), "--extract-smart-del", false),
+                    };
+                    foreach (var (id, text, args, sepBefore) in items)
+                    {
+                        Verb(root + @"\shell\" + id, text, args);
+                        if (sepBefore) using (var k = Registry.CurrentUser.CreateSubKey(Cls + root + @"\shell\" + id)) k.SetValue("CommandFlags", 0x20, RegistryValueKind.DWord);   // 위에 구분선
+                    }
+                    Verb(root + @"\shell\07open", I18n.T("ZipNow 로 열기"), "--open", multi: false);
+                    using (var k = Registry.CurrentUser.CreateSubKey(Cls + root + @"\shell\07open")) k.SetValue("CommandFlags", 0x20, RegistryValueKind.DWord);
                 }
             }
             Notify();
@@ -110,6 +131,9 @@ namespace ZipNow
             {
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"*\shell\ZipNow.Compress\command"))
                     if (k != null && !((k.GetValue("") as string) ?? "").Contains(Exe)) SetMenu(true);
+                // 예전 판의 풀기 메뉴(하위 메뉴 없이 두 줄)면 새 하위 메뉴로
+                using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"SystemFileAssociations\.zip\shell\ZipNow.Smart"))
+                    if (k != null) SetMenu(true);
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"ZipNow.Archive\shell\open\command"))
                     if (k != null && !((k.GetValue("") as string) ?? "").Contains(Exe)) SetOpenWith(true);
             }

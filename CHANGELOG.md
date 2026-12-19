@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0 (2026-12-19) — 오른쪽 클릭 풀기 메뉴 · Right-click extract menu
+- 압축 파일 오른쪽 클릭 › **ZipNow** 하위 메뉴: **압축 해제 (여기에)** · **파일 이름 폴더로 압축 해제** · **알아서 압축 해제** (맨 위 항목이 하나면 그 자리에, 여럿이면 새 폴더), 그리고 각각의 **…후 삭제** (오류 없이 다 풀었을 때만 압축 파일을 휴지통으로) · ZipNow 로 열기. 여러 파일을 골라도 한 번에 처리
+- 예전의 '여기에 풀기 (똑똑하게)' · '새 폴더에 풀기' 두 줄은 이 하위 메뉴로 바뀝니다 (창을 한 번 열면 자동으로)
+- Windows 11: '더 많은 옵션 표시'(Shift+F10) 메뉴에 나옵니다
+
+---
+
+- Right-click an archive › **ZipNow** submenu: **Extract here** · **Extract to a folder named after the file** · **Extract smartly** (one top-level item goes right there, several go into a new folder), plus a **…then delete** version of each (the archive goes to the Recycle Bin only if everything extracted without errors) · Open with ZipNow. Works with several files selected at once
+- The old 'Extract here (smart)' and 'Extract to new folder' entries are replaced by this submenu (automatically the next time the window opens)
+- Windows 11: shown under 'Show more options' (Shift+F10)
+
 ## 1.4.0 (2026-12-18) — 처음 설정 · First-run setup
 - 새 기능: **처음 설정 마법사** (PC · 안드로이드). 처음 켤 때 한 번만 단계별로 보여 주고, 중간에 닫아도 · 업데이트 뒤에도 다시 뜨지 않습니다. 모든 단계를 건너뛸 수 있고(모두 건너뛰기), 아무것도 안 바꾸면 지금 기본값 그대로입니다. 설정 › **처음 설정 다시** 로 언제든 다시 엽니다
 - PC 단계: ① 모양 (테마 자동 / 심플 라이트 / 심플 다크, 언어 자동 / 한국어 / English — 바로 적용) → ② 탐색기 · 업데이트 (오른쪽 클릭 메뉴 · 보내기 · 연결 프로그램, 자동 확인 · 자동 설치) → ③ 압축 (형식 · 수준 · 여러 개를 놓으면 · 압축한 뒤 검사) → ④ 풀기 (풀 위치 · 같은 이름 · 푼 뒤 폴더 열기) → ⑤ 실험실 (시스템을 바꾸는 것은 원래 경고 · 관리자 권한을 그대로 거침) → ⑥ 준비 완료 (고른 내용 요약 · 쓰는 법). 키보드: Enter · Alt+→ 다음, Alt+← 이전, Esc 닫기

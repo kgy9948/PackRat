@@ -32,7 +32,7 @@ namespace ZipNow
                 return 0;
             }
             if (args.Length > 0 && args[0] == "--lab-sys") return SysTune.Cli(args);
-            if (args.Length > 0 && (args[0] == "--compress" || args[0] == "--extract-smart" || args[0] == "--extract-folder" || args[0] == "--extract-here")) return Verb(args[0], args.Skip(1).ToList());
+            if (args.Length > 0 && (args[0] == "--compress" || args[0].StartsWith("--extract-"))) return Verb(args[0], args.Skip(1).ToList());
             if (args.Length > 0 && args[0] == "--open") { SetupWizard.MarkExistingUser(); Gui(); Shell.Refresh(); Kit.RunGui(() => new MainForm(args.Length > 1 ? args[1] : null)); return 0; }
             if (args.Length > 0 && !args[0].StartsWith("--")) return CliMain(args);
             if (args.Length > 0 && (args[0] == "--help" || args[0] == "-h" || args[0] == "/?")) return CliMain(new[] { "help" });
@@ -61,7 +61,13 @@ namespace ZipNow
             try
             {
                 if (verb == "--compress") Ops.CompressUi(null, paths, Kit.Get("format", ".zip"), (int)Kit.GetNum("level", 5), null, null);
-                else foreach (var p in paths.Where(File.Exists)) Ops.ExtractUi(null, p, verb == "--extract-folder" ? "folder" : verb == "--extract-here" ? "here" : "smart", null, null, true);
+                else
+                {
+                    // --extract-here | folder | smart, 뒤에 -del 이면 다 푼 뒤 압축 파일을 휴지통으로
+                    bool del = verb.EndsWith("-del");
+                    string mode = verb.Contains("-folder") ? "folder" : verb.Contains("-here") ? "here" : "smart";
+                    foreach (var p in paths.Where(File.Exists)) Ops.ExtractUi(null, p, mode, null, null, true, recycle: del ? true : (bool?)null);
+                }
             }
             catch (Exception ex) { Kit.Log("메뉴 작업 실패: " + ex); Dialogs.Error(null, ex.GetBaseException().Message); return 1; }
             return 0;

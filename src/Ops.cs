@@ -123,7 +123,7 @@ namespace ZipNow
         }
 
         /// <summary>풀기. mode = smart · here · folder. names = 고른 항목 (null = 전부)</summary>
-        public static OpResult ExtractUi(IWin32Window owner, string path, string mode, string dest, IList<string> names, bool openAfter, Arc arc = null, int depth = 0)
+        public static OpResult ExtractUi(IWin32Window owner, string path, string mode, string dest, IList<string> names, bool openAfter, Arc arc = null, int depth = 0, bool? recycle = null)
         {
             arc = arc ?? OpenUi(owner, path);
             if (arc == null) return null;
@@ -145,7 +145,7 @@ namespace ZipNow
             {
                 if (Kit.IsAdmin) { Dialogs.Error(owner, I18n.F("{0} 에 쓸 수 없습니다.", dest)); return null; }
                 if (Dialogs.Confirm(owner, I18n.F("{0} 에 쓰려면 관리자 권한이 필요합니다. 관리자 권한으로 다시 풀까요?", dest), "관리자 권한으로", "취소"))
-                    Kit.RelaunchElevated("--extract-" + (mode == "folder" ? "folder" : mode == "here" ? "here" : "smart") + " " + Kit.Quote(path));
+                    Kit.RelaunchElevated("--extract-" + (mode == "folder" ? "folder" : mode == "here" ? "here" : "smart") + (recycle == true ? "-del" : "") + " " + Kit.Quote(path));
                 return null;
             }
             OpResult res = null;
@@ -173,7 +173,7 @@ namespace ZipNow
                     foreach (var p in arc.Entries.Where(e => !e.IsDir && Labs.ArchiveName(e.Name)).Select(e => Zip.SafeJoin(dest, e.Name)).Where(p => p != null && File.Exists(p)).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList())
                         ExtractUi(owner, p, "folder", null, null, false, null, depth + 1);
                 // 다 푼 압축 파일을 휴지통으로
-                if (RecycleArchive && File.Exists(arc.Path))
+                if ((recycle ?? RecycleArchive) && File.Exists(arc.Path))
                 {
                     var errs = Bin.Recycle(new[] { arc.Path });
                     if (errs.Count > 0) Dialogs.Error(owner, I18n.F("압축 파일을 휴지통으로 보내지 못했습니다:\n\n{0}", string.Join("\n", errs)));
