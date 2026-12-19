@@ -27,13 +27,14 @@ namespace ZipNow
         public static List<(string ext, string name)> Formats()
         {
             var r = new List<(string, string)> { (".zip", "ZIP") };
-            if (!Available) return r;
+            if (!Available) { if (Rar.Available) r.Add((".rar", "RAR (WinRAR)")); return r; }
             if (Lzma) r.Add((".7z", "7z"));
             r.Add((".tar.gz", "tar.gz"));
             if (Zstd) r.Add((".tar.zst", "tar.zst"));
             if (Lzma) r.Add((".tar.xz", "tar.xz"));
             if (Bz2) r.Add((".tar.bz2", "tar.bz2"));
             r.Add((".tar", "tar"));
+            if (Rar.Available) r.Add((".rar", "RAR (WinRAR)"));   // 만들기는 WinRAR 가 있을 때만
             return r;
         }
 

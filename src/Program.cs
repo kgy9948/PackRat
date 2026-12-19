@@ -24,21 +24,25 @@ namespace ZipNow
             if (Updater.HandleApplyUpdate(args)) return 0;
             if (args.Length >= 2 && args[0] == "--shot-setup") { SetupWizard.Shot(args); return 0; }
             if (args.Length >= 2 && args[0] == "--shot") { DevShot.Run(args, () => { MainForm.Demo(); return new MainForm(null); }); return 0; }
+            if (args.Length > 0 && args[0] == "--win11-trust") return Win11Menu.TrustCli(true);
+            if (args.Length > 0 && args[0] == "--win11-untrust") return Win11Menu.TrustCli(false);
             if (args.Length > 0 && args[0] == "--unregister")
             {
                 Shell.RemoveAll();
+                try { Win11Menu.Apply(false, false); if (Kit.IsAdmin) Win11Menu.TrustCli(false); } catch { }
                 // 제거할 때: 실험실이 바꾼 시스템 값을 원래대로 (관리자가 아니면 UAC 로 한 번 묻기)
                 try { if (SysTune.AnyOn) SysTune.Run("restore-all"); } catch (Exception ex) { Kit.Log("제거 중 실험실 되돌리기 실패: " + ex.Message); }
                 return 0;
             }
             if (args.Length > 0 && args[0] == "--lab-sys") return SysTune.Cli(args);
-            if (args.Length > 0 && (args[0] == "--compress" || args[0].StartsWith("--extract-"))) return Verb(args[0], args.Skip(1).ToList());
+            if (args.Length > 0 && (args[0] == "--compress" || args[0].StartsWith("--extract-") || args[0].StartsWith("--convert-"))) return Verb(args[0], args.Skip(1).ToList());
             if (args.Length > 0 && args[0] == "--open") { SetupWizard.MarkExistingUser(); Gui(); Shell.Refresh(); Kit.RunGui(() => new MainForm(args.Length > 1 ? args[1] : null)); return 0; }
             if (args.Length > 0 && !args[0].StartsWith("--")) return CliMain(args);
             if (args.Length > 0 && (args[0] == "--help" || args[0] == "-h" || args[0] == "/?")) return CliMain(new[] { "help" });
             if (!Kit.SingleInstance()) return 0;
             SetupWizard.MarkExistingUser();   // 전부터 쓰던 사람은 업데이트 뒤 처음 설정을 띄우지 않음
             Shell.Refresh();
+            System.Threading.Tasks.Task.Run(() => Win11Menu.Sync());   // Windows 11 기본 메뉴: 업데이트로 판이 바뀌었으면 다시 등록 (UAC 없이)
             Shell.Sync();   // 설치판: 탐색기 메뉴 · 보내기 · 연결 프로그램 (기본 켬, 현재 사용자만, 제거할 때 지움 → 다시 설치하면 다시 켬)
             Kit.RunGui(() => new MainForm(null));
             return 0;
@@ -61,6 +65,16 @@ namespace ZipNow
             try
             {
                 if (verb == "--compress") Ops.CompressUi(null, paths, Kit.Get("format", ".zip"), (int)Kit.GetNum("level", 5), null, null);
+                else if (verb.StartsWith("--convert-"))
+                {
+                    // 오른쪽 클릭 › ZipNow › 형식 바꾸기 › 7z · zip · tar.* · rar: 원본 옆에 새 파일 (원본은 그대로)
+                    string ext = "." + verb.Substring("--convert-".Length);
+                    foreach (var p in paths.Where(File.Exists))
+                    {
+                        var arc = Ops.OpenUi(null, p);
+                        if (arc != null) Ops.ConvertUi(null, arc, ext, (int)Kit.GetNum("level", 5));
+                    }
+                }
                 else
                 {
                     // --extract-here | folder | smart, 뒤에 -del 이면 다 푼 뒤 압축 파일을 휴지통으로

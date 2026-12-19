@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0 (2026-12-19) — Windows 11 기본 메뉴 · 형식 바꾸기 · 폰 파일 탐색기
+- **Windows 11 기본 오른쪽 클릭 메뉴**: '더 많은 옵션 표시' 를 누르지 않아도 첫 메뉴에 **ZipNow ›** (풀기 3가지 · 각각 풀고 삭제 · 형식 바꾸기 · 열기) 와 **ZipNow 로 압축**. 설정 › 탐색기 연결 (처음 설정에도) 의 'Windows 11 기본 오른쪽 클릭 메뉴에도' — 처음 한 번 관리자 권한으로 ZipNow 서명 인증서를 신뢰하고, 앱 신원 패키지(sparse package)를 현재 사용자에게 등록. 업데이트하면 저절로 새 판으로, 제거하면 지움
+- **형식 바꾸기를 오른쪽 클릭에서도**: ZipNow › 형식 바꾸기 › ZIP · 7z · tar.zst · tar.xz · tar.gz · tar.bz2 · tar (원본 옆에 새 파일, 원본은 그대로). **RAR**: WinRAR 가 깔려 있으면 그 Rar.exe 로 만들 수 있음 (RAR 은 압축 방식이 공개되지 않아 ZipNow 가 직접 만들 수 없음)
+- 안드로이드 1.6.0: **파일 탐색기** — 복사 · 이동 (붙여넣기 줄), 이름 바꾸기, 삭제 (확인), 새 폴더, 공유, 이 폴더에서 찾기, 압축 파일 **형식 바꾸기** (ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar). 같은 저장소 안 이동은 즉시, 다른 저장소 · SD · USB 사이는 복사 뒤 원본 삭제
+
+---
+
+- **Windows 11 main right-click menu**: **ZipNow ›** (three extract modes, each with 'then delete', Convert to, Open) and **Compress with ZipNow** right in the first menu, no 'Show more options'. Settings › Explorer integration (also in setup) › 'Also in the Windows 11 main right-click menu' — trusts ZipNow's signing certificate once with admin rights and registers an app identity (sparse) package for the current user; updates follow automatically, uninstall removes it
+- **Convert from the right-click menu**: ZipNow › Convert to › ZIP · 7z · tar.zst · tar.xz · tar.gz · tar.bz2 · tar (a new file next to the original). **RAR** is created through WinRAR's Rar.exe if WinRAR is installed (RAR is a closed format)
+- Android 1.6.0: **file browser** — copy · move (paste bar), rename, delete (with confirmation), new folder, share, filter this folder, **convert** archives (ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar). Moves within the same storage are instant; across storage, SD or USB they copy then delete
+
 ## 1.5.0 (2026-12-19) — 오른쪽 클릭 풀기 메뉴 · Right-click extract menu
 - 압축 파일 오른쪽 클릭 › **ZipNow** 하위 메뉴: **압축 해제 (여기에)** · **파일 이름 폴더로 압축 해제** · **알아서 압축 해제** (맨 위 항목이 하나면 그 자리에, 여럿이면 새 폴더), 그리고 각각의 **…후 삭제** (오류 없이 다 풀었을 때만 압축 파일을 휴지통으로) · ZipNow 로 열기. 여러 파일을 골라도 한 번에 처리
 - 예전의 '여기에 풀기 (똑똑하게)' · '새 폴더에 풀기' 두 줄은 이 하위 메뉴로 바뀝니다 (창을 한 번 열면 자동으로)

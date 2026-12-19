@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ZipNow · Windows 11 기본 오른쪽 클릭 메뉴용 앱 신원 패키지 (sparse). 파일은 설치 폴더(외부 위치)에 있고, 이 패키지는 메뉴 등록만 한다.
+     {VER} · {DLL} 은 pack.ps1 이 채움 -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap">
+  <Identity Name="NAMU.LABS.ZipNow.Shell" Publisher="CN=NAMU.LABS ZipNow" Version="{VER}" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>ZipNow</DisplayName>
+    <PublisherDisplayName>NAMU.LABS</PublisherDisplayName>
+    <Logo>logo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Resources><Resource Language="ko-kr" /><Resource Language="en-us" /></Resources>
+  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+  <Applications>
+    <Application Id="ZipNow" Executable="ZipNow.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements AppListEntry="none" DisplayName="ZipNow" Description="ZipNow" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
+      <Extensions>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type=".zip"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".7z"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".rar"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tar"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".gz"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tgz"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".bz2"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tbz2"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".xz"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".txz"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".zst"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".tzst"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".cab"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type=".iso"><desktop5:Verb Id="ZipNow" Clsid="70451b29-b140-452e-a853-f2c9bbd5470a" /></desktop5:ItemType>
+            <desktop5:ItemType Type="*"><desktop5:Verb Id="ZipNowCompress" Clsid="927ec991-6337-48a1-b5ca-ec97df8ba3e4" /></desktop5:ItemType>
+            <desktop5:ItemType Type="Directory"><desktop5:Verb Id="ZipNowCompress" Clsid="927ec991-6337-48a1-b5ca-ec97df8ba3e4" /></desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="ZipNow Shell">
+              <com:Class Id="70451b29-b140-452e-a853-f2c9bbd5470a" Path="{DLL}" ThreadingModel="STA" />
+              <com:Class Id="927ec991-6337-48a1-b5ca-ec97df8ba3e4" Path="{DLL}" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

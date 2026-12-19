@@ -58,11 +58,11 @@ object Ui {
     }
 }
 
-private fun pwOutcome(e: NeedPassword, retry: (String) -> Unit) = Outcome(
+internal fun pwOutcome(e: NeedPassword, retry: (String) -> Unit) = Outcome(
     false, if (e.wrong) t("암호가 맞지 않습니다", "Wrong password") else t("암호가 필요합니다", "Password required"),
     retry = retry, wrongPassword = e.wrong)
 
-private fun failOutcome(e: Unsupported) = Outcome(false, t("열 수 없습니다", "Can't open"), e.message ?: "")
+internal fun failOutcome(e: Unsupported) = Outcome(false, t("열 수 없습니다", "Can't open"), e.message ?: "")
 
 /** here = 압축 파일이 있는 폴더 (파일 탐색기에서 열었을 때). file:// 이면 알아서 */
 fun openArchive(ctx: Context, uri: Uri, password: String? = null, here: Place? = null) {

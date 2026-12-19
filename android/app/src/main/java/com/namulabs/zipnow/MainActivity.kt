@@ -408,6 +408,12 @@ private fun FilesScreen(act: MainActivity) {
     }
     val vol = Storage.byKey(place.volKey)
     var menu by remember { mutableStateOf(false) }
+    // 파일 탐색기 대화 상자: 이름 바꾸기 · 새 폴더 · 지우기 확인 · 형식 고르기
+    var renaming by remember { mutableStateOf<FItem?>(null) }
+    var newFolder by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<List<FItem>?>(null) }
+    var converting by remember { mutableStateOf<FItem?>(null) }
+    var filter by remember(place) { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         TopBar(place.title, vol?.let { v -> v.name + Browser.volLabel(v).let { if (it.isNotEmpty()) " · $it" else "" } }, { if (!Browser.pop()) Ui.screen = Scr.HOME }) {
             Box {
@@ -422,6 +428,9 @@ private fun FilesScreen(act: MainActivity) {
                         leadingIcon = { Icon(if (Browser.hidden) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank, null) })
                     DropdownMenuItem(text = { Text(t("새로 고침", "Refresh")) }, onClick = { Browser.tick++; Storage.refresh(ctx); menu = false },
                         leadingIcon = { Icon(Icons.Filled.Refresh, null) })
+                    HorizontalDivider()
+                    DropdownMenuItem(text = { Text(t("새 폴더", "New folder")) }, onClick = { menu = false; newFolder = true },
+                        leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) })
                 }
             }
         }
@@ -434,7 +443,11 @@ private fun FilesScreen(act: MainActivity) {
                     leadingIcon = if (i == 0) ({ Icon(vol?.let { volIcon(it.kind) } ?: Icons.Filled.Folder, null, Modifier.size(16.dp)) }) else null)
             }
         }
-        val list = items
+        // 이 폴더에서 이름으로 찾기
+        OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), singleLine = true, shape = Btn,
+            placeholder = { Text(t("이 폴더에서 찾기", "Filter this folder")) }, leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Close, null) } })
+        val list = items?.let { l -> if (filter.isBlank()) l else l.filter { it.name.contains(filter.trim(), true) } }
         if (list == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
             if (list.isEmpty()) item { Text(t("비어 있습니다", "Empty"), color = p.sub, modifier = Modifier.padding(16.dp)) }
@@ -478,16 +491,63 @@ private fun FilesScreen(act: MainActivity) {
                             Icon(Icons.Outlined.Unarchive, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(t("여기에 풀기", "Extract here"), maxLines = 1)
                         }
                     }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AssistChip(onClick = { FileOps.clip = Clip(chosen, place, false); sel.clear() }, label = { Text(t("복사", "Copy")) }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp)) })
+                        AssistChip(onClick = { FileOps.clip = Clip(chosen, place, true); sel.clear() }, label = { Text(t("이동", "Move")) }, leadingIcon = { Icon(Icons.Filled.DriveFileMove, null, Modifier.size(16.dp)) })
+                        if (chosen.size == 1) AssistChip(onClick = { renaming = chosen[0] }, label = { Text(t("이름 바꾸기", "Rename")) }, leadingIcon = { Icon(Icons.Filled.Edit, null, Modifier.size(16.dp)) })
+                        if (chosen.size == 1 && chosen[0].isArchive) AssistChip(onClick = { converting = chosen[0] }, label = { Text(t("형식 바꾸기", "Convert")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null, Modifier.size(16.dp)) })
+                        if (chosen.any { !it.dir }) AssistChip(onClick = { FileOps.share(ctx, chosen) }, label = { Text(t("공유", "Share")) }, leadingIcon = { Icon(Icons.Filled.Share, null, Modifier.size(16.dp)) })
+                        AssistChip(onClick = { deleting = chosen }, label = { Text(t("삭제", "Delete"), color = Color(0xFFE5484D)) }, leadingIcon = { Icon(Icons.Filled.Delete, null, Modifier.size(16.dp), tint = Color(0xFFE5484D)) })
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(t("${chosen.size}개 고름", "${chosen.size} selected"), fontSize = 12.sp, color = p.sub, modifier = Modifier.weight(1f))
                         TextButton(onClick = { sel.clear(); sel.addAll(list.orEmpty().map { it.key }) }) { Text(t("모두", "All")) }
                         TextButton(onClick = { sel.clear() }) { Text(t("선택 해제", "Clear")) }
                     }
-                } else Text(t("길게 눌러 여러 개 고르기 → 압축 · 여기에 풀기. 압축 파일을 누르면 열어 봅니다.",
-                              "Long-press to select → compress or extract here. Tap an archive to open it."), fontSize = 12.sp, color = p.sub)
+                } else if (FileOps.clip != null) {
+                    val c = FileOps.clip!!
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { act.askNotif(); FileOps.paste(ctx, place) }, enabled = !Work.running, shape = Btn, modifier = Modifier.weight(1f).height(48.dp)) {
+                            Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                            Text(if (c.move) t("여기로 옮기기 (${c.items.size})", "Move here (${c.items.size})") else t("여기에 붙여넣기 (${c.items.size})", "Paste here (${c.items.size})"), maxLines = 1)
+                        }
+                        TextButton(onClick = { FileOps.clip = null }) { Text(t("취소", "Cancel")) }
+                    }
+                } else Text(t("길게 눌러 여러 개 고르기 → 압축 · 풀기 · 복사 · 이동 · 이름 바꾸기 · 형식 바꾸기 · 공유 · 삭제. 압축 파일을 누르면 열어 봅니다.",
+                              "Long-press to select → compress, extract, copy, move, rename, convert, share or delete. Tap an archive to open it."), fontSize = 12.sp, color = p.sub)
             }
         }
     }
+    renaming?.let { f -> NameDialog(t("이름 바꾸기", "Rename"), f.name, t("바꾸기", "Rename"), { n -> FileOps.rename(ctx, place, f, n).also { if (it == null) sel.clear() } }) { renaming = null } }
+    if (newFolder) NameDialog(t("새 폴더", "New folder"), t("새 폴더", "New folder"), t("만들기", "Create"), { n -> FileOps.newFolder(ctx, place, n) }) { newFolder = false }
+    deleting?.let { d ->
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(t("${d.size}개를 지울까요?", "Delete ${d.size} items?")) },
+            text = { Text(t("휴지통 없이 바로 지워집니다. 되돌릴 수 없습니다.", "They are deleted right away, without a trash. This can't be undone.") + "\n\n" + d.take(5).joinToString("\n") { "• " + it.name } + if (d.size > 5) "\n…" else "") },
+            confirmButton = { TextButton(onClick = { FileOps.deleteAll(ctx, d); deleting = null }) { Text(t("지우기", "Delete"), color = Color(0xFFE5484D)) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(t("취소", "Cancel")) } })
+    }
+    converting?.let { f ->
+        AlertDialog(onDismissRequest = { converting = null }, title = { Text(t("형식 바꾸기", "Convert to")) },
+            text = { Column {
+                Text(t("'${f.name}' 을(를) 새 형식으로 같은 폴더에 만듭니다 (원본은 그대로).", "Makes a new copy of '${f.name}' in this folder (the original stays)."), fontSize = 13.sp, color = p.sub)
+                Spacer(Modifier.height(8.dp))
+                listOf(Fmt.ZIP, Fmt.SEVENZ, Fmt.TGZ, Fmt.TXZ, Fmt.TBZ2, Fmt.TAR).filter { !f.name.endsWith("." + it.ext, true) }.forEach { fm ->
+                    TextButton(onClick = { converting = null; act.askNotif(); FileOps.convert(ctx, place, f, fm) }, modifier = Modifier.fillMaxWidth()) { Text(fm.label) }
+                }
+                Text(t("RAR 로 만들기는 지원하지 않습니다 (RAR 은 압축 방식이 공개되지 않은 형식).", "Making RAR isn't supported (RAR is a closed format)."), fontSize = 12.sp, color = p.sub)
+            } },
+            confirmButton = {}, dismissButton = { TextButton(onClick = { converting = null }) { Text(t("취소", "Cancel")) } })
+    }
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String, ok: String, onDone: (String) -> String?, onClose: () -> Unit) {
+    var name by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial, androidx.compose.ui.text.TextRange(0, initial.lastIndexOf('.').let { if (it > 0) it else initial.length }))) }
+    var err by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = onClose, title = { Text(title) },
+        text = { Column { OutlinedTextField(name, { name = it; err = null }, singleLine = true, isError = err != null, modifier = Modifier.fillMaxWidth()); err?.let { Text(it, color = Color(0xFFE5484D), fontSize = 12.sp) } } },
+        confirmButton = { TextButton(onClick = { val e = onDone(name.text); if (e == null) onClose() else err = e }) { Text(ok) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(t("취소", "Cancel")) } })
 }
 
 /* ───────────── 압축 ───────────── */

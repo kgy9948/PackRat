@@ -578,14 +578,21 @@ namespace ZipNow
             f.Controls.Add(su);
 
             var c = new TCard("탐색기 연결", "현재 사용자에게만 등록합니다 (관리자 권한 필요 없음)");
-            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · 여기에 풀기 · 새 폴더에 풀기)") { Checked = Shell.MenuOn };
+            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · ZipNow › 풀기 · 풀고 삭제 · 형식 바꾸기)") { Checked = Shell.MenuOn };
+            var w11 = new TCheck("Windows 11 기본 오른쪽 클릭 메뉴에도 (처음 한 번 관리자 권한)") { Checked = Win11Menu.Supported && Win11Menu.Pref && Win11Menu.Trusted, Enabled = Win11Menu.Supported };
             var st = new TCheck("보내기 메뉴에 'ZipNow 로 압축'") { Checked = Shell.SendToOn };
             var ow = new TCheck("'연결 프로그램' 목록에 ZipNow 추가 (.zip · .7z · .rar …)") { Checked = Shell.OpenWithOn };
             m.CheckedChanged += (s, e) => Shell.PrefMenu = m.Checked;
             st.CheckedChanged += (s, e) => Shell.PrefSendTo = st.Checked;
             ow.CheckedChanged += (s, e) => Shell.PrefOpenWith = ow.Checked;
-            Full(c, m); Full(c, st); Full(c, ow);
-            Full(c, Sub("Windows 11 에서는 오른쪽 클릭 → '더 많은 옵션 표시' 안에 나타납니다. 기본 앱으로 정하려면 Windows 설정 → 기본 앱에서 ZipNow 를 고르세요."));
+            w11.CheckedChanged += (s, e) =>
+            {
+                Kit.Set("shell.win11", w11.Checked);
+                var err = Win11Menu.Apply(w11.Checked, true);
+                if (err != null) { Dialogs.Error(this, err); if (w11.Checked) { w11.Checked = false; } }
+            };
+            Full(c, m); Full(c, w11); Full(c, st); Full(c, ow);
+            Full(c, Sub("Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다. 기본 앱으로 정하려면 Windows 설정 → 기본 앱에서 ZipNow 를 고르세요."));
             f.Controls.Add(c);
 
             var x = new TCard("풀기");

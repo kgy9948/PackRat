@@ -179,7 +179,8 @@ namespace ZipNow
         void BuildShell(FlowLayoutPanel f)
         {
             var c = new TCard("탐색기 연결", "현재 사용자에게만 등록합니다 (관리자 권한 필요 없음)");
-            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · 여기에 풀기 · 새 폴더에 풀기)") { Checked = Shell.MenuOn };
+            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · ZipNow › 풀기 · 풀고 삭제 · 형식 바꾸기)") { Checked = Shell.MenuOn };
+            var w11 = new TCheck("Windows 11 기본 오른쪽 클릭 메뉴에도 (처음 한 번 관리자 권한)") { Checked = Win11Menu.Supported && Win11Menu.Pref && Win11Menu.Trusted, Enabled = Win11Menu.Supported };
             var st = new TCheck("보내기 메뉴에 'ZipNow 로 압축'") { Checked = Shell.SendToOn };
             var ow = new TCheck("'연결 프로그램' 목록에 ZipNow 추가 (.zip · .7z · .rar …)") { Checked = Shell.OpenWithOn };
             if (!_shot)
@@ -188,8 +189,14 @@ namespace ZipNow
                 st.CheckedChanged += (s, e) => Shell.PrefSendTo = st.Checked;
                 ow.CheckedChanged += (s, e) => Shell.PrefOpenWith = ow.Checked;
             }
-            KitForm.Full(c, m); KitForm.Full(c, st); KitForm.Full(c, ow);
-            KitForm.Full(c, KitForm.Sub(Kit.Portable ? "포터블 판은 기본으로 꺼져 있습니다 (켜면 이 폴더의 ZipNow 를 등록)." : "설치 판은 기본으로 켜져 있습니다. Windows 11 에서는 오른쪽 클릭 → '더 많은 옵션 표시' 안에 나타납니다."));
+            if (!_shot) w11.CheckedChanged += (s, e) =>
+            {
+                Kit.Set("shell.win11", w11.Checked);
+                var err = Win11Menu.Apply(w11.Checked, true);
+                if (err != null && w11.Checked) w11.Checked = false;
+            };
+            KitForm.Full(c, m); KitForm.Full(c, w11); KitForm.Full(c, st); KitForm.Full(c, ow);
+            KitForm.Full(c, KitForm.Sub(Kit.Portable ? "포터블 판은 기본으로 꺼져 있습니다 (켜면 이 폴더의 ZipNow 를 등록)." : "설치 판은 기본으로 켜져 있습니다. Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다."));
             f.Controls.Add(c);
 
             var up = new TCard("업데이트", "GitHub 릴리스에서 새 버전을 확인합니다");

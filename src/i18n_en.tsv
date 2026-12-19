@@ -311,3 +311,12 @@ ZipNow 는 작업 표시줄 트레이 · 자동 실행 없이, 쓸 때만 켜집
 파일 이름 폴더로 압축 해제 후 삭제	Extract to a named folder, then delete
 알아서 압축 해제	Extract smartly
 알아서 압축 해제 후 삭제	Extract smartly, then delete
+형식 바꾸기	Convert to
+{0} 로	To {0}
+오른쪽 클릭 메뉴 (압축 · ZipNow › 풀기 · 풀고 삭제 · 형식 바꾸기)	Right-click menu (compress · ZipNow › extract · extract & delete · convert)
+Windows 11 기본 오른쪽 클릭 메뉴에도 (처음 한 번 관리자 권한)	Also in the Windows 11 main right-click menu (admin once)
+Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다. 기본 앱으로 정하려면 Windows 설정 → 기본 앱에서 ZipNow 를 고르세요.	On Windows 11, turn on 'Also in the main right-click menu' to show it in the first menu; otherwise it is under 'Show more options'. To make ZipNow the default app, pick it in Windows Settings → Default apps.
+설치 판은 기본으로 켜져 있습니다. Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다.	On by default in the installed version. On Windows 11, turn on 'Also in the main right-click menu' to show it in the first menu; otherwise it is under 'Show more options'.
+Windows 11 에서 설치 판만 쓸 수 있습니다.	Only available in the installed version on Windows 11.
+관리자 권한을 허용해야 켤 수 있습니다.	Allow administrator access to turn this on.
+Windows 11 메뉴를 등록하지 못했습니다: 	Couldn't register the Windows 11 menu: 

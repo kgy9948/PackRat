@@ -20,3 +20,6 @@ android/keystore/
 *.jks
 *.keystore
 keystore.properties
+
+# Windows 11 menu package signing key (never commit)
+signing/

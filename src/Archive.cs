@@ -209,6 +209,7 @@ namespace ZipNow
             string ext = output.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) || output.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) ? ".tar.gz"
                 : output.EndsWith(".tar.xz", StringComparison.OrdinalIgnoreCase) ? ".tar.xz" : output.EndsWith(".tar.bz2", StringComparison.OrdinalIgnoreCase) ? ".tar.bz2"
                 : output.EndsWith(".tar.zst", StringComparison.OrdinalIgnoreCase) ? ".tar.zst" : Path.GetExtension(output).ToLowerInvariant();
+            if (ext == ".rar") return Rar.Create(output, inputs, level, password, ct);
             if (ext == ".zip" && string.IsNullOrEmpty(password))
                 return Zip.Create(output, inputs, level == 0 ? Level.Store : level <= 2 ? Level.Fast : Level.Normal, prog, ct, 0, excl);
             if (!Tar.Available) throw new NotSupportedException("이 형식으로 만들려면 Windows 의 tar 가 필요합니다 (Windows 10 1803 이상).");

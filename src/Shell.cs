@@ -67,8 +67,18 @@ namespace ZipNow
                         Verb(root + @"\shell\" + id, text, args);
                         if (sepBefore) using (var k = Registry.CurrentUser.CreateSubKey(Cls + root + @"\shell\" + id)) k.SetValue("CommandFlags", 0x20, RegistryValueKind.DWord);   // 위에 구분선
                     }
-                    Verb(root + @"\shell\07open", I18n.T("ZipNow 로 열기"), "--open", multi: false);
-                    using (var k = Registry.CurrentUser.CreateSubKey(Cls + root + @"\shell\07open")) k.SetValue("CommandFlags", 0x20, RegistryValueKind.DWord);
+                    // 형식 바꾸기 (하위 메뉴): 이 PC 에서 만들 수 있는 형식만
+                    using (var k = Registry.CurrentUser.CreateSubKey(Cls + root + @"\shell\07convert"))
+                    {
+                        k.SetValue("MUIVerb", I18n.T("형식 바꾸기"));
+                        k.SetValue("SubCommands", "");
+                        k.SetValue("CommandFlags", 0x20, RegistryValueKind.DWord);
+                    }
+                    int n = 0;
+                    foreach (var (fx, fname) in Tar.Formats())
+                        Verb(root + @"\shell\07convert\shell\" + (++n).ToString("00") + fx.Replace(".", "_"), I18n.F("{0} 로", fname), "--convert-" + fx.TrimStart('.'));
+                    Verb(root + @"\shell\08open", I18n.T("ZipNow 로 열기"), "--open", multi: false);
+                    using (var k = Registry.CurrentUser.CreateSubKey(Cls + root + @"\shell\08open")) k.SetValue("CommandFlags", 0x20, RegistryValueKind.DWord);
                 }
             }
             Notify();
