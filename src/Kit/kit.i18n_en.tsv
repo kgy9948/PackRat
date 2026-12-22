@@ -102,3 +102,27 @@ GitHub 요청 한도를 넘었습니다. 잠시 뒤 다시 확인하세요	GitHu
 권한 요청(UAC)을 허용해야 실행할 수 있습니다.	Allow the permission request (UAC) to run it.
 받은 크기가 맞지 않습니다 ({0} / {1})	The downloaded size does not match ({0} / {1})
 {0}개 지움	Deleted {0}
+{0} 업데이트	{0} update
+달라진 점	What changed
+끝낼 때 설치	Install on exit
+이 버전 건너뛰기	Skip this version
+나중에	Later
+다시 확인	Check again
+다시 시도	Try again
+업데이트 확인	Check for updates
+새 버전을 확인하는 중…	Checking for a new version…
+{0} 의 새 버전을 확인하지 못했습니다	Couldn't check for a new version of {0}
+인터넷 연결을 확인하고 다시 해 보세요.	Check your internet connection and try again.
+{0} 최신 버전을 쓰고 있습니다	{0} is up to date
+{0} {1} 버전이 나왔습니다	{0} {1} is available
+지금 버전 v{0} → 새 버전 v{1}	v{0} → v{1}
+{0} {1} 받는 중…	Downloading {0} {1}…
+{0} {1} 받는 중… {2}%	Downloading {0} {1}… {2}%
+{0} 새 버전을 설치하는 중… 끝나면 다시 열립니다.	Installing {0}… it will reopen when done.
+받지 못했습니다: {0}	Download failed: {0}
+설치를 시작하지 못했습니다	Couldn't start the installation
+관리자 권한 요청을 취소해 업데이트하지 않았습니다. 지금 버전을 그대로 씁니다.	Not updated because the administrator prompt was cancelled. You still have the current version.
+{0} {1} 버전이 준비됐습니다.	{0} {1} is ready.
+앱을 끝낼 때 자동으로 설치됩니다.	It installs automatically when you exit the app.
+{0} 안에서 바로 새 버전을 받아 설치합니다	Download and install new versions right inside {0}
+받아 둔 새 버전을 앱을 끝낼 때 자동 설치	Install the downloaded update when the app exits

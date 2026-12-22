@@ -207,21 +207,54 @@ namespace NowKit
                 Kit.Set("update.last", (double)DateTime.UtcNow.Ticks);
                 LastError = r.Error;
                 if (r.Error != null || r.Ver == null || r.Ver <= Current) { if (r.Error == null) Pending = null; StateChanged?.Invoke(); return; }
-                string url = Kit.Portable ? r.PortableUrl : r.SetupUrl; long size = Kit.Portable ? r.PortableSize : r.SetupSize;
-                if (url == null) { LastError = "이 릴리스에 설치 파일이 없습니다"; StateChanged?.Invoke(); return; }
-                string name = Path.GetFileName(new Uri(url).LocalPath);
-                PendingFile = await DownloadAsync(url, Path.Combine(TempDir, name), size, null).ConfigureAwait(false);
-                Pending = r;
-                Kit.Log("새 버전 받아 둠: " + r.VerText);
-                StateChanged?.Invoke();
+                if (!force && Kit.Get("update.skip", "") == r.VerText) return;   // 사용자가 건너뛴 버전
+                await FetchAsync(r, null, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex) { LastError = ex.GetBaseException().Message; Kit.Log("업데이트 확인 실패: " + ex.Message); StateChanged?.Invoke(); }
             finally { Interlocked.Exchange(ref _busy, 0); }
         }
 
+        static readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
+        /// <summary>이 릴리스의 설치 파일(포터블이면 zip)을 받아 둔다. 뒤에서 이미 받는 중이면 끝나길 기다려 그 파일을 씀</summary>
+        public static async Task FetchAsync(ReleaseInfo r, IProgress<double> progress, CancellationToken ct)
+        {
+            string url = Kit.Portable ? r.PortableUrl : r.SetupUrl; long size = Kit.Portable ? r.PortableSize : r.SetupSize;
+            if (url == null) throw new IOException(I18n.T("이 릴리스에 설치 파일이 없습니다"));
+            await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (Pending == null || Pending.Ver != r.Ver || PendingFile == null || !File.Exists(PendingFile))
+                {
+                    string f = await DownloadAsync(url, Path.Combine(TempDir, Path.GetFileName(new Uri(url).LocalPath)), size, progress, ct).ConfigureAwait(false);
+                    PendingFile = f; Pending = r;
+                    Kit.Log("새 버전 받아 둠: " + r.VerText);
+                }
+            }
+            finally { _gate.Release(); }
+            StateChanged?.Invoke();
+        }
+        /// <summary>'끝낼 때 설치': 뒤에서 받아 두기만</summary>
+        public static async void FetchInBackground(ReleaseInfo r)
+        {
+            try { await FetchAsync(r, null, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception ex) { LastError = ex.GetBaseException().Message; Kit.Log("업데이트 받기 실패: " + ex.Message); }
+        }
+        /// <summary>이 버전 건너뛰기 (다음 버전이 나오면 다시 알림. '지금 확인' 으로는 언제든 볼 수 있음)</summary>
+        public static void Skip(ReleaseInfo r) { if (r == null) return; Kit.Set("update.skip", r.VerText); Pending = null; PendingFile = null; StateChanged?.Invoke(); }
+
+        /// <summary>업데이트 창의 '지금 업데이트': 설치를 시작하고 quit 으로 앱을 끝냄 (설치가 끝나면 다시 열림). 시작하지 못하면 이유</summary>
+        public static async Task<string> InstallAsync(Action quit)
+        {
+            bool ok = await Task.Run(() => ApplyPending(true));
+            if (!ok) return _canceled ? "관리자 권한 요청을 취소해 업데이트하지 않았습니다. 지금 버전을 그대로 씁니다." : LastError ?? "설치를 시작하지 못했습니다";
+            quit?.Invoke(); return null;
+        }
+        static bool _canceled;
+
         /// <summary>받아 둔 새 버전 설치를 시작 (이 프로세스는 곧 끝낼 것). relaunch = 설치 후 다시 열기</summary>
         public static bool ApplyPending(bool relaunch)
         {
+            _canceled = false;
             if (Pending == null || PendingFile == null || !File.Exists(PendingFile)) return false;
             try
             {
@@ -237,11 +270,15 @@ namespace NowKit
                 else
                 {
                     string a = "/S" + (InstalledForAll ? " /allusers" : " /me") + (relaunch ? " /run" : "");
-                    Process.Start(new ProcessStartInfo(PendingFile, a) { UseShellExecute = true });
+                    var psi = new ProcessStartInfo(PendingFile, a) { UseShellExecute = true, WorkingDirectory = Path.GetTempPath() };
+                    // 모든 사용자용 설치: 여기서 바로 권한을 물어, 취소하면 앱을 끄지 않고 그대로 둠
+                    if (InstalledForAll && !Kit.IsAdmin) psi.Verb = "runas";
+                    Process.Start(psi);
                 }
                 Kit.Log("업데이트 설치 시작: " + Pending.VerText);
                 return true;
             }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { _canceled = true; Kit.Log("업데이트 설치: 권한 요청 취소"); return false; }
             catch (Exception ex) { Kit.Log("업데이트 설치 실패: " + ex.Message); LastError = ex.Message; return false; }
         }
 

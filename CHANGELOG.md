@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0 (2026-12-22) — 앱 안에서 업데이트 · In-app updates
+- **ZipNow 업데이트 창**: 새 버전 확인 → 달라진 점 → 받기 → 설치 → 다시 열기까지 브라우저를 열지 않고 앱 안에서 끝납니다. ZipNow 에 맞는 안내가 나오고, '끝낼 때 설치' 와 '이 버전 건너뛰기' 를 고를 수 있습니다
+- 설치 권한 요청을 취소하면 앱을 끄지 않고 지금 버전을 그대로 씁니다
+
+---
+- **ZipNow update window**: check, read what changed, download, install and reopen without leaving the app or opening a browser. It shows guidance written for ZipNow, plus "Install on exit" and "Skip this version"
+- Cancelling the administrator prompt now leaves the app running on the current version
+
 ## 1.6.1 (2026-12-22) — 깜빡임 · 끊김 고침 · Flicker fixes
 - **페이지를 바꿀 때 깜빡이던 것 고침**: 예전에는 덜 그려진 화면이 최대 0.1초 동안 조각조각 보였습니다. 이제 다 그린 뒤 한 번에 바뀝니다
 - **창이 사라졌다 나타나지 않음**: 테마 · 언어 · 모니터 배율이 바뀔 때 새 창을 다 그린 뒤 바꿔 끼웁니다. 알림 영역에 있거나 최소화한 창은 저절로 튀어나오지 않고, 다른 프로그램(게임)을 쓰는 중이면 포커스를 가져오지 않으며, 최대화한 창은 그대로 최대화됩니다

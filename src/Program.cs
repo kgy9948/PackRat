@@ -19,6 +19,8 @@ namespace ZipNow
             {
                 Name = "ZipNow", Repo = "kgy9948/ZipNow", Brand = Color.FromArgb(0xE8, 0x3E, 0x74),
                 DescKo = "가볍고 빠른 압축 · 풀기", DescEn = "Light, fast archiver",
+                UpdateKo = "열어 둔 압축 파일 창이 닫힙니다. 탐색기 우클릭 메뉴도 새 버전으로 함께 바뀝니다.",
+                UpdateEn = "The open archive window will close. The Explorer right-click menu is updated too.",
                 NeedsAdmin = false, ExtraThemes = false, Cli = true,
             };
             if (Updater.HandleApplyUpdate(args)) return 0;

@@ -23,6 +23,8 @@ namespace NowKit
         public string Name, Repo, DescKo, DescEn;
         public Color Brand;
         public bool NeedsAdmin, ExtraThemes, Cli, SelfUpdate = true;
+        /// <summary>업데이트 창에 나오는 이 앱만의 안내 (업데이트하는 동안 무엇이 멈추는지 · 언제 하면 좋은지)</summary>
+        public string UpdateKo, UpdateEn;
         /// <summary>릴리스 자산 중 설치 파일 이름 앞부분 (기본 = 이름)</summary>
         public string AssetPrefix;
     }
@@ -119,12 +121,13 @@ namespace NowKit
             get { try { using (var id = WindowsIdentity.GetCurrent()) return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator); } catch { return false; } }
         }
         /// <summary>같은 exe 를 관리자 권한으로 다시 실행 (UAC). 취소하면 false</summary>
+        public static bool Relaunching;   // 관리자로 다시 실행하고 끝내는 중 (이때는 업데이트를 설치하지 않음)
         public static bool RelaunchElevated(string args, bool wait = false)
         {
             try
             {
                 var p = Process.Start(new ProcessStartInfo(ExePath, args ?? "") { UseShellExecute = true, Verb = "runas", WorkingDirectory = ExeDir });
-                if (wait) p?.WaitForExit();
+                if (wait) p?.WaitForExit(); else Relaunching = true;
                 return true;
             }
             catch (System.ComponentModel.Win32Exception) { return false; }
