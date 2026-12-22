@@ -18,6 +18,9 @@ namespace NowKit.UI
         Cap _hover = Cap.None, _down = Cap.None;
         public bool ShowMinMax { get; set; } = true;
         public string Subtitle { get; set; }
+        /// <summary>띄울 때 포커스를 가져오지 않음 (쓰던 창 · 게임을 방해하지 않게 다시 만들 때)</summary>
+        public bool NoActivateOnShow { get; set; }
+        protected override bool ShowWithoutActivation => NoActivateOnShow;
 
         [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS m);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -43,6 +46,15 @@ namespace NowKit.UI
             Padding = new Padding(0, TitleH, 0, 0);
         }
 
+        bool _shownOnce;
+        /// <summary>알림 영역 등에서 다시 열 때: 다 그린 뒤 한 번에 보여 줌</summary>
+        protected override void SetVisibleCore(bool value)
+        {
+            if (value && _shownOnce && IsHandleCreated && !Visible) { NoFlicker.ShowSmooth(this, () => base.SetVisibleCore(true)); return; }
+            if (value) _shownOnce = true;
+            base.SetVisibleCore(value);
+        }
+
         protected int TitleH => T.Dpi(T.Cur.TitleHeight);
 
         // ── 모니터 배율(DPI) ──
@@ -63,8 +75,20 @@ namespace NowKit.UI
         /// <summary>지금 창 크기(픽셀)가 맞춰져 있는 DPI — 처음엔 만든 배율</summary>
         int _sizeDpi = (int)Math.Round(T.MonScale * T.SystemDpi);
 
+        System.Windows.Forms.Timer _dpiTimer;
         void QueueDpi(bool atOpen)
         {
+            if (!atOpen)
+            {
+                // 화면 모드가 바뀌는 동안(게임 전체 화면 · 모니터 연결)에는 배율이 잠깐 왔다 갔다 함 → 가라앉은 뒤 한 번만
+                if (_dpiTimer == null)
+                {
+                    _dpiTimer = new System.Windows.Forms.Timer { Interval = 300 };
+                    _dpiTimer.Tick += (s, e) => { _dpiTimer.Stop(); if (!IsDisposed && IsHandleCreated) OnMonitorDpi(WindowDpi(Handle), false); };
+                    Disposed += (s, e) => _dpiTimer.Dispose();
+                }
+                _dpiTimer.Stop(); _dpiTimer.Start(); return;
+            }
             try { BeginInvoke((Action)(() => { if (!IsDisposed && IsHandleCreated) OnMonitorDpi(WindowDpi(Handle), atOpen); })); } catch { }
         }
 

@@ -24,6 +24,7 @@ namespace NowKit
             string[] only = args.Length > 2 && !args[2].StartsWith("--") ? args[2].Split(',') : null;   // --en 만 줘도 모든 페이지
             string keepTheme = Kit.Get("theme", "auto");
             I18n.Init(args.Contains("--en") ? "en" : "ko");
+            if (args.Contains("--flicker")) { Kit.ApplyTheme(); DevFlicker.OnScreen = args.Contains("--onscreen"); DevFlicker.Run(dir, only, () => make()); return; }   // 깜빡임 재기 (화면 밖)
             try
             {
                 foreach (var th in new[] { "light", "dark" })

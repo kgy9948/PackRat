@@ -90,11 +90,13 @@ namespace NowKit
         public void ShowPage(string key)
         {
             if (key == null || (!_pages.ContainsKey(key) && !_cards.ContainsKey(key))) return;
+            var scroll = key == Page && _cur is Panel sp && sp.AutoScroll ? sp.AutoScrollPosition : Point.Empty;   // 같은 페이지를 다시 그리면 보던 자리 유지
             OnLeavePage(Page);
-            Page = _lastPage = key; Nav.SelectedKey = key;
+            Page = _lastPage = key;
             // 그리기를 멈춘 채 페이지를 바꾸고 한 번에 그림 (바꾸는 동안 검은 칸 · 회색 칸이 보이지 않게)
             NoFlicker.Freeze(Content, () =>
             {
+                Nav.SelectedKey = key;
                 Content.SuspendLayout();
                 if (_cur != null) { Content.Controls.Remove(_cur); _cur.Dispose(); }
                 if (_cards.TryGetValue(key, out var b)) _cur = CardHost(b);
@@ -102,9 +104,20 @@ namespace NowKit
                 Content.Controls.Add(_cur);
                 Content.ResumeLayout(true);
                 if (_cur.Tag is Action relayout) relayout();
-            });
+                if (scroll.Y != 0 && _cur is Panel np && np.AutoScroll) np.AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
+            }, this);
         }
         protected virtual void OnLeavePage(string key) { }
+        System.Windows.Forms.Timer _soon;
+        /// <summary>사건이 몰려 올 때(접속 기록 등): 잇달아 불러도 0.5초에 한 번만 다시 그림 (그사이 다른 페이지로 갔으면 안 함)</summary>
+        public void RefreshSoon()
+        {
+            if (_soon != null || IsDisposed) return;
+            var page = Page;
+            _soon = new System.Windows.Forms.Timer { Interval = 500 };
+            _soon.Tick += (s, e) => { _soon.Dispose(); _soon = null; if (!IsDisposed && Visible && Page == page) RefreshPage(); };
+            _soon.Start();
+        }
         public void RefreshPage() { if (Page != null) ShowPage(Page); }
         /// <summary>DevShot --dlg: 이 페이지에서 열어 볼 대화 상자들 (이름, 여는 동작)</summary>
         public virtual System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Action>> DevDialogs(string page)
