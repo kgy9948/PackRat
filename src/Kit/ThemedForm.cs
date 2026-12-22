@@ -30,6 +30,11 @@ namespace NowKit.UI
         [StructLayout(LayoutKind.Sequential)] struct MARGINS { public int l, r, t, b; }
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
 
+        static ThemedForm()
+        {
+            NowBoot.Load = () => Kit.GetBool("boot.anim", true); NowBoot.Save = v => Kit.Set("boot.anim", v); NowBoot.Quiet = () => DevShot.On;
+        }
+
         public ThemedForm()
         {
             // 다국어: 붙는 컨트롤 · 바뀌는 글자를 영어로 (한국어 설정이면 아무것도 안 함)

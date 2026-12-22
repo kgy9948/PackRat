@@ -126,3 +126,4 @@ GitHub 요청 한도를 넘었습니다. 잠시 뒤 다시 확인하세요	GitHu
 앱을 끝낼 때 자동으로 설치됩니다.	It installs automatically when you exit the app.
 {0} 안에서 바로 새 버전을 받아 설치합니다	Download and install new versions right inside {0}
 받아 둔 새 버전을 앱을 끝낼 때 자동 설치	Install the downloaded update when the app exits
+앱을 켤 때 부팅 애니메이션 보기	Play the startup animation when the app opens

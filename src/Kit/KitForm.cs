@@ -67,6 +67,16 @@ namespace NowKit
                 if (!e.Cancel && (e.CloseReason == CloseReason.UserClosing || e.CloseReason == CloseReason.ApplicationExitCall) && !Kit.Relaunching && !DevShot.On && UpdateBlock == null && Updater.Pending != null && Updater.AutoInstall && !_rebuilding) Updater.ApplyPending(false);
             };
         }
+        /// <summary>첫 화면까지 만든 뒤(아직 가려져 있음) 부팅 애니메이션을 얹음</summary>
+        protected override void OnShown(EventArgs e) { base.OnShown(e); if (!IsDisposed) NowBoot.Play(this); }
+        /// <summary>'부팅 애니메이션 보기' (장면이 있는 앱에만)</summary>
+        public static TCheck BootCheck()
+        {
+            if (!NowBoot.Available) return null;
+            var c = new TCheck("앱을 켤 때 부팅 애니메이션 보기") { Checked = NowBoot.Wanted };
+            c.CheckedChanged += (s, e) => NowBoot.Wanted = c.Checked;
+            return c;
+        }
         bool _rebuilding;
         public void MarkRebuilding() => _rebuilding = true;
         /// <summary>지금 업데이트하면 안 되는 이유 (복사 · 전송 중 등). 괜찮으면 null</summary>
@@ -235,6 +245,7 @@ namespace NowKit
             lg.SelectedIndex = Math.Max(0, Array.IndexOf(langs, Kit.Get("lang", "auto")));
             lg.SelectedIndexChanged += (s, e) => { Kit.Set("lang", langs[lg.SelectedIndex]); _rebuilding = true; Kit.RequestRebuild(); };
             Row(look, "언어", lg);
+            var boot = BootCheck(); if (boot != null) Full(look, boot);
             f.Controls.Add(look);
 
             if (Kit.Meta.SelfUpdate)

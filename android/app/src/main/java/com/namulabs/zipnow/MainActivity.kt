@@ -129,6 +129,7 @@ class MainActivity : ComponentActivity() {
                 MaterialTheme(colorScheme = scheme) { Surface(Modifier.fillMaxSize(), color = p.window) { Root(this) } }
             }
         }
+        NowBoot.play(this, savedInstanceState, when (Prefs.theme) { "dark" -> true; "light" -> false; else -> NowBoot.systemDark(this) })
     }
 
     override fun onStart() { super.onStart(); Storage.watch(this) }
@@ -786,6 +787,8 @@ private fun SettingsScreen(act: MainActivity) {
             Card {
                 SectionTitle(t("화면", "Appearance"))
                 Chips(listOf("system" to t("자동", "Auto"), "light" to t("라이트", "Light"), "dark" to t("다크", "Dark")), Prefs.theme) { Prefs.saveTheme(it) }
+                var boot by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(NowBoot.wanted(ctx)) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(t("앱을 켤 때 부팅 애니메이션 보기", "Play the startup animation when the app opens"), Modifier.weight(1f), color = p.text); Switch(boot, { boot = it; NowBoot.setWanted(ctx, it) }) }
                 Text(t("자동은 폰의 다크 모드를 따릅니다 (심플 라이트 · 심플 다크).", "Auto follows the phone's dark mode (Simple light · Simple dark)."), fontSize = 12.sp, color = p.sub)
                 SectionTitle(t("언어", "Language"))
                 Chips(listOf("auto" to t("자동", "Auto"), "ko" to "한국어", "en" to "English"), Prefs.lang) { Prefs.saveLang(it) }
