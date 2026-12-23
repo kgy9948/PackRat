@@ -60,7 +60,7 @@ class RcEngine(private val exe: File, private val home: File, private val tmp: F
         Thread({
             runCatching { p.errorStream.bufferedReader().forEachLine { l ->
                 val m = SERVING.find(l)
-                if (m != null) ready.complete(m.groupValues[1].trimEnd('/')) else if ("ERROR" in l || "CRITICAL" in l || "Failed" in l) log(clean(l.drop(20)))
+                if (m != null) ready.complete(m.groupValues[1].trimEnd('/')) else if ("ERROR" in l || "CRITICAL" in l || "Failed" in l) log(brief(l))
             } }
             ready.completeExceptionally(IOException("engine ended"))
         }, "rclone-log").apply { isDaemon = true }.start()
@@ -161,22 +161,24 @@ class RcEngine(private val exe: File, private val home: File, private val tmp: F
     /* ── 로그인: 사용자의 브라우저에서만. 돌아올 주소는 이 기기(127.0.0.1:53682) ── */
 
     inner class Login(type: String, id: String, key: String, extra: Map<String, String>) {
-        private val p: Process
+        private val p: Process; private val pid = File(home, "login.pid")
         val url = CompletableFuture<String>()
         val token = CompletableFuture<String>()
         init {
             val pre = "RCLONE_" + type.uppercase().replace(' ', '_') + "_"
             val env = HashMap<String, String>(); if (id.isNotBlank()) { env[pre + "CLIENT_ID"] = id.trim(); env[pre + "CLIENT_SECRET"] = key.trim() }
             extra.forEach { (k, v) -> env[pre + k.uppercase()] = v }
+            stale(pid)      // 지난번에 앱이 꺼져 남은 로그인이 53682 포트를 쥐고 있으면 치운다
             p = base(listOf("authorize", type, "--auth-no-open-browser", "--config", File(tmp, "none.conf").path), env)
+            runCatching { pidOf(p)?.let { pid.writeText(it.toString()) } }
             p.outputStream.close()
             val last = ArrayDeque<String>()
-            Thread({ runCatching { p.errorStream.bufferedReader().forEachLine { l -> val m = LINK.find(l); if (m != null) url.complete(m.value) else if ("NOTICE" !in l) { last += l; if (last.size > 5) last.removeFirst() } } }
-                val x = IOException(clean(last.joinToString("\n") { it.replace(Regex("""^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d \w+\s*:?"""), "").trim() }).ifEmpty { t("로그인이 끝나지 않았습니다", "Sign-in didn't finish") })
+            Thread({ runCatching { p.errorStream.bufferedReader().forEachLine { l -> val m = LINK.find(l); if (m != null) url.complete(m.value) else if ("NOTICE" !in l && l.isNotBlank() && ("rror" in l || "ailed" in l || "in use" in l || "Only one usage" in l)) { last += l; if (last.size > 5) last.removeFirst() } } }
+                val x = error(clean(last.joinToString("\n") { it.replace(Regex("""^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d \w+\s*:?"""), "").trim() }).ifEmpty { t("로그인이 끝나지 않았습니다", "Sign-in didn't finish") }, 500)
                 url.completeExceptionally(x); runCatching { token.get(3, TimeUnit.SECONDS) }; token.completeExceptionally(x) }, "login-err").apply { isDaemon = true }.start()
             Thread({ runCatching { val s = p.inputStream.bufferedReader().readText(); TOKEN.find(s)?.let { token.complete(it.groupValues[1].trim()) } } }, "login-out").apply { isDaemon = true }.start()
         }
-        fun cancel() { p.destroy(); token.completeExceptionally(Cancelled()); url.completeExceptionally(Cancelled()) }
+        fun cancel() { p.destroy(); pid.delete(); token.completeExceptionally(Cancelled()); url.completeExceptionally(Cancelled()) }
     }
 
     companion object {
@@ -194,12 +196,16 @@ class RcEngine(private val exe: File, private val home: File, private val tmp: F
         /** 기록 · 화면에 내보내기 전에 토큰처럼 긴 글자 · 주소의 물음표 뒤를 지운다 */
         fun clean(s: String) = s.replace(Regex("""\?[^\s"]+"""), "?…").replace(Regex("""[A-Za-z0-9_\-.~+/=]{32,}"""), "…").trim()
 
+        /** 기록에는 파일 이름이 들어가지 않게, 무엇을 하다 어떤 종류의 문제였는지만 */
+        fun brief(l: String): String { val e = error(l, 500); return (Regex("""rc: "([a-z/]+)"""").find(l)?.groupValues?.get(1) ?: "engine") + ": " + if (e.javaClass != IOException::class.java || clean(l).take(240) != e.message) e.message?.substringBefore(": ") else "error" }
+
         /** 엔진의 영어 오류를 사람이 알아볼 말로 */
         fun error(m: String, code: Int): IOException {
             val l = m.lowercase()
             fun has(vararg k: String) = k.any { it in l }
             return when {
                 has("context canceled") -> Cancelled()
+                has("only one usage of each socket", "address already in use") -> IOException(t("다른 로그인이 아직 열려 있습니다 (53682 포트). 잠시 뒤 다시 해 주세요", "Another sign-in is still open (port 53682). Try again in a moment"))
                 has("invalid_grant", "token expired", "invalid_client", "unauthorized_client", "couldn't fetch token", "empty token", "expired_access_token", "invalid_access_token", "deleted_client") -> IOException(t("로그인이 풀렸습니다. 이 클라우드의 설정에서 다시 로그인해 주세요", "Signed out. Sign in again from this cloud's settings"))
                 has("storagequotaexceeded", "quotalimitreached", "insufficient_space", "insufficientstorage", "no space left", "quota exceeded for storage") -> IOException(t("클라우드 저장 공간이 가득 찼습니다", "The cloud storage is full"))
                 has("no such host", "connection refused", "connection reset", "i/o timeout", "network is unreachable", "tls handshake timeout", "unexpected eof", "no route to host", "broken pipe", "client.timeout") -> Lost(t("인터넷 연결이 끊겼거나 클라우드가 응답하지 않습니다", "No internet, or the cloud isn't responding"))

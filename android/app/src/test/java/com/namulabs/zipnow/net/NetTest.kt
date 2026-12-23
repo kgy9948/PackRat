@@ -162,8 +162,8 @@ class NetTest {
         val base = "http://127.0.0.1:${srv.localPort}"
         try {
             val l = e.Login("dropbox", "MY-ID", "MY-SECRET", mapOf("auth_url" to "$base/auth", "token_url" to "$base/token"))
-            java.net.URL(l.url.get(60, java.util.concurrent.TimeUnit.SECONDS)).openStream().use { it.readBytes() }
-            val t = JSONObject(l.token.get(60, java.util.concurrent.TimeUnit.SECONDS)); assertEquals("AT", t.getString("access_token")); assertEquals("RT", t.getString("refresh_token")); assertEquals("MY-ID", id)
+            try { java.net.URL(l.url.get(60, java.util.concurrent.TimeUnit.SECONDS)).openStream().use { it.readBytes() }
+            val t = JSONObject(l.token.get(60, java.util.concurrent.TimeUnit.SECONDS)); assertEquals("AT", t.getString("access_token")); assertEquals("RT", t.getString("refresh_token")); assertEquals("MY-ID", id) } finally { l.cancel() }
         } finally { srv.close() }
     }
 }
