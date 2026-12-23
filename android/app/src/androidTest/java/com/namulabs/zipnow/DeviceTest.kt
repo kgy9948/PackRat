@@ -77,5 +77,46 @@ class DeviceTest {
         File(dir, "fromShell/b.bin").setLastModified(1_600_000_000_000); ok(run(JobKind.MOVE, root / "fromShell", r / "toShell")); assertEquals(3_000_000L, File(dir, "toShell/b.bin").length()); assertEquals(1_600_000_000_000, File(dir, "toShell/b.bin").lastModified()); assertFalse(File(dir, "fromShell").exists())
         ok(run(JobKind.DELETE, r / "toShell", null)); assertFalse(File(dir, "toShell").exists())
     }
+    /** 리눅스 tar: 링크 · 권한이 든 것을 고쳐도 그대로 남아야 한다 */
+    @Test fun tarKeepsLinksAndModes() {
+        val t = File(dir, "l.tar.gz"); val e = { n: String -> org.apache.commons.compress.archivers.tar.TarArchiveEntry(n) }; val x755 = 493
+        tarOut(t.outputStream(), Fmt.TGZ, 1).use { z ->
+            z.putArchiveEntry(e("app/")); z.closeArchiveEntry()
+            z.putArchiveEntry(e("app/run.sh").apply { size = 3; mode = x755 }); z.write("abc".toByteArray()); z.closeArchiveEntry()
+            z.putArchiveEntry(org.apache.commons.compress.archivers.tar.TarArchiveEntry("app/link", org.apache.commons.compress.archivers.tar.TarConstants.LF_SYMLINK).apply { linkName = "run.sh" }); z.closeArchiveEntry()
+            z.putArchiveEntry(e("app/old.txt").apply { size = 1 }); z.write(1); z.closeArchiveEntry(); z.finish()
+        }
+        f("n.txt", "new"); val a = Places.openArc(root / "l.tar.gz", null); assertEquals(1, a.info.links); assertEquals(2, a.info.files)
+        ok(run(JobKind.MOVE, root / "n.txt", VPath(a, "/app/n.txt"))); assertFalse(File(dir, "n.txt").exists()); ok(run(JobKind.DELETE, VPath(a, "/app/old.txt"), null)); assertTrue(a.move("/app", "/tool"))
+        val seen = HashMap<String, org.apache.commons.compress.archivers.tar.TarArchiveEntry>()
+        org.apache.commons.compress.archivers.tar.TarArchiveInputStream(java.util.zip.GZIPInputStream(t.inputStream())).use { i -> while (true) { val x = i.nextEntry ?: break; seen[x.name] = x } }
+        assertEquals(setOf("tool/", "tool/run.sh", "tool/link", "tool/n.txt"), seen.keys); assertEquals(x755, seen["tool/run.sh"]!!.mode and 511); assertTrue(seen["tool/link"]!!.isSymbolicLink); assertEquals("run.sh", seen["tool/link"]!!.linkName)
+    }
+    /** 깨진 압축 파일을 덮어쓰기로 풀어도 원래 파일이 남아야 한다 */
+    @Test fun damageLeavesOriginals() {
+        val r0 = java.util.Random(1); f("src/a.bin", String(CharArray(400_000) { 'a' + r0.nextInt(26) })); f("top.txt", "top"); val z = pack("d.zip", Fmt.ZIP, null)
+        val b = File(z.path).readBytes(); for (i in 60_000..60_400) b[i] = 0; File(z.path).writeBytes(b)
+        f("out/src/a.bin", "mine"); f("out/top.txt", "mine")
+        val info = list(ctx, Uri.fromFile(File(z.path)), null, Prog())
+        val job = Thread { while (Work.ask == null) Thread.sleep(20); Work.ask!!.answer.complete(Clash.OVERWRITE to true) }.apply { start() }
+        val r = runBlocking { runCatching { extract(ctx, info, null, FileDest(File(dir, "out")), setOf("src", "top.txt"), "", Prog()) } }; job.join(3000)
+        assertTrue(r.isFailure || !r.getOrThrow().ok); assertEquals("mine", File(dir, "out/src/a.bin").readText()); assertTrue(File(dir, "out").walk().none { it.name.startsWith(Guard.PART) })
+    }
+    /** 압축 파일을 고치다 취소해도 압축 파일과 원본이 그대로여야 한다 */
+    @Test fun cancelledEditLeavesArchive() {
+        f("src/a.txt", "a"); f("top.txt", "top")
+        for ((n, fmt) in listOf("g.zip" to Fmt.ZIP, "g.tar.gz" to Fmt.TGZ, "g.7z" to Fmt.SEVENZ)) {
+            f("big.txt", "x".repeat(30_000_000)); val g = pack(n, fmt, null); val before = File(g.path).readBytes().contentHashCode(); val a = Places.openArc(g, null); val c = Ctl()
+            Thread { while (c.bytes.get() < 2_000_000) Thread.sleep(1); c.cancel() }.start()
+            val x = Transfer(JobSpec("dev", JobKind.MOVE, listOf(JobItem(root / "big.txt", VPath(a, "/big.txt")))), host, c).run()
+            assertTrue(n, x.cancelled); assertTrue(File(dir, "big.txt").exists()); assertEquals(n, before, File(g.path).readBytes().contentHashCode()); assertTrue(dir.list()!!.none { it.startsWith(Guard.PART) })
+        }
+    }
+    /** 덮어쓰다 꺼진 것: 쪽지대로 옛 파일이 제자리로 */
+    @Test fun swapNote() {
+        val at = root / "s.txt"; val bak = Guard.PART + "old-1"; f(bak, "old"); File(ctx.filesDir, "swap").writeText(at.key + "\t" + bak); Swap.recover()
+        assertEquals("old", File(at.path).readText()); f(bak, "older"); File(ctx.filesDir, "swap").writeText(at.key + "\t" + bak); Swap.recover()
+        assertEquals("old", File(at.path).readText()); assertFalse(File(dir, bak).exists()); assertFalse(File(ctx.filesDir, "swap").exists())
+    }
     @Test fun masks() { val m = Log.mask("오류 /storage/emulated/0/내 사진/a.jpg: x@y.com 01012345678 휴가 사진.jpg 끝"); assertFalse(m, "사진" in m || "@" in m || "0101" in m || "emulated" in m) }
 }

@@ -91,22 +91,28 @@ private fun sizeOfAll(items: List<VPath>): State<Pair<Long, Int>?> = produceStat
 
 @Composable
 private fun CopyDialog(d: Dlg.CopyTo, close: () -> Unit) {
-    val p = LocalPal.current
-    var move by remember { mutableStateOf(d.move) }; var verify by remember { mutableStateOf(Cmd.verify) }
+    val p = LocalPal.current; val move = d.move
+    var verify by remember { mutableStateOf(Cmd.verify) }; var to by remember { mutableStateOf(d.to) }; var pick by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(lastPolicy != Policy.ASK) }
     val sz by sizeOfAll(d.items)
-    val space by produceState<Space?>(null, d.to) { value = withContext(Dispatchers.IO) { runCatching { d.to.fs.space(d.to.path) }.getOrNull() } }
+    val space by produceState<Space?>(null, to) { value = null; value = withContext(Dispatchers.IO) { runCatching { to.fs.space(to.path) }.getOrNull() } }
+    val same = d.items.all { it.parent?.same(to) == true }; val inside = d.items.any { to.isIn(it) }
+    if (pick) { FolderPick(Places.top(to), { pick = false }, start = to, top = true) { to = it; pick = false }; return }
     Sheet(close) {
-        SheetTitle(if (d.items.size == 1) d.items[0].name else t("${d.items.size}개 항목", "${d.items.size} items"), if (move) Icons.AutoMirrored.Outlined.DriveFileMove else Icons.Outlined.ContentCopy)
+        SheetTitle((if (move) t("이동: ", "Move ") else t("복사: ", "Copy ")) + if (d.items.size == 1) d.items[0].name else t("${d.items.size}개", "${d.items.size} items"), if (move) Icons.AutoMirrored.Outlined.DriveFileMove else Icons.Outlined.ContentCopy)
         SheetBody {
-            Chips(listOf("c" to t("복사", "Copy"), "m" to t("이동", "Move")), if (move) "m" else "c") { move = it == "m" }
-            Hint(t("받는 곳", "To")); Body(Places.show(d.to), bold = true)
+            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Hint(t("받는 곳", "To")); Body(Places.show(to), bold = true) }; if (Places.canAsk(to)) QuietButton(t("바꾸기", "Change")) { pick = true } }
             Hint((sz?.let { t("파일 ${it.second}개 · ${sizeText(it.first)}", "${it.second} files · ${sizeText(it.first)}") } ?: t("크기를 재는 중…", "Measuring…")) + (space?.let { t(" · 받는 곳에 ${sizeText(it.free)} 남음", " · ${sizeText(it.free)} free there") } ?: ""),
                 if (space != null && sz != null && sz!!.first > space!!.free && !move) p.bad else p.sub)
-            if (d.to.fs is ArchiveFs) Hint(t("압축 파일에 넣습니다. 새 압축 파일을 다 만든 뒤에 바꾸므로 그만큼 빈 공간이 필요합니다.", "Goes into the archive. A new archive is built first, so that much free space is needed."))
-            Hint(t("같은 이름이 있으면", "If a name is taken")); Chips(policyNames().map { it.first.name to it.second }, lastPolicy.name) { lastPolicy = Policy.valueOf(it) }
-            CheckLine(t("복사한 뒤 내용 확인", "Verify after copying"), verify, t("다시 읽어 원본과 같은지 봅니다", "Reads the copy back and compares it")) { verify = it }
+            if (inside) Hint(t("폴더를 자기 안으로 넣을 수 없습니다. 받는 곳을 바꿔 주세요.", "A folder can't go inside itself. Change the destination."), p.bad)
+            else if (same) Hint(if (move) t("이미 이 폴더에 있습니다. 받는 곳을 바꿔 주세요.", "It's already in this folder. Change the destination.") else t("같은 폴더라 이름에 번호를 붙인 사본을 만듭니다.", "Same folder: makes a numbered copy."), if (move) p.bad else p.sub)
+            if (to.fs is ArchiveFs) Hint(t("압축 파일에 넣습니다. 새 압축 파일을 다 만든 뒤에 바꾸므로 그만큼 빈 공간이 필요합니다.", "Goes into the archive. A new archive is built first, so that much free space is needed."))
+            if (more) {
+                Hint(t("같은 이름이 있으면", "If a name is taken")); Chips(policyNames().map { it.first.name to it.second }, lastPolicy.name) { lastPolicy = Policy.valueOf(it) }
+                CheckLine(t("복사한 뒤 내용 확인", "Verify after copying"), verify, t("다시 읽어 원본과 같은지 봅니다", "Reads the copy back and compares it")) { verify = it }
+            }
         }
-        SheetButtons { QuietButton(t("취소", "Cancel"), onClick = close); MainButton(if (move) t("이동", "Move") else t("복사", "Copy")) { close(); Cmd.transfer(d.items, d.to, move, lastPolicy, verify) } }
+        SheetButtons { if (!more) QuietButton(t("자세히", "Options")) { more = true }; QuietButton(t("취소", "Cancel"), onClick = close); MainButton(if (move) t("이동", "Move") else t("복사", "Copy"), enabled = to.fs.writable && !inside && !(same && move)) { close(); Cmd.transfer(d.items, to, move, lastPolicy, verify) } }
     }
 }
 
@@ -169,7 +175,7 @@ private fun SelectDialog(add: Boolean, close: () -> Unit) {
     val err = NameMatch.error(pat, rx); val rows = Cmd.pane.rows.orEmpty()
     val hit = if (err != null || pat.isBlank() && kinds.isEmpty()) emptyList() else { val m = NameMatch(pat, rx); rows.filter { r -> (dirs || !r.ent.dir) && m.ok(r.ent.name) && (kinds.isEmpty() || !r.ent.dir && Kind.of(r.ent.name) in kinds) } }
     Sheet(close) {
-        SheetTitle(if (add) t("틀 · 종류로 고르기", "Select by pattern or type") else t("틀 · 종류로 빼기", "Deselect by pattern or type"))
+        SheetTitle(if (add) t("이름 · 종류로 고르기", "Select by pattern or type") else t("이름 · 종류로 빼기", "Deselect by pattern or type"))
         SheetBody {
             Input(pat, { pat = it }, hint = if (rx) "^IMG_\\d+" else "*.jpg;*.png", error = err)
             CheckLine(t("정규식", "Regular expression"), rx) { rx = it }
@@ -280,12 +286,12 @@ private fun PlacesDialog(act: MainActivity, close: () -> Unit) {
             SectionTitle(t("서버 · 클라우드", "Servers · Clouds"))
             com.namulabs.zipnow.net.NetUi.places().forEach { n -> Go(n.icon, n.title, n.sub) { close(); com.namulabs.zipnow.net.NetUi.open(n.key) } }
             Go(Icons.Outlined.AddLink, t("서버 · 클라우드 더하기", "Add a server or cloud"), null) { close(); com.namulabs.zipnow.net.NetUi.add() }
-            if (Priv.shizuku(ctx) != Priv.St.NONE) Go(Icons.Outlined.Android, "Android/data", "Shizuku") { close(); Priv.withShizuku(ctx) { pn.go(VPath(Places.shizuku, "/storage/emulated/0/Android/data")) } }
+            if (Labs.on("shell") && Priv.shizuku(ctx) != Priv.St.NONE) Go(Icons.Outlined.Android, "Android/data", "Shizuku") { close(); Priv.withShizuku(ctx) { pn.go(VPath(Places.shizuku, "/storage/emulated/0/Android/data")) } }
             val prim = Storage.byKey("primary")?.let { Places.ofVol(it) }?.takeIf { it.fs === LocalFs }
             if (prim != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Download" to t("다운로드", "Download"), "DCIM" to t("카메라", "Camera"), "Pictures" to t("사진", "Pictures"), "Movies" to t("동영상", "Movies"), "Music" to t("음악", "Music"), "Documents" to t("문서", "Documents")).forEach { (d, l) -> Chip(l, false) { close(); pn.go(prim / d) } } }
             if (Places.marks.isNotEmpty()) { SectionTitle(t("즐겨찾기", "Bookmarks")); Places.marks.toList().forEach { m -> Go(Icons.Outlined.Bookmark, m.name, Places.show(m.key), { IconBtn(Icons.Filled.Close, t("빼기", "Remove"), tint = p.sub) { Places.find(m.key)?.let { Places.mark(it, false) } ?: Places.marks.remove(m) } }) { close(); Places.find(m.key)?.let { pn.go(it) } ?: Cmd.say(t("지금은 열 수 없습니다", "Can't open it now")) } } }
             if (Places.history.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) { SectionTitle(t("다녀온 곳", "Recent folders"), Modifier.weight(1f)); QuietButton(t("지우기", "Clear")) { Places.clearHistory() } }
+                Row(verticalAlignment = Alignment.CenterVertically) { SectionTitle(t("최근 폴더", "Recent folders"), Modifier.weight(1f)); QuietButton(t("지우기", "Clear")) { Places.clearHistory() } }
                 Places.history.take(15).forEach { k -> val x = Places.find(k); if (x != null) Go(Icons.Outlined.History, Places.title(x), Places.show(x)) { close(); pn.go(x) } }
             }
         }
@@ -293,12 +299,12 @@ private fun PlacesDialog(act: MainActivity, close: () -> Unit) {
     }
 }
 
-/** 작업 줄: 진행 · 멈춤 · 순서 · 끝난 것의 문제 */
+/** 작업 목록: 진행 · 멈춤 · 순서 · 끝난 것의 문제 */
 @Composable
 internal fun QueueDialog(close: () -> Unit) {
     val p = LocalPal.current
     Sheet(close) {
-        SheetTitle(t("작업 줄", "Jobs"), Icons.Outlined.Checklist)
+        SheetTitle(t("작업 목록", "Jobs"), Icons.Outlined.Checklist)
         if (Queue.jobs.isEmpty()) Hint(t("하고 있는 작업이 없습니다.", "No jobs right now."))
         SheetBody {
             Queue.jobs.toList().asReversed().sortedBy { !it.live }.forEach { j ->

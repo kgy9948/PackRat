@@ -1,5 +1,8 @@
 package com.namulabs.zipnow
 
+import com.namulabs.theme.LocalLook
+import com.namulabs.theme.NowLook
+import com.namulabs.theme.NowThemes
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -97,15 +100,9 @@ class MainActivity : ComponentActivity() {
         // 처음 실행: 처음 설정 (파일을 열거나 공유로 들어온 때는 다음에)
         if (savedInstanceState == null && !Prefs.setupDone && (intent?.action == null || intent.action == Intent.ACTION_MAIN)) Setup.start()
         setContent {
-            val p = Prefs.pal()
-            DisposableEffect(p.dark) {
-                enableEdgeToEdge(statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { p.dark },
-                    navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { p.dark })
-                onDispose {}
-            }
-            ZipTheme(p) { Root(this) }
+            NowLook { ZipTheme(palOf(LocalLook.current)) { Root(this) } }
         }
-        NowBoot.play(this, savedInstanceState, Prefs.darkNow(this))
+        NowBoot.play(this, savedInstanceState, NowThemes.isDark(this))
         if (savedInstanceState == null) { Clean.autoEmpty(); if (Prefs.setupDone && Ui.screen != Scr.SETUP) Updater.quiet() }
     }
 
@@ -162,7 +159,7 @@ internal class CreateDoc : ActivityResultContract<Pair<String, String>, Uri?>() 
 /* ───────────── 큰 메뉴: 좁으면 아래 줄, 넓으면 왼쪽 세로 줄 ───────────── */
 
 private class Dest1(val scr: Scr, val label: String, val icon: ImageVector)
-private fun dests() = listOf(Dest1(Scr.HOME, t("압축", "Archive"), Icons.Outlined.FolderZip), Dest1(Scr.FILES, t("커맨더", "Files"), Icons.Outlined.VerticalSplit), Dest1(Scr.CLEAN, t("공간 정리", "Clean up"), Icons.Outlined.CleaningServices),
+private fun dests() = listOf(Dest1(Scr.HOME, t("압축", "Archive"), Icons.Outlined.FolderZip), Dest1(Scr.FILES, t("파일", "Files"), Icons.Outlined.VerticalSplit), Dest1(Scr.CLEAN, t("공간 정리", "Clean up"), Icons.Outlined.CleaningServices),
     Dest1(Scr.TRASH, t("휴지통", "Bin"), Icons.Outlined.DeleteOutline), Dest1(Scr.SETTINGS, t("설정", "Settings"), Icons.Outlined.Settings))
 
 @Composable
@@ -183,7 +180,7 @@ private fun Shell(content: @Composable () -> Unit) {
     val p = LocalPal.current; val w = wide(); val s = Ui.screen; val ds = dests()
     val main = ds.any { it.scr == s }
     val rail = w == Wide.EXPANDED && s != Scr.VIEW && s != Scr.SETUP || w == Wide.MEDIUM && main && s != Scr.FILES
-    val bar = w == Wide.COMPACT && main && s != Scr.FILES && !(s == Scr.CLEAN && Clean.cat != null)
+    val bar = w == Wide.COMPACT && main && !(s == Scr.FILES && Cmd.pane.sel.isNotEmpty()) && !(s == Scr.CLEAN && Clean.cat != null) && !WindowInsets.isImeVisible
     Row(Modifier.fillMaxSize()) {
         if (rail) {
             Column(Modifier.width(76.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 4.dp, end = if (p.paper) 0.dp else 4.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { ds.forEach { NavItem(it, it.scr == (if (main) s else Ui.stack.lastOrNull { x -> ds.any { d -> d.scr == x } }), true, Modifier.fillMaxWidth()) } }

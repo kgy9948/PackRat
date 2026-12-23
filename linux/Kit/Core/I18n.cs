@@ -30,7 +30,7 @@ namespace NowKit
             lock (Lock)
             {
                 if (_loaded) return; _loaded = true; var asm = typeof(I18n).Assembly;
-                foreach (string name in asm.GetManifestResourceNames().Where(n => n.EndsWith("i18n_en.tsv")).OrderBy(n => n.StartsWith("kit.") ? 2 : n.StartsWith("linux.") || n.StartsWith("four.linux") ? 0 : 1))
+                foreach (string name in asm.GetManifestResourceNames().Where(n => n.EndsWith("i18n_en.tsv")).OrderBy(n => n.StartsWith("kit.") ? 2 : n.StartsWith("linux.") ? 0 : 1))
                 {
                     using var r = new StreamReader(asm.GetManifestResourceStream(name), Encoding.UTF8); string line;
                     while ((line = r.ReadLine()) != null)
@@ -66,7 +66,14 @@ namespace NowKit
             lock (Lock) { if (Cache.TryGetValue(s, out var c)) return c; string r = Find(s, 0); if (Cache.Count > 4000) Cache.Clear(); return Cache[s] = r; }
         }
         /// <summary>틀을 옮긴 뒤 값을 채움: F("{0}개 지움", n)</summary>
-        public static string F(string fmt, params object[] a) { try { return string.Format(T(fmt), a); } catch (FormatException) { return string.Format(fmt, a); } }
+        public static string F(string fmt, params object[] a) { try { return Josa(string.Format(T(fmt), a)); } catch (FormatException) { return Josa(string.Format(fmt, a)); } }
+        static readonly Regex Js = new(@"(\S)([\s'""’”)]*)(을\(를\)|은\(는\)|이\(가\)|과\(와\)|\(으\)로)");
+        /// <summary>'을(를)' 같은 조사를 앞말에 맞는 하나로 (ZipNow 을(를) → ZipNow 를)</summary>
+        public static string Josa(string s)
+        {
+            if (En || s == null || s.IndexOf('(') < 0) return s;
+            return Js.Replace(s, m => { char c = m.Groups[1].Value[0]; int f = c >= 0xAC00 && c <= 0xD7A3 ? (c - 0xAC00) % 28 : "lLmMnN013678".IndexOf(c) is var i && i >= 0 ? (i < 2 || i is 7 or 10 or 11 ? 8 : 1) : 0; string j = m.Groups[3].Value; return m.Groups[1].Value + m.Groups[2].Value + (j[0] == '(' ? f != 0 && f != 8 ? "으로" : "로" : f != 0 ? j.Substring(0, 1) : j.Substring(2, 1)); });
+        }
         /// <summary>한국어 · 영어를 그 자리에서 (표에 넣지 않을 짧은 말)</summary>
         public static string Tx(string ko, string en) => En ? en : ko;
         /// <summary>표에 꼭 맞는 것만 (사용자가 지은 이름 등)</summary>

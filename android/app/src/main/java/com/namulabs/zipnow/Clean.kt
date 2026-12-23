@@ -48,6 +48,8 @@ object Clean {
     var liveFiles by mutableIntStateOf(0); var liveBytes by mutableLongStateOf(0L); var liveCur by mutableStateOf("")
     var liveTop by mutableStateOf<List<Pair<String, Long>>>(emptyList())
     private var ctl: Ctl? = null; private var job: Job? = null
+    /** 나무를 훑는 일(뒤에서)과 지운 것을 빼는 일이 겹치지 않게 */
+    private val treeLock = kotlinx.coroutines.sync.Mutex()
 
     var cat by mutableStateOf<Cat?>(null)
     var junk by mutableStateOf<List<JunkCat>?>(null)
@@ -80,7 +82,7 @@ object Clean {
         val a = JSONArray(); history.forEach { a.put(JSONObject().put("t", it.time).put("w", it.what).put("n", it.files).put("b", it.bytes).put("f", it.freed)) }
         sp.edit().putString("clean.history", a.toString()).apply()
     }
-    fun catName(id: String) = when (id) { "junk" -> t("정크", "Junk"); "dupes" -> t("중복 파일", "Duplicates"); "large" -> t("큰 파일", "Large files"); "unused" -> t("안 쓰는 파일", "Unused files"); "empty" -> t("빈 폴더", "Empty folders"); "similar" -> t("비슷한 사진", "Similar photos"); "map" -> t("저장 공간 지도", "Storage map"); "bin" -> t("휴지통 비움", "Emptied the bin"); "auto" -> t("오래된 휴지통 자동 비움", "Old bin items emptied automatically"); else -> id }
+    fun catName(id: String) = when (id) { "junk" -> t("정크 파일", "Junk"); "dupes" -> t("중복 파일", "Duplicates"); "large" -> t("큰 파일", "Large files"); "unused" -> t("안 쓰는 파일", "Unused files"); "empty" -> t("빈 폴더", "Empty folders"); "similar" -> t("비슷한 사진", "Similar photos"); "map" -> t("저장 공간 지도", "Storage map"); "bin" -> t("휴지통 비움", "Emptied the bin"); "auto" -> t("오래된 휴지통 자동 비움", "Old bin items emptied automatically"); else -> id }
 
     private fun ok(p: String): Boolean { val r = root ?: return false; return Guard.cleanable(VPath(r.fs, p), exclude) }
 
@@ -103,11 +105,13 @@ object Clean {
     fun stopBusy() { busyCtl?.cancel(); busy = null }
 
     /** 검사한 나무에서 목록들을 뽑는다 (기준을 바꾸면 다시) */
-    suspend fun sift() {
+    suspend fun sift() { treeLock.lock(); try { siftNow() } finally { treeLock.unlock() } }
+    private suspend fun siftNow() {
         val tr = tree ?: return; val now = System.currentTimeMillis(); val local = root?.fs === LocalFs
         val r = withContext(Dispatchers.Default) {
             listOf(Junk.find(tr, now, ::ok) { if (local) apk(it) else Junk.Apk.UNKNOWN }, Scanner.large(tr, largeMin, ok = ::ok), Scanner.unused(tr, now - days * 86400_000L, unusedMin, ok = ::ok), Scanner.empty(tr, ::ok))
         }
+        if (tree !== tr) return      // 그사이 다시 검사를 시작했다
         @Suppress("UNCHECKED_CAST") run { junk = r[0] as List<JunkCat>; large = r[1] as List<Hit>; unused = r[2] as List<Hit>; empty = r[3] as List<Hit> }
     }
     fun resift() { save(); Queue.scope.launch { sift() } }
@@ -120,13 +124,14 @@ object Clean {
         return if (code(i) >= code(a)) Junk.Apk.INSTALLED else Junk.Apk.NOT
     }
 
+    private suspend fun <T> locked(f: () -> T): T { treeLock.lock(); try { return f() } finally { treeLock.unlock() } }
     private fun all(min: Long, pick: (FileRec) -> Boolean = { true }): List<Hit> { val o = ArrayList<Hit>(); tree?.let { tr -> Scanner.each(tr) { d, f -> if (f.size >= min && pick(f)) o += Hit(Paths2.join(d.path, f.name), f.size, f.time) } }; return o.filter { ok(it.path) } }
 
     fun findDupes() {
         val fs = root?.fs ?: return; val c = Ctl(); stopBusy(); busyCtl = c; busy = t("같은 크기끼리 모으는 중", "Grouping by size"); busyPart = null; dupes = null
         Queue.scope.launch {
             val tick = launch { while (isActive) { delay(250); if (c.filesTotal > 0) { busyPart = c.files.get().toFloat() / c.filesTotal; busy = t("내용 비교 ${c.files.get()} / ${c.filesTotal}", "Comparing ${c.files.get()} / ${c.filesTotal}") } } }
-            try { val l = withContext(Dispatchers.IO) { Dupes.find(all(maxOf(1, dupMin)), { fs.read(it) }, c, if (fs === LocalFs) 4 else 2) }; if (busyCtl === c) dupes = l }
+            try { val l = withContext(Dispatchers.IO) { Dupes.find(locked { all(maxOf(1, dupMin)) }, { fs.read(it) }, c, if (fs === LocalFs) 4 else 2) }; if (busyCtl === c) dupes = l }
             catch (e: Cancelled) {} catch (e: Exception) { Log.e("중복", e); error = Transfer.reason(e) }
             finally { tick.cancel(); if (busyCtl === c) busy = null }
         }
@@ -137,7 +142,7 @@ object Clean {
             try {
                 val l = withContext(Dispatchers.IO) {
                     val exts = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "avif")
-                    val f = all(8L shl 10) { Paths2.ext(it.name) in exts && it.size < (80L shl 20) }.take(30000)
+                    val f = locked { all(8L shl 10) { Paths2.ext(it.name) in exts && it.size < (80L shl 20) } }.take(30000)
                     val out = java.util.Collections.synchronizedList(ArrayList<Pair<Hit, Long>>()); val n = java.util.concurrent.atomic.AtomicInteger()
                     val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
                     try { f.map { h -> pool.submit { if (!c.cancelled) { gray { fs.read(h.path) }?.let { out += h to Dupes.dHash(it) }; val k = n.incrementAndGet(); if (k and 15 == 0) { busyPart = k.toFloat() / f.size; busy = t("사진 $k / ${f.size}", "Photo $k / ${f.size}") } } } }.forEach { it.get() } } finally { pool.shutdownNow() }
@@ -179,7 +184,7 @@ object Clean {
                     val gone = withContext(Dispatchers.IO) { safe.map { it.path }.filter { fs.stat(it) == null } }
                     if (gone.isEmpty()) return@launch
                     log(Hist(System.currentTimeMillis(), kind, r.files, gone.sumOf { bytes[it] ?: 0 }, false))
-                    val g = gone.toHashSet(); tree?.let { tr -> gone.forEach { prune(tr, it) } }; rev++
+                    val g = gone.toHashSet(); treeLock.lock(); try { tree?.let { tr -> gone.forEach { prune(tr, it) } } } finally { treeLock.unlock() }; rev++
                     dupes = dupes?.mapNotNull { x -> x.files.filter { it.path !in g }.takeIf { it.size > 1 }?.let { DupGroup(x.size, it) } }
                     similar = similar?.mapNotNull { x -> x.files.filter { it.path !in g }.takeIf { it.size > 1 }?.let { DupGroup(x.size, it) } }
                     sift()

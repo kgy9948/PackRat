@@ -120,4 +120,11 @@ class LogicTest {
         val site = """{"generated":1000,"repos":{"ZipNow":$a}}"""; assertEquals("1.8.0", UpdateCore.fromSite(site, 1_000_000, false)!!.version); assertNull(UpdateCore.fromSite(site, 100_000_000_000, false))
         assertTrue(UpdateCore.newer("1.10.0", "1.9.9")); assertEquals("en", UpdateCore.notes("ko\n---\nen", false))
     }
+
+    @Test fun updateBesidesPc() {   // PC 판과 한 릴리스에 실린 APK: 버전은 APK 이름에서
+        val l = org.json.JSONArray("""[{"tag_name":"v1.10.0","body":"ko pc\n## Android 1.9.1\nko phone\n---\nen pc\n## Android 1.9.1\nen phone\n## Other\nx","assets":[{"name":"ZipNow-1.10.0-Setup.exe","browser_download_url":"u0"},{"name":"ZipNow-1.9.1.apk","browser_download_url":"u1","size":5,"digest":"sha256:AB"}]},
+            {"tag_name":"v1.8.0-mobile-1.9.0-beta","prerelease":true,"assets":[{"name":"ZipNow-1.9.0.apk","browser_download_url":"u2"}]},{"tag_name":"v1.11.0","assets":[{"name":"ZipNow-1.11.0-Setup.exe","browser_download_url":"u3"}]}]""")
+        val r = UpdateCore.best(l, false)!!; assertEquals("1.9.1", r.version); assertEquals("u1", r.url); assertEquals("v1.10.0", r.tag); assertEquals("ab", r.sha256)
+        assertEquals("ko phone", UpdateCore.notes(r.notes, true)); assertEquals("en phone", UpdateCore.notes(r.notes, false)); assertEquals("ko", UpdateCore.notes("ko\n---\nen", true))
+    }
 }

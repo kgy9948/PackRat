@@ -22,7 +22,7 @@ namespace NowKit.UI
         internal readonly List<NavPage> Pages = new(); readonly Dictionary<string, double> _scroll = new(); readonly Border _banner; readonly TextBlock _bannerText; readonly WrapPanel _bannerBtns; readonly ContentControl _content = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch }; Shell _shell; bool _notebook; ScrollViewer _sc; readonly List<PageAction> _actions = new(); string _status;
         /// <summary>창 전체 내용 · 대화 상자가 올라가는 층 · 부팅 화면이 올라가는 층</summary>
         internal readonly Panel Body = new(), Overlay = new(), Top_ = new();
-        public string Page { get; private set; }
+        public string Page { get; private set; } internal string HeadLine;
         /// <summary>설정 페이지 맨 위에 앱 고유 카드를 더할 때 · '실험실' 카드에 넣을 것 (없으면 카드가 안 보임)</summary>
         protected Action<StackPanel> ExtraSettings; protected Action<TCard> Labs;
         /// <summary>처음 설정 단계 (없으면 '처음 설정 다시' 가 안 보임)</summary>
@@ -72,8 +72,8 @@ namespace NowKit.UI
         {
             var p = Pages.FirstOrDefault(x => x.Key == key); if (p == null) return; if (_sc != null && Page != null) _scroll[Page] = _sc.Offset.Y; bool same = Page == key; if (!same) OnLeavePage(Page); Page = key; Nav(); _sc = null;
             _actions.Clear(); _status = null; _slot = null;
-            if (p.Fill != null) { _content.Content = p.Fill(); _shell.Place(_status, _actions, _slot); return; }
-            var s = new StackPanel { Spacing = T.Gap, Margin = _shell.Pad, MaxWidth = _shell.Max, HorizontalAlignment = HorizontalAlignment.Stretch }; p.Cards(s); var sc = _sc = new ScrollViewer { Content = s, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }; _content.Content = sc; _shell.Place(_status, _actions, _slot);
+            if (p.Fill != null) { _content.Content = p.Fill(); _shell.Place(_status, _actions, _slot); if (!same) _shell.Settle(_content); return; }
+            var s = new StackPanel { Spacing = T.Gap, Margin = _shell.Pad, MaxWidth = _shell.Max, HorizontalAlignment = HorizontalAlignment.Stretch }; p.Cards(s); var sc = _sc = new ScrollViewer { Content = s, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }; _content.Content = sc; _shell.Place(_status, _actions, _slot); if (!same) _shell.Settle(s);
             if (same && _scroll.TryGetValue(key, out double y) && y > 0) Dispatcher.UIThread.Post(() => sc.Offset = new Vector(0, y), DispatcherPriority.Loaded);
         }
         protected virtual void OnLeavePage(string key) { }
@@ -88,12 +88,12 @@ namespace NowKit.UI
         // ── 페이지 도우미 ──
         /// <summary>페이지 제목 + 지금 상태를 말하는 한 문장. right = 거르개 같은 작은 컨트롤 (주요 동작은 Actions 로)</summary>
         public void Header(StackPanel f, string title, string desc = null, params Control[] right) => f.Children.Add(MakeHeader(title, desc, right));
-        Panel _slot; Control MakeHeader(string title, string desc, Control[] right) { var h = Shell.Header(title, desc, right); _slot = Slot(h); return h; }
+        Panel _slot; Control MakeHeader(string title, string desc, Control[] right) { HeadLine = desc; var h = Shell.Header(title, desc, right); _slot = Slot(h); return h; }
         static Panel Slot(Control c) { if (c is Panel p) { if (p.Name == "actions") return p; foreach (var k in p.Children) if (Slot(k) is { } x) return x; } return null; }
         /// <summary>이 페이지의 주요 동작 (페이지를 만드는 동안 부름). status = 진행 · 상태 한 문장. 심플은 머리글 오른쪽, 클로드 에디션은 아래 막대에 놓임</summary>
         public void Actions(string status, params PageAction[] actions) { _status = status; _actions.Clear(); _actions.AddRange(actions); }
         /// <summary>목록처럼 창을 꽉 채우는 페이지: 머리글 + (도구 줄) + 내용. AddFillPage 안에서 씀</summary>
-        public Control FillPage(string title, string desc, Control body, Control tools = null, params Control[] right) { var d = new DockPanel { Margin = new Thickness(_shell.Pad.Left, _shell.Pad.Top, _shell.Pad.Right, 16) }; var h = MakeHeader(title, desc, right); h.Margin = new Thickness(0, 0, 0, 12); DockPanel.SetDock(h, Dock.Top); d.Children.Add(h); if (tools != null) { tools.Margin = new Thickness(0, 0, 0, 10); DockPanel.SetDock(tools, Dock.Top); d.Children.Add(tools); } d.Children.Add(body); return d; }
+        public Control FillPage(string title, string desc, Control body, Control tools = null, params Control[] right) { var d = new DockPanel { Margin = new Thickness(_shell.Pad.Left, _shell.Pad.Top, _shell.Pad.Right, _shell.FillBottom) }; var h = MakeHeader(title, desc, right); h.Margin = new Thickness(0, 0, 0, 12); if (_shell.HeadMax > 0) h.MaxWidth = _shell.HeadMax; DockPanel.SetDock(h, Dock.Top); d.Children.Add(h); if (tools != null) { tools.Margin = new Thickness(0, 0, 0, 10); DockPanel.SetDock(tools, Dock.Top); d.Children.Add(tools); } d.Children.Add(body); return d; }
         public static void Row(TCard c, string label, Control v) => c.Row(label, v); public static void Full(TCard c, Control v) => c.Full(v); public static TextBlock Sub(string s) => L.Text(s, true);
 
         // ── 알림 띠 ──
@@ -120,19 +120,11 @@ namespace NowKit.UI
         /// <summary>테마 · 언어 · 크기 · 부팅 애니메이션 (처음 설정에서도 씀)</summary>
         internal static TCard LookCard(bool wizard = false)
         {
-            var look = new TCard(wizard ? null : "화면"); look.Row("테마", ThemePicker(wizard)); if (!wizard) look.Full(Sub("자동은 데스크톱의 밝은 · 어두운 모드를 그대로 따라갑니다."));
+            var look = new TCard(wizard ? null : "화면"); ThemeUi.Rows(look, wizard);
             var langs = new[] { "auto", "ko", "en" }; var lg = new TSegment("시스템 언어", "한국어", "English") { }; lg.SelectedIndex = Math.Max(0, Array.IndexOf(langs, Kit.Get("lang", "auto"))); lg.SelectedIndexChanged += (s, e) => { Save("lang", langs[lg.SelectedIndex]); Kit.RequestRebuild(); }; look.Row("언어", lg);
             var pc = new[] { "", "0.9", "1", "1.1", "1.25", "1.5", "1.75", "2" }; var sc = new TCombo(200, pc.Select(x => (object)(x == "" ? "시스템 배율" : (int)(double.Parse(x, System.Globalization.CultureInfo.InvariantCulture) * 100) + "%")).ToArray()); sc.SelectedIndex = Math.Max(0, Array.IndexOf(pc, Kit.Get("ui.scale", ""))); var re = new TButton("다시 켜서 적용", BtnKind.Normal, null, NowApp.Restart) { IsVisible = false }; sc.SelectedIndexChanged += (s, e) => { if (sc.SelectedIndex < 0) return; Save("ui.scale", pc[sc.SelectedIndex]); re.IsVisible = true; }; if (!wizard) look.Row("크기", L.Row(sc, re));
             if (NowBoot.Available) { var b = new TCheck("앱을 켤 때 부팅 애니메이션 보기") { Checked = NowBoot.Wanted }; b.CheckedChanged += (s, e) => NowBoot.Wanted = b.Checked; look.Full(b); } return look;
         }
-        /// <summary>테마 고르기 (세 개면 나란히, 더 많으면 목록). 플러스 팔레트 만들기 단추는 ThemeTools 가 더함</summary>
-        static Control ThemePicker(bool wizard)
-        {
-            var ids = T.Choices; int at = Math.Max(0, ids.IndexOf(T.Chosen)); if (ids.Count == 3) { var g = new TSegment("자동", "심플 라이트", "심플 다크") { SelectedIndex = at }; g.SelectedIndexChanged += (s, e) => T.Pick(ids[g.SelectedIndex]); return g; }
-            var c = new TCombo(260, ids.Select(UI.Theme.NameOf).Cast<object>().ToArray()) { SelectedIndex = at }; var row = L.Row(c); void Tools() { while (row.Children.Count > 1) row.Children.RemoveAt(1); if (!wizard && ThemeTools?.Invoke(ids[Math.Max(0, c.SelectedIndex)]) is { } t) row.Children.Add(t); } c.SelectedIndexChanged += (s, e) => { if (c.SelectedIndex < 0) return; T.Pick(ids[c.SelectedIndex]); Tools(); }; Tools(); return row;
-        }
-        /// <summary>고른 테마 옆에 놓을 것 (팔레트 고르기 · 만들기)</summary>
-        internal static Func<string, Control> ThemeTools;
         TCard UpdateCard()
         {
             var up = new TCard("업데이트", I18n.F("{0} 안에서 바로 새 버전을 받아 설치합니다", Kit.Meta.Title)); var a = new TCheck("자동으로 확인 (하루 한 번)") { Checked = Updater.AutoCheck }; a.CheckedChanged += (s, e) => Save("update.auto", a.Checked); up.Full(a);
@@ -141,7 +133,7 @@ namespace NowKit.UI
         }
         TCard AboutCard()
         {
-            var c = new TCard("정보"); c.Full(L.Text(Kit.Meta.Title + " v" + Kit.Version + " — " + (I18n.En ? Kit.Meta.DescEn : Kit.Meta.DescKo)), Sub("NAMU.LABS · Now 시리즈 · " + (Kit.Meta.License == "MIT" ? I18n.T("MIT 라이선스") : I18n.T(Kit.Meta.License)) + "\n" + I18n.T("설정 위치: ") + Tilde(Kit.DataDir) + "\n" + I18n.T("기록 위치: ") + Tilde(Kit.StateDir)));
+            var c = new TCard("정보"); c.Full(L.Text(Kit.Meta.Title + " v" + Kit.Version + " — " + (I18n.En ? Kit.Meta.DescEn : Kit.Meta.DescKo)), Sub("NAMU.LABS · " + I18n.T("Now 시리즈") + " · " + (Kit.Meta.License == "MIT" ? I18n.T("MIT 라이선스") : I18n.T(Kit.Meta.License)) + "\n" + I18n.T("설정 위치: ") + Tilde(Kit.DataDir) + "\n" + I18n.T("기록 위치: ") + Tilde(Kit.StateDir)));
             string site = Kit.Meta.Site ?? "https://kgy9948.github.io/" + Kit.Meta.Repo.Substring(Kit.Meta.Repo.IndexOf('/') + 1) + "/"; bool pub = site.Length > 0;
             c.Full(L.Row(pub ? new TButton("GitHub", BtnKind.Normal, "external", () => Kit.Open("https://github.com/" + Kit.Meta.Repo)) : null, pub ? new TButton("웹사이트", BtnKind.Normal, "globe", () => Kit.Open(site)) : null, new TButton("설정 폴더 열기", BtnKind.Normal, "folder", () => Kit.Open(Kit.DataDir)), new TButton("오픈소스 고지", BtnKind.Normal, "file", () => _ = NowApp.ShowNotices(this))));
             c.Full(L.Row(new TButton("버그 리포트", BtnKind.Normal, "bug", () => _ = Support.BugReport(this)), new TButton("이메일", BtnKind.Normal, "mail", () => Kit.Open("mailto:" + Support.Email)), new TButton("X", BtnKind.Normal, "external", () => Kit.Open(Support.XUrl)), new TButton("후원", BtnKind.Normal, "heart", () => Kit.Open(Support.DonateUrl)))); return c;

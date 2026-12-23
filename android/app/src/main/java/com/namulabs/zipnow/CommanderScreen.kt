@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
@@ -77,7 +78,7 @@ private object Drag {
 /** 커맨더에서 하는 일들 (단추 · 키보드 · 메뉴가 함께 씀) */
 internal object Do {
     /** 고른 것. 없으면 키보드 자리에 있는 것 */
-    fun rows(): List<FRow> { val p = Cmd.pane; return p.chosen().ifEmpty { listOfNotNull(p.rows?.getOrNull(p.cursor)) } }
+    fun rows(): List<FRow> { val p = Cmd.pane; return p.chosen().ifEmpty { if (Cmd.byKey) listOfNotNull(p.rows?.getOrNull(p.cursor)) else emptyList() } }
     fun paths() = rows().map { Cmd.pane.path(it) }
     private fun pairs() = rows().map { Cmd.pane.path(it) to it.ent }
     fun open(ctx: android.content.Context, pane: Pane, r: FRow) {
@@ -119,38 +120,40 @@ internal fun CommanderScreen(act: MainActivity) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Cmd.dlg == null) { if (Cmd.dlg == null) runCatching { focus.requestFocus() } }
     BoxWithConstraints(Modifier.fillMaxSize().focusRequester(focus).focusable().onKeyEvent { keys(it, act) }) {
-        val wideNow = maxWidth >= 600.dp
+        val wideNow = maxWidth >= 600.dp; val phone = wide() == Wide.COMPACT
         val both = Cmd.layout == "both" || Cmd.layout == "auto" && wideNow
         val stacked = both && !wideNow
         Column(Modifier.fillMaxSize()) {
-            TopRow(act, both)
+            if (!phone) TopRow(act, both) else if (!both) PaneSwitch(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp))
             JobStrip()
             when {
                 !both -> {
                     val pager = rememberPagerState(Cmd.active) { 2 }
                     LaunchedEffect(Cmd.active) { if (pager.currentPage != Cmd.active) pager.animateScrollToPage(Cmd.active) }
                     LaunchedEffect(pager.settledPage) { if (Cmd.active != pager.settledPage) { Cmd.active = pager.settledPage; Cmd.saveTabs() } }
-                    HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, userScrollEnabled = Drag.items == null) { i -> PaneView(act, Cmd.panes[i], true, false, Modifier.fillMaxSize()) }
+                    HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, userScrollEnabled = Drag.items == null) { i -> PaneView(act, Cmd.panes[i], true, false, phone, Modifier.fillMaxSize()) }
                 }
                 stacked -> Column(Modifier.weight(1f)) {
                     var h by remember { mutableIntStateOf(1) }
                     Column(Modifier.weight(1f).onGloballyPositioned { h = it.size.height }) {
-                        PaneView(act, Cmd.panes[0], Cmd.active == 0, true, Modifier.weight(Cmd.split))
+                        PaneView(act, Cmd.panes[0], Cmd.active == 0, true, phone, Modifier.weight(Cmd.split))
                         Divider2(false) { Cmd.split = (Cmd.split + it / h).coerceIn(.2f, .8f) }
-                        PaneView(act, Cmd.panes[1], Cmd.active == 1, true, Modifier.weight(1 - Cmd.split))
+                        PaneView(act, Cmd.panes[1], Cmd.active == 1, true, phone, Modifier.weight(1 - Cmd.split))
                     }
                 }
                 else -> {
                     var w by remember { mutableIntStateOf(1) }
                     Row(Modifier.weight(1f).onGloballyPositioned { w = it.size.width }) {
-                        PaneView(act, Cmd.panes[0], Cmd.active == 0, true, Modifier.weight(Cmd.split))
+                        PaneView(act, Cmd.panes[0], Cmd.active == 0, true, phone, Modifier.weight(Cmd.split))
                         Divider2(true) { Cmd.split = (Cmd.split + it / w).coerceIn(.2f, .8f) }
-                        PaneView(act, Cmd.panes[1], Cmd.active == 1, true, Modifier.weight(1 - Cmd.split))
+                        PaneView(act, Cmd.panes[1], Cmd.active == 1, true, phone, Modifier.weight(1 - Cmd.split))
                     }
                 }
             }
-            if (!both) TargetStrip() else SideEffect { Drag.strip = null }
-            KeyBar(act)
+            // 고른 것이 있을 때만 받는 창과 할 일을 보여 준다 (휴대폰). 없으면 폴더에서 하는 일
+            val picked = Cmd.pane.sel.isNotEmpty() || Drag.items != null
+            if (!both && picked) TargetStrip() else SideEffect { Drag.strip = null }
+            if (phone) PhoneBar(act, picked) else KeyBar(act)
         }
         // 끄는 것 그림
         Drag.items?.let { l ->
@@ -164,7 +167,7 @@ internal fun CommanderScreen(act: MainActivity) {
         // 방금 휴지통으로 보낸 것 되돌리기
         Cmd.undo?.let { u ->
             LaunchedEffect(u) { kotlinx.coroutines.delay(7000); if (Cmd.undo === u) Cmd.undo = null }
-            Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp, start = 12.dp, end = 12.dp).widthIn(max = 520.dp), shape = Shape, color = p.text, shadowElevation = 6.dp) {
+            Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 68.dp, start = 12.dp, end = 12.dp).widthIn(max = 520.dp), shape = Shape, color = p.text, shadowElevation = 6.dp) {
                 Row(Modifier.padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(t("${u.size}개를 휴지통으로 옮겼습니다", "${u.size} moved to the bin"), Modifier.weight(1f, fill = false), color = p.window, fontSize = 14.sp)
                     TextButton({ Cmd.undo = null; Cmd.restore(u) }, Modifier.heightIn(min = 48.dp)) { Text(t("되돌리기", "Undo"), color = p.window, fontWeight = FontWeight.Bold) }
@@ -173,10 +176,14 @@ internal fun CommanderScreen(act: MainActivity) {
         }
     }
     CmdDialogs(act)
+    if (moreOpen) MoreSheet(act)
+    if (viewOpen) ViewSheet()
 }
+private var moreOpen by mutableStateOf(false)
+private var viewOpen by mutableStateOf(false)
 
 @Composable
-private fun NoAccess(act: MainActivity) = Page(t("커맨더", "Files"), t("아직 볼 수 있는 저장소가 없습니다.", "No storage is open to ZipNow yet."), { Ui.back() }) {
+private fun NoAccess(act: MainActivity) = Page(t("파일", "Files"), t("아직 볼 수 있는 저장소가 없습니다.", "No storage is open to ZipNow yet."), { Ui.back() }) {
     BackHandler { Ui.back() }
     Section(t("먼저 저장소를 열어 주세요", "Open a storage first"), t("두 창에서 파일을 보고 옮기려면 접근할 권한이 필요합니다. 파일은 폰 밖으로 나가지 않습니다.", "Browsing and moving files needs access. Your files never leave the phone.")) {
         Storage.vols.forEach { v -> VolCard(v) { if (!Cmd.openVol(v)) Ui.volAsk = v } }
@@ -200,23 +207,31 @@ private fun TopRow(act: MainActivity, both: Boolean) {
     val p = LocalPal.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (wide() != Wide.EXPANDED) IconBtn(Icons.Outlined.Home, t("처음 화면", "Home"), tint = p.sub) { Ui.home() }
-        if (both) Text(t("커맨더", "Files"), Modifier.weight(1f).padding(horizontal = 12.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.text, fontFamily = if (p.paper) FontFamily.Serif else null, maxLines = 1)
-        else Row(Modifier.weight(1f).height(44.dp).clip(Btn).background(p.surface2), verticalAlignment = Alignment.CenterVertically) {
-            Cmd.panes.forEach { pn ->
-                val on = Cmd.active == pn.index
-                Row(Modifier.weight(1f).fillMaxHeight().padding(3.dp).clip(Btn).background(if (on) p.surface else Color.Transparent).clickable { Cmd.active = pn.index; Cmd.saveTabs() }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Text(if (pn.index == 0) "①" else "②", color = if (on) p.accent else p.sub, fontSize = 15.sp); Spacer(Modifier.width(6.dp))
-                    Text(pn.at?.let { Places.title(it) } ?: "—", color = if (on) p.text else p.sub, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        IconBtn(Icons.Outlined.Bookmarks, t("저장소 · 즐겨찾기 · 다녀온 곳", "Storages, bookmarks, history"), tint = p.sub) { Cmd.dlg = Dlg.Places }
+        if (both) Text(t("파일", "Files"), Modifier.weight(1f).padding(horizontal = 12.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = p.text, fontFamily = if (p.paper) FontFamily.Serif else null, maxLines = 1)
+        else PaneSwitch(Modifier.weight(1f))
+        IconBtn(Icons.Outlined.Bookmarks, t("저장소 · 즐겨찾기 · 최근 폴더", "Storages, bookmarks, recent folders"), tint = p.sub) { Cmd.dlg = Dlg.Places }
         IconBtn(Icons.Filled.Search, t("찾기", "Search"), tint = p.sub) { Cmd.pane.at?.let { Search.start(it) } }
-        MoreMenu(act)
+        IconBtn(Icons.AutoMirrored.Outlined.Sort, t("정렬 · 보기", "Sort and view"), tint = p.sub) { viewOpen = true }
+        IconBtn(Icons.Filled.MoreVert, t("더보기", "More"), tint = p.sub) { moreOpen = true }
     }
 }
 
-/** 하고 있는 작업 한 줄. 누르면 작업 줄 */
+/** ① ② 두 창 바꾸기 */
+@Composable
+private fun PaneSwitch(modifier: Modifier) {
+    val p = LocalPal.current
+    Row(modifier.height(44.dp).clip(Btn).background(p.surface2), verticalAlignment = Alignment.CenterVertically) {
+        Cmd.panes.forEach { pn ->
+            val on = Cmd.active == pn.index
+            Row(Modifier.weight(1f).fillMaxHeight().padding(3.dp).clip(Btn).background(if (on) p.surface else Color.Transparent).selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { Cmd.active = pn.index; Cmd.saveTabs() }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Text(if (pn.index == 0) "①" else "②", color = if (on) p.accent else p.sub, fontSize = 15.sp); Spacer(Modifier.width(5.dp))
+                Text(pn.at?.let { Places.title(it) } ?: "—", Modifier.weight(1f, fill = false), color = if (on) p.text else p.sub, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** 하고 있는 작업 한 줄. 누르면 작업 목록 */
 @Composable
 private fun JobStrip() {
     val p = LocalPal.current
@@ -247,23 +262,48 @@ private fun TargetStrip() {
 private fun KeyBar(act: MainActivity) {
     val p = LocalPal.current; val ctx = LocalContext.current; val pn = Cmd.pane
     val n = Do.rows().size; val ro = pn.at?.fs?.writable == false; val toRo = Cmd.other.at?.fs?.writable != true
-    class K(val label: String, val key: String, val icon: ImageVector, val on: Boolean, val f: () -> Unit)
-    val keys = listOf(
+    BarKeys(listOf(
         K(t("보기", "View"), "F3", Icons.Outlined.Visibility, n == 1) { Do.view(ctx) },
         K(t("편집", "Edit"), "F4", Icons.Outlined.EditNote, n == 1 && Do.rows().first().let { !it.ent.dir } && !ro && pn.at?.fs !is ArchiveFs) { Do.edit(ctx) },
         K(t("복사", "Copy"), "F5", Icons.Outlined.ContentCopy, n > 0 && !toRo) { act.askNotif(); Do.copy(false) },
         K(t("이동", "Move"), "F6", Icons.AutoMirrored.Outlined.DriveFileMove, n > 0 && !toRo && !ro) { act.askNotif(); Do.copy(true) },
         K(t("새 폴더", "Folder"), "F7", Icons.Outlined.CreateNewFolder, !ro && pn.tab?.results == null) { Do.mkdir() },
-        K(t("삭제", "Delete"), "F8", Icons.Outlined.Delete, n > 0 && !ro) { act.askNotif(); Do.delete() },
+        K(t("삭제", "Delete"), "F8", Icons.Outlined.Delete, n > 0 && !ro, danger = true) { act.askNotif(); Do.delete() },
         K(t("압축", "Zip"), "F9", Icons.Outlined.FolderZip, n > 0) { Do.zip(act) },
-    )
+    ))
+}
+private class K(val label: String, val key: String, val icon: ImageVector, val on: Boolean = true, val danger: Boolean = false, val f: () -> Unit)
+
+/** 휴대폰의 아래 단추: 고른 것이 있으면 그것에 할 일, 없으면 폴더에서 하는 일 */
+@Composable
+private fun PhoneBar(act: MainActivity, picked: Boolean) {
+    val pn = Cmd.pane; val ro = pn.at?.fs?.writable == false; val toRo = Cmd.other.at?.fs?.writable != true
+    BarKeys(if (picked) listOf(
+        K(t("복사", "Copy"), "", Icons.Outlined.ContentCopy, !toRo) { act.askNotif(); Do.copy(false) },
+        K(t("이동", "Move"), "", Icons.AutoMirrored.Outlined.DriveFileMove, !toRo && !ro) { act.askNotif(); Do.copy(true) },
+        K(t("이름", "Rename"), "", Icons.Outlined.DriveFileRenameOutline, !ro) { Do.rename() },
+        K(t("압축", "Zip"), "", Icons.Outlined.FolderZip) { Do.zip(act) },
+        K(t("삭제", "Delete"), "", Icons.Outlined.Delete, !ro, danger = true) { act.askNotif(); Do.delete() },
+        K(t("더보기", "More"), "", Icons.Filled.MoreVert) { moreOpen = true },
+    ) else listOf(
+        K(t("저장소", "Places"), "", Icons.Outlined.Bookmarks) { Cmd.dlg = Dlg.Places },
+        K(t("찾기", "Search"), "", Icons.Filled.Search) { pn.at?.let { Search.start(it) } },
+        K(t("새 폴더", "Folder"), "", Icons.Outlined.CreateNewFolder, !ro && pn.tab?.results == null) { Do.mkdir() },
+        K(t("정렬", "Sort"), "", Icons.AutoMirrored.Outlined.Sort) { viewOpen = true },
+        K(t("더보기", "More"), "", Icons.Filled.MoreVert) { moreOpen = true },
+    ))
+}
+
+@Composable
+private fun BarKeys(keys: List<K>) {
+    val p = LocalPal.current
     Surface(Modifier.fillMaxWidth().then(if (p.paper) Modifier.padding(horizontal = 10.dp, vertical = 8.dp) else Modifier), color = p.surface, shape = if (p.paper) RoundedCornerShape(18.dp) else RoundedCornerShape(0.dp), border = if (p.paper || !p.dark) androidx.compose.foundation.BorderStroke(1.dp, p.border) else null) {
-        BoxWithConstraints { val w = maxOf(52.dp, minOf(maxWidth / keys.size, 132.dp)); val showKey = maxWidth > 700.dp
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = if (maxWidth > 132.dp * keys.size) Arrangement.Center else Arrangement.Start) {
+        BoxWithConstraints { val w = minOf(maxWidth / keys.size, 132.dp); val showKey = maxWidth > 700.dp
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 keys.forEach { k ->
-                    Column(Modifier.width(w).heightIn(min = 56.dp).clickable(enabled = k.on, onClickLabel = k.label, onClick = k.f).alpha(if (k.on) 1f else .38f).padding(vertical = 6.dp, horizontal = 1.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(k.icon, null, Modifier.size(22.dp), tint = if (k.label == t("삭제", "Delete")) p.bad else p.text)
-                        Text(if (showKey) "${k.key} ${k.label}" else k.label, fontSize = 11.sp, lineHeight = 14.sp, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    Column(Modifier.width(w).heightIn(min = 56.dp).clickable(enabled = k.on, role = androidx.compose.ui.semantics.Role.Button, onClick = k.f).alpha(if (k.on) 1f else .38f).padding(vertical = 6.dp, horizontal = 1.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Icon(k.icon, null, Modifier.size(22.dp), tint = if (k.danger) p.bad else p.text)
+                        Text(if (showKey && k.key.isNotEmpty()) "${k.key} ${k.label}" else k.label, fontSize = 11.sp, lineHeight = 14.sp, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -273,7 +313,7 @@ private fun KeyBar(act: MainActivity) {
 
 private fun keys(e: KeyEvent, act: MainActivity): Boolean {
     if (e.type != KeyEventType.KeyDown || Cmd.dlg != null) return false
-    val pn = Cmd.pane; val rows = pn.rows.orEmpty()
+    val pn = Cmd.pane; val rows = pn.rows.orEmpty(); val was = Cmd.byKey; Cmd.byKey = true
     fun cur(i: Int) { if (rows.isNotEmpty()) { pn.cursor = i.coerceIn(0, rows.size - 1); pn.reveal = rows[pn.cursor].key } }
     when (e.key) {
         Key.F3 -> Do.view(act); Key.F4 -> Do.edit(act); Key.F5 -> Do.copy(false); Key.F6 -> if (e.isShiftPressed) Do.rename() else Do.copy(true); Key.F7 -> Do.mkdir(); Key.F8, Key.Delete -> Do.delete(); Key.F9 -> Do.zip(act); Key.F2 -> Do.rename()
@@ -293,7 +333,7 @@ private fun keys(e: KeyEvent, act: MainActivity): Boolean {
         Key.M -> if (e.isCtrlPressed) Do.multi() else return false
         Key.H -> if (e.isCtrlPressed) Cmd.toggleHidden() else return false
         Key.NumPadAdd -> Cmd.dlg = Dlg.Select(true); Key.NumPadSubtract -> Cmd.dlg = Dlg.Select(false)
-        else -> return false
+        else -> { Cmd.byKey = was; return false }
     }
     return true
 }
@@ -301,13 +341,13 @@ private fun keys(e: KeyEvent, act: MainActivity): Boolean {
 /* ───────────── 창 하나 ───────────── */
 
 @Composable
-private fun PaneView(act: MainActivity, pn: Pane, active: Boolean, framed: Boolean, modifier: Modifier) {
+private fun PaneView(act: MainActivity, pn: Pane, active: Boolean, framed: Boolean, phone: Boolean, modifier: Modifier) {
     val p = LocalPal.current; val ctx = LocalContext.current
     val at = pn.at ?: return
     fun here() { if (Cmd.active != pn.index) { Cmd.active = pn.index; Cmd.saveTabs() } }
     val dropping = Drag.items != null && Drag.over == at.key
     Column(modifier.onGloballyPositioned { Drag.panes[pn.index] = it.boundsInRoot() }.then(if (framed && dropping) Modifier.background(p.marker.copy(alpha = .5f)) else Modifier)
-        .pointerInput(pn.index) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (e.type == PointerEventType.Press) here() } } }) {
+        .pointerInput(pn.index) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (e.type == PointerEventType.Press) { Cmd.byKey = false; here() } } } }) {
         if (framed) Box(Modifier.fillMaxWidth().height(3.dp).background(if (active) p.accent else Color.Transparent))
         if (pn.tabs.size > 1) TabRow1(pn)
         // 경로
@@ -323,11 +363,11 @@ private fun PaneView(act: MainActivity, pn: Pane, active: Boolean, framed: Boole
                 }
                 Places.access(at)?.let { Text(it, Modifier.clip(RoundedCornerShape(6.dp)).background(p.marker).padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, color = p.text) }
             }
-            IconBtn(Icons.Outlined.FilterList, t("이 폴더에서 거르기", "Filter this folder"), tint = if (pn.filter.isNotEmpty()) p.accent else p.sub) { pn.filter = if (pn.filter.isEmpty()) " " else ""; pn.rearrange() }
+            if (!phone || pn.filter.isNotEmpty()) IconBtn(Icons.Outlined.FilterList, t("이 폴더에서 거르기", "Filter this folder"), tint = if (pn.filter.isNotEmpty()) p.accent else p.sub) { pn.filter = if (pn.filter.isEmpty()) " " else ""; pn.rearrange() }
         }
         if (pn.filter.isNotEmpty()) Input(pn.filter.trimStart(), { pn.filter = it.ifEmpty { " " }; pn.rearrange() }, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), hint = t("이름 또는 *.jpg", "Name or *.jpg"), trailing = { IconBtn(Icons.Filled.Close, t("거르기 끄기", "Turn the filter off"), tint = p.sub) { pn.filter = ""; pn.rearrange() } })
-        // 정렬
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 정렬 (휴대폰은 아래 '정렬' 단추로)
+        if (!phone) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             @Composable fun H(s: Sort, l: String, m: Modifier, a: TextAlign = TextAlign.Start) = Text(l + if (Cmd.sort == s) (if (Cmd.desc) " ↑" else " ↓") else "", m.clip(RoundedCornerShape(6.dp)).clickable { Cmd.sortBy(s) }.padding(horizontal = 6.dp, vertical = 9.dp), fontSize = 12.sp, color = if (Cmd.sort == s) p.accent else p.sub, textAlign = a, maxLines = 1)
             H(Sort.NAME, t("이름", "Name"), Modifier); H(Sort.EXT, t("종류", "Type"), Modifier); Spacer(Modifier.weight(1f)); H(Sort.SIZE, t("크기", "Size"), Modifier, TextAlign.End); H(Sort.DATE, t("날짜", "Date"), Modifier, TextAlign.End)
         }
@@ -386,7 +426,7 @@ private fun Listing(act: MainActivity, pn: Pane, at: VPath, modifier: Modifier) 
                 val src = remember { MutableInteractionSource() }
                 val dropHere = Drag.items != null && e.dir && Drag.over == path.key
                 Box {
-                    Row(Modifier.fillMaxWidth().marked(on || dropHere, i == pn.cursor && Cmd.active == pn.index, src).hoverable(src)
+                    Row(Modifier.fillMaxWidth().marked(on || dropHere, Cmd.byKey && i == pn.cursor && Cmd.active == pn.index, src).hoverable(src)
                         .clickable(src, androidx.compose.foundation.LocalIndication.current) { pn.cursor = i; if (pn.sel.isNotEmpty()) pn.toggle(r) else Do.open(ctx, pn, r) }
                         .pointerInput(r.key, at) {
                             var origin = Offset.Zero; var moved = Offset.Zero; var was = false
@@ -443,31 +483,35 @@ private fun DataHint(act: MainActivity, at: VPath) {
     val ctx = LocalContext.current; val rel = at.path.substringAfter("/emulated/0/", "")
     Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Hint(t("Android 가 앱 전용 폴더를 가려서 비어 보일 수 있습니다.", "Android hides app folders, so this may look empty."))
-        if (Priv.shizuku(ctx) != Priv.St.NONE) SubButton(t("Shizuku 로 보기", "Open with Shizuku")) { Priv.withShizuku(ctx) { Cmd.open(VPath(Places.shizuku, at.path)) } }
+        if (Labs.on("shell") && Priv.shizuku(ctx) != Priv.St.NONE) SubButton(t("Shizuku 로 보기", "Open with Shizuku")) { Priv.withShizuku(ctx) { Cmd.open(VPath(Places.shizuku, at.path)) } }
         if (android.os.Build.VERSION.SDK_INT in 30..32 && rel.isNotEmpty()) SubButton(t("이 폴더만 허용받기", "Ask for just this folder")) { act.pickExtra(rel) }
     }
 }
 
 /* ───────────── 메뉴 ───────────── */
 
-private class M(val label: String, val icon: ImageVector, val on: Boolean = true, val f: () -> Unit)
+private class M(val label: String, val icon: ImageVector, val on: Boolean = true, val first: Boolean = false, val f: () -> Unit)
 
-private fun itemActions(act: MainActivity): List<M> {
+/** 고른 것에 할 일. first = 자주 쓰는 것 */
+private fun itemActions(act: MainActivity, first: Boolean): List<M> = itemAll(act).filter { it.on && it.first == first }
+private fun itemAll(act: MainActivity): List<M> {
     val pn = Cmd.pane; val rs = Do.rows(); val n = rs.size; val one = rs.singleOrNull(); val at = pn.at; val ro = at?.fs?.writable != true; val f = one != null && !one.ent.dir
     val paths = { Do.paths() }
     return listOfNotNull(
-        M(t("이름 바꾸기", "Rename"), Icons.Outlined.DriveFileRenameOutline, n == 1 && !ro) { Do.rename() },
-        M(t("여러 개 이름 바꾸기", "Multi-rename"), Icons.Outlined.TextFields, n > 0 && !ro && at?.fs !is ArchiveFs) { Do.multi() },
-        if (f && one!!.isArchive && at != null && Places.canAsk(at)) M(t("여기에 풀기", "Extract here"), Icons.Outlined.Unarchive) { startExtractHere(act, paths().map { Places.uriOf(it) }, at); pn.sel = emptySet() } else null,
+        M(t("열어 보기", "View"), Icons.Outlined.Visibility, f, true) { Do.view(act) },
+        M(t("글 편집", "Edit text"), Icons.Outlined.EditNote, f && !ro && at?.fs !is ArchiveFs && one!!.ent.size <= View.EDIT_MAX && Kind.isText(one.ent.name), true) { Do.edit(act) },
+        M(t("이름 바꾸기", "Rename"), Icons.Outlined.DriveFileRenameOutline, n == 1 && !ro, true) { Do.rename() },
+        M(t("여러 개 이름 바꾸기", "Multi-rename"), Icons.Outlined.TextFields, n > 0 && !ro && at?.fs !is ArchiveFs, n > 1) { Do.multi() },
+        if (f && one!!.isArchive && at != null && Places.canAsk(at)) M(t("여기에 풀기", "Extract here"), Icons.Outlined.Unarchive, first = true) { startExtractHere(act, paths().map { Places.uriOf(it) }, at); pn.sel = emptySet() } else null,
         if (f && one!!.isArchive && at != null && Places.canAsk(at)) M(t("형식 바꾸기", "Convert"), Icons.Outlined.SwapHoriz) { Cmd.dlg = Dlg.Convert(paths()[0]) } else null,
-        if (n > 1 && rs.all { it.isArchive } && at != null && Places.canAsk(at)) M(t("모두 여기에 풀기", "Extract all here"), Icons.Outlined.Unarchive) { startExtractHere(act, paths().map { Places.uriOf(it) }, at); pn.sel = emptySet() } else null,
-        M(t("공유", "Share"), Icons.Outlined.Share, n > 0 && rs.none { it.ent.dir }) { share(act, paths()) },
-        M(t("다른 앱으로 열기", "Open with"), Icons.AutoMirrored.Outlined.OpenInNew, f) { openWith(act, paths()[0]) },
-        M(t("속성", "Properties"), Icons.Outlined.Info) { Do.props() },
+        if (n > 1 && rs.all { it.isArchive } && at != null && Places.canAsk(at)) M(t("모두 여기에 풀기", "Extract all here"), Icons.Outlined.Unarchive, first = true) { startExtractHere(act, paths().map { Places.uriOf(it) }, at); pn.sel = emptySet() } else null,
+        M(t("공유", "Share"), Icons.Outlined.Share, n > 0 && rs.none { it.ent.dir }, true) { share(act, paths()) },
+        M(t("다른 앱으로 열기", "Open with"), Icons.AutoMirrored.Outlined.OpenInNew, f, true) { openWith(act, paths()[0]) },
+        M(t("속성", "Properties"), Icons.Outlined.Info, first = true) { Do.props() },
         M(t("확인 값 (SHA-256 …)", "Checksums (SHA-256 …)"), Icons.Outlined.Fingerprint, f) { Cmd.dlg = Dlg.Sums(paths()[0]) },
         if (f && Split.isFirst(one!!.ent.name)) M(t("조각 합치기", "Join parts"), Icons.AutoMirrored.Outlined.CallMerge, !ro) { Cmd.dlg = Dlg.Join(paths()[0]) }
         else M(t("조각으로 나누기", "Split into parts"), Icons.AutoMirrored.Outlined.CallSplit, f && one!!.ent.size > 1 && Cmd.other.at?.fs?.writable == true) { Cmd.dlg = Dlg.Split(paths()[0], one!!.ent.size, Cmd.other.at!!) },
-        M(t("폴더 크기 재기", "Measure folders"), Icons.Outlined.DataUsage, (n == 0 || rs.any { it.ent.dir })) { pn.measure(rs.takeIf { it.isNotEmpty() }) },
+        M(t("폴더 크기 재기", "Measure folders"), Icons.Outlined.DataUsage, n == 0 || rs.any { it.ent.dir }) { pn.measure(rs.takeIf { it.isNotEmpty() }) },
         M(t("홈 화면 바로 가기", "Home screen shortcut"), Icons.AutoMirrored.Outlined.Shortcut, n <= 1 && at != null && Places.canAsk(at)) { if (one != null) pinShortcut(act, paths()[0], one.ent.dir) else pinShortcut(act, at!!, true) },
         if (one?.ent?.dir == true) M(t("새 탭에서 열기", "Open in a new tab"), Icons.Outlined.Tab) { pn.newTab(paths()[0]) } else null,
         if (one?.ent?.dir == true) M(t("반대 창에서 열기", "Open in the other pane"), Icons.Outlined.VerticalSplit) { Cmd.other.go(paths()[0]) } else null,
@@ -475,38 +519,55 @@ private fun itemActions(act: MainActivity): List<M> {
 }
 @Composable private fun ItemMenu(act: MainActivity, close: () -> Unit) {
     val head = listOf(M(t("복사 → 반대 창", "Copy to the other pane"), Icons.Outlined.ContentCopy) { Do.copy(false) }, M(t("이동 → 반대 창", "Move to the other pane"), Icons.AutoMirrored.Outlined.DriveFileMove) { Do.copy(true) }, M(t("삭제", "Delete"), Icons.Outlined.Delete) { Do.delete() })
-    (head + itemActions(act)).filter { it.on }.forEach { m -> DropdownMenuItem({ Text(m.label) }, { close(); m.f() }, leadingIcon = { Icon(m.icon, null) }) }
+    (head.drop(if (Cmd.other.at?.fs?.writable == true) 0 else 2) + itemActions(act, true) + itemActions(act, false)).filter { it.on }.forEach { m -> DropdownMenuItem({ Text(m.label) }, { close(); m.f() }, leadingIcon = { Icon(m.icon, null) }) }
 }
 
-/** 더보기: 고른 것에 할 일 · 고르기 · 폴더 · 보기 */
+/** 더보기: 고른 것이 있으면 그것에 할 일, 없으면 이 폴더에서 할 일. 드물게 쓰는 것은 접어 둔다 */
 @Composable
-private fun MoreMenu(act: MainActivity) {
-    val p = LocalPal.current; var open by remember { mutableStateOf(false) }
-    IconBtn(Icons.Filled.MoreVert, t("더보기", "More"), tint = p.sub) { open = true }
-    if (!open) return
-    val pn = Cmd.pane; val at = pn.at; val rows = pn.rows.orEmpty(); val ro = at?.fs?.writable != true
-    Sheet({ open = false }) {
+private fun MoreSheet(act: MainActivity) {
+    val p = LocalPal.current; val close = { moreOpen = false }; var all by remember { mutableStateOf(false) }
+    val pn = Cmd.pane; val at = pn.at; val rows = pn.rows.orEmpty(); val ro = at?.fs?.writable != true; val picked = Do.rows(); val n = picked.size
+    fun ends(l: List<FRow>) = l.filter { !it.ent.dir }.map { Paths2.ext(it.ent.name) }.toSet()
+    val byName = M(t("이름 · 종류로 고르기", "Select by name or type"), Icons.Outlined.AddBox) { Cmd.dlg = Dlg.Select(true) }
+    val (first, rest) = if (n > 0) itemActions(act, true) + M(t("모두 고르기", "Select all"), Icons.Outlined.SelectAll, picked.size < rows.size) { pn.sel = rows.mapTo(HashSet()) { it.key } } to itemActions(act, false) + listOf(
+        M(t("반대로 고르기", "Invert the selection"), Icons.Outlined.Flip) { val s = pn.sel; pn.sel = rows.filter { it.key !in s }.mapTo(HashSet()) { it.key } },
+        M(t("같은 확장자 모두 고르기", "Select the same extension"), Icons.Outlined.Extension, picked.any { !it.ent.dir }) { val x = ends(picked); pn.sel = rows.filter { !it.ent.dir && Paths2.ext(it.ent.name) in x }.mapTo(HashSet()) { it.key } }, byName,
+        M(t("이름으로 빼기", "Deselect by name"), Icons.Outlined.IndeterminateCheckBox, pn.sel.isNotEmpty()) { Cmd.dlg = Dlg.Select(false) })
+    else listOf(
+        M(t("모두 고르기", "Select all"), Icons.Outlined.SelectAll, rows.isNotEmpty()) { pn.sel = rows.mapTo(HashSet()) { it.key } },
+        M(t("이 폴더에서 이름으로 거르기", "Filter this folder by name"), Icons.Outlined.FilterList, pn.filter.isEmpty()) { pn.filter = " "; pn.rearrange() },
+        M(if (at != null && Places.marked(at)) t("즐겨찾기에서 빼기", "Remove bookmark") else t("즐겨찾기에 넣기", "Bookmark this folder"), Icons.Outlined.BookmarkAdd) { at?.let { Places.mark(it, !Places.marked(it)) } },
+        M(t("새 글 파일", "New text file"), Icons.AutoMirrored.Outlined.NoteAdd, !ro && at?.fs !is ArchiveFs && pn.tab?.results == null) { at?.let { Cmd.dlg = Dlg.NewItem(it, false) } },
+        M(t("두 폴더 비교 · 맞추기", "Compare and sync the two panes"), Icons.Outlined.Sync, at != null && Cmd.other.at != null && at.key != Cmd.other.at?.key) { SyncState.start(Cmd.panes[0].at!!, Cmd.panes[1].at!!) },
+        M(t("작업 목록", "Jobs"), Icons.Outlined.Checklist, Queue.jobs.isNotEmpty()) { Cmd.dlg = Dlg.Queue },
+    ) to listOf(byName,
+        M(t("경로로 가기", "Go to a path"), Icons.Outlined.Terminal) { Cmd.dlg = Dlg.GoTo }, M(t("새 탭", "New tab"), Icons.Outlined.Tab) { pn.newTab() },
+        M(t("앞서 본 폴더로", "Previous folder"), Icons.AutoMirrored.Outlined.Undo, pn.tab?.back?.isNotEmpty() == true) { pn.backward() }, M(t("앞으로", "Next folder"), Icons.AutoMirrored.Outlined.Redo, pn.tab?.fore?.isNotEmpty() == true) { pn.forward() },
+        M(t("두 창 서로 바꾸기", "Swap the panes"), Icons.Outlined.SwapHoriz) { val a = Cmd.panes[0].at; val b = Cmd.panes[1].at; if (a != null && b != null) { Cmd.panes[0].go(b); Cmd.panes[1].go(a) } }, M(t("반대 창도 이 폴더로", "Open this folder in the other pane"), Icons.Outlined.VerticalSplit) { at?.let { Cmd.other.go(it) } },
+        M(t("새로 고침", "Refresh"), Icons.Outlined.Refresh) { Storage.refresh(act); pn.load() }) + itemActions(act, false)
+    Sheet(close) {
+        SheetTitle(if (n == 1) picked[0].ent.name else if (n > 1) t("고른 것 ${n}개", "$n selected") else at?.let { Places.title(it) } ?: "")
         SheetBody {
-            @Composable fun Group(title: String, l: List<M>) { SectionTitle(title); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { l.filter { it.on }.forEach { m -> Chip(m.label, false, m.icon) { open = false; m.f() } } } }
-            val n = Do.rows().size
-            Group(if (n > 0) t("고른 것 ${n}개", "$n selected") else t("이 폴더", "This folder"), itemActions(act))
-            Group(t("고르기", "Select"), listOf(
-                M(t("모두", "All"), Icons.Outlined.SelectAll) { pn.sel = rows.mapTo(HashSet()) { it.key } }, M(t("반대로", "Invert"), Icons.Outlined.Flip) { val s = pn.sel; pn.sel = rows.filter { it.key !in s }.mapTo(HashSet()) { it.key } },
-                M(t("틀 · 종류로 더하기", "Add by pattern or type"), Icons.Outlined.AddBox) { Cmd.dlg = Dlg.Select(true) }, M(t("틀로 빼기", "Remove by pattern"), Icons.Outlined.IndeterminateCheckBox, pn.sel.isNotEmpty()) { Cmd.dlg = Dlg.Select(false) },
-                M(t("같은 확장자 모두", "Same extension"), Icons.Outlined.Extension, Do.rows().any { !it.ent.dir }) { val x = Do.rows().filter { !it.ent.dir }.map { Paths2.ext(it.ent.name) }.toSet(); pn.sel = rows.filter { !it.ent.dir && Paths2.ext(it.ent.name) in x }.mapTo(HashSet()) { it.key } }))
-            Group(t("폴더 · 창", "Folders · panes"), listOf(
-                M(t("새 파일", "New text file"), Icons.AutoMirrored.Outlined.NoteAdd, !ro && at?.fs !is ArchiveFs) { at?.let { Cmd.dlg = Dlg.NewItem(it, false) } }, M(t("경로로 가기", "Go to a path"), Icons.Outlined.Terminal) { Cmd.dlg = Dlg.GoTo },
-                M(if (at != null && Places.marked(at)) t("즐겨찾기 빼기", "Remove bookmark") else t("즐겨찾기", "Bookmark"), Icons.Outlined.BookmarkAdd) { at?.let { Places.mark(it, !Places.marked(it)) } },
-                M(t("새 탭", "New tab"), Icons.Outlined.Tab) { pn.newTab() }, M(t("뒤로", "Back"), Icons.AutoMirrored.Outlined.Undo, pn.tab?.back?.isNotEmpty() == true) { pn.backward() }, M(t("앞으로", "Forward"), Icons.AutoMirrored.Outlined.Redo, pn.tab?.fore?.isNotEmpty() == true) { pn.forward() },
-                M(t("두 창 바꾸기", "Swap panes"), Icons.Outlined.SwapHoriz) { val a = Cmd.panes[0].at; val b = Cmd.panes[1].at; if (a != null && b != null) { Cmd.panes[0].go(b); Cmd.panes[1].go(a) } }, M(t("반대 창도 여기로", "Same folder on both"), Icons.Outlined.VerticalSplit) { at?.let { Cmd.other.go(it) } },
-                M(t("두 폴더 비교 · 맞추기", "Compare · sync folders"), Icons.Outlined.Sync, at != null && Cmd.other.at != null && at.key != Cmd.other.at?.key) { SyncState.start(Cmd.panes[0].at!!, Cmd.panes[1].at!!) },
-                M(t("새로 고침", "Refresh"), Icons.Outlined.Refresh) { Storage.refresh(act); pn.load() }, M(t("작업 줄", "Jobs"), Icons.Outlined.Checklist, Queue.jobs.isNotEmpty()) { Cmd.dlg = Dlg.Queue }, M(t("휴지통", "Bin"), Icons.Outlined.DeleteOutline) { Ui.go(Scr.TRASH) }))
-            SectionTitle(t("보기", "View"))
-            Chips(listOf("auto" to t("넓을 때만 나란히", "Side by side when wide"), "both" to t("늘 두 창", "Always both"), "one" to t("늘 하나씩", "One at a time")), Cmd.layout) { Cmd.layout = it; Cmd.save() }
-            OnOff(t("숨김 파일 보기", "Show hidden files"), null, Cmd.hidden) { Cmd.toggleHidden(it) }
-            OnOff(t("폴더 크기 보기", "Show folder sizes"), null, Cmd.folderSizes) { Cmd.folderSizes = it; Cmd.save(); if (it) Cmd.tick++ }
-            OnOff(t("줄을 촘촘하게", "Compact rows"), null, Cmd.dense) { Cmd.dense = it; Cmd.save() }
+            @Composable fun Rows(l: List<M>) = Column { l.filter { it.on }.forEach { m -> Row(Modifier.fillMaxWidth().clip(Btn).clickable(role = androidx.compose.ui.semantics.Role.Button) { close(); m.f() }.heightIn(min = 48.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) { Icon(m.icon, null, tint = p.accent); Spacer(Modifier.width(14.dp)); Body(m.label) } } }
+            Rows(first)
+            if (all) { HorizontalDivider(color = p.border); Rows(rest) }
         }
-        SheetButtons { QuietButton(t("닫기", "Close")) { open = false } }
+        SheetButtons { if (!all && rest.any { it.on }) QuietButton(t("도구 더 보기", "More tools")) { all = true }; QuietButton(t("닫기", "Close"), onClick = close) }
     }
+}
+
+/** 정렬 · 보기 */
+@Composable
+private fun ViewSheet() = Sheet({ viewOpen = false }) {
+    SheetTitle(t("정렬 · 보기", "Sort and view"))
+    SheetBody {
+        Chips(listOf(Sort.NAME.name to t("이름", "Name"), Sort.DATE.name to t("날짜", "Date"), Sort.SIZE.name to t("크기", "Size"), Sort.EXT.name to t("종류", "Type")), Cmd.sort.name) { if (it != Cmd.sort.name) Cmd.sortBy(Sort.valueOf(it)) }
+        val (a, b) = when (Cmd.sort) { Sort.DATE -> t("새것부터", "Newest first") to t("오래된 것부터", "Oldest first"); Sort.SIZE -> t("큰 것부터", "Largest first") to t("작은 것부터", "Smallest first"); else -> t("ㄱ → ㅎ", "A → Z") to t("ㅎ → ㄱ", "Z → A") }
+        Chips(listOf("0" to a, "1" to b), if (Cmd.desc) "1" else "0") { if ((it == "1") != Cmd.desc) Cmd.sortBy(Cmd.sort) }
+        OnOff(t("숨김 파일 보기", "Show hidden files"), null, Cmd.hidden) { Cmd.toggleHidden(it) }
+        OnOff(t("폴더 크기 보기", "Show folder sizes"), null, Cmd.folderSizes) { Cmd.folderSizes = it; Cmd.save(); if (it) Cmd.tick++ }
+        OnOff(t("줄을 촘촘하게", "Compact rows"), null, Cmd.dense) { Cmd.dense = it; Cmd.save() }
+        OnOff(t("두 창을 함께 보기", "Show both panes at once"), t("넓은 화면에서는 늘 함께 보입니다", "Always on when the screen is wide"), Cmd.layout == "both") { Cmd.layout = if (it) "both" else "auto"; Cmd.save() }
+    }
+    SheetButtons { QuietButton(t("닫기", "Close")) { viewOpen = false } }
 }

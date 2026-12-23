@@ -167,7 +167,9 @@ fun errorText(e: Throwable): String {
     return when (e) {
         is OutOfMemoryError -> t("메모리가 모자랍니다. 압축 수준을 '빠르게'로 바꿔 보세요.", "Out of memory. Try the 'Fast' level.")
         is SecurityException -> t("파일에 접근할 권한이 없습니다. 다시 골라 주세요.", "No permission for this file. Please pick it again.")
-        else -> (root::class.java.simpleName + if (m.isNotEmpty()) ": $m" else "")
+        is com.namulabs.zipnow.core.Fatal, is com.namulabs.zipnow.core.Exists -> e.message ?: ""
+        else -> if (e is IOException && generateSequence<Throwable>(e) { it.cause }.any { x -> x.message?.let { m1 -> listOf("ENOSPC", "No space", "EACCES", "EROFS", "EIO", "EFBIG", "ENODEV").any { it in m1 } } == true }) (if (com.namulabs.zipnow.core.Transfer.full(e)) t("저장 공간이 가득 찼습니다.", "Storage is full.") else com.namulabs.zipnow.core.Transfer.reason(e))
+            else (root::class.java.simpleName + if (m.isNotEmpty()) ": $m" else "")
     }
 }
 

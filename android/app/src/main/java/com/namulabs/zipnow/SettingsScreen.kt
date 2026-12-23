@@ -1,5 +1,8 @@
 package com.namulabs.zipnow
 
+import com.namulabs.theme.NowThemes
+import com.namulabs.theme.ThemeIds
+import com.namulabs.theme.ThemeSettings
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -48,23 +51,38 @@ private class Group1(val id: String, val title: String, val icon: ImageVector, v
 
 private fun groups() = listOf(
     Group1("look", t("화면 · 언어", "Look · language"), Icons.Outlined.Palette) { LookSettings() },
-    Group1("files", t("커맨더", "Files"), Icons.Outlined.VerticalSplit) { FileSettings() },
+    Group1("files", t("파일", "Files"), Icons.Outlined.VerticalSplit) { FileSettings() },
     Group1("bin", t("지우기 · 휴지통", "Deleting · bin"), Icons.Outlined.DeleteOutline) { BinSettings() },
     Group1("zip", t("압축", "Compression"), Icons.Outlined.FolderZip) { ZipSettings() },
     Group1("access", t("저장소 접근", "Storage access"), Icons.Outlined.Folder) { AccessSettings(it) },
-    Group1("update", t("새 판 받기", "New versions"), Icons.Outlined.SystemUpdate) { UpdateSection() },
+    Group1("update", t("새 버전 받기", "New versions"), Icons.Outlined.SystemUpdate) { UpdateSection() },
     Group1("labs", t("실험실", "Labs"), Icons.Outlined.Science) { LabSettings() },
     Group1("about", t("정보 · 문의", "About · contact"), Icons.Outlined.Info) { AboutSettings() },
 )
 private var picked by mutableStateOf("look")
+/** 좁은 화면에서 연 묶음 (null = 목록) */
+private var opened by mutableStateOf<String?>(null)
+private fun brief(id: String): String = when (id) {
+    "look" -> ThemeIds.name(NowThemes.id, isKo()) + " · " + when (Prefs.lang) { "ko" -> "한국어"; "en" -> "English"; else -> t("폰 언어", "phone's language") }
+    "files" -> t("두 창, 목록, 복사 · 이동", "Panes, list, copy and move")
+    "bin" -> if (!Cmd.useBin) t("바로 완전히 지움", "Deletes for good") else if (Cmd.binDays > 0) t("휴지통으로, ${Cmd.binDays}일 뒤 비움", "To the bin, emptied after ${Cmd.binDays} days") else t("휴지통으로", "To the bin")
+    "zip" -> Prefs.format.label + " · " + levelNames()[Prefs.level]
+    "access" -> if (Storage.allAccess) t("모든 파일 접근 허용됨", "All files access allowed") else t("고른 폴더만", "Picked folders only")
+    "update" -> BuildConfig.VERSION_NAME + if (BuildConfig.BETA) t(" 베타", " beta") else ""
+    "labs" -> Labs.all().count { Labs.on(it.id) }.let { if (it == 0) t("모두 꺼짐", "All off") else t("${it}개 켜짐", "$it on") }
+    else -> t("버그 리포트, 이메일, X, 후원", "Bug report, email, X, support")
+}
 
-/** 좁으면 한 줄로 죽, 넓으면 왼쪽 목록 + 오른쪽 내용 */
+/** 좁으면 목록 → 묶음 하나씩, 넓으면 왼쪽 목록 + 오른쪽 내용 */
 @Composable
 internal fun SettingsScreen(act: MainActivity) {
-    val p = LocalPal.current
-    BackHandler { Ui.back() }
-    val gs = groups()
-    if (wide() != Wide.EXPANDED) Page(t("설정", "Settings"), null, { Ui.back() }.takeIf { Ui.stack.size > 2 }) { gs.forEach { it.body(act) } }
+    val p = LocalPal.current; val gs = groups(); val wideNow = wide() == Wide.EXPANDED; val one = if (wideNow) null else gs.firstOrNull { it.id == opened }
+    BackHandler { if (one != null) opened = null else Ui.back() }
+    if (one != null) key(one.id) { Page(one.title, null, { opened = null }) { one.body(act) } }
+    else if (!wideNow) Page(t("설정", "Settings"), null, { Ui.back() }.takeIf { Ui.stack.size > 2 }) {
+        Column { gs.forEach { g -> Row(Modifier.fillMaxWidth().clip(Btn).clickable { opened = g.id; picked = g.id }.heightIn(min = 64.dp).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(g.icon, null, Modifier.size(26.dp), tint = p.accent); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f)) { Body(g.title, bold = true); Hint(brief(g.id)) }; Icon(Icons.Filled.ChevronRight, null, tint = p.sub) } } }
+    }
     else Page(t("설정", "Settings"), null, null, full = true) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(260.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -72,21 +90,8 @@ internal fun SettingsScreen(act: MainActivity) {
                     Icon(g.icon, null, tint = if (picked == g.id) p.accent else p.sub); Spacer(Modifier.width(12.dp)); Body(g.title, bold = picked == g.id) } }
             }
             VerticalDivider(color = p.border)
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(20.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { (gs.firstOrNull { it.id == picked } ?: gs[0]).body(act) }
+            key(picked) { Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(20.dp).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { (gs.firstOrNull { it.id == picked } ?: gs[0]).body(act) } }
         }
-    }
-}
-
-internal fun themeNames(dark: Boolean?) = listOfNotNull(if (dark != true) "simple-light" to t("심플 라이트", "Simple light") else null, if (dark != false) "simple-dark" to t("심플 다크", "Simple dark") else null,
-    if (dark != true) "claude-light" to t("클로드 에디션 · 종이", "Claude Edition · paper") else null, if (dark != false) "claude-dark" to t("클로드 에디션 · 등불", "Claude Edition · lamp") else null)
-
-@Composable
-internal fun ThemePicker() {
-    Chips(listOf("auto" to t("자동", "Auto")) + themeNames(null), Prefs.theme) { Prefs.saveTheme(it) }
-    if (Prefs.theme == "auto") {
-        Hint(t("폰의 다크 모드를 따릅니다. 밝을 때 · 어두울 때 쓸 테마를 따로 고를 수 있습니다.", "Follows the phone's dark mode. Pick a theme for each side."))
-        Hint(t("밝을 때", "When light")); Chips(themeNames(false), Prefs.autoLight) { Prefs.saveAutoSide(false, it) }
-        Hint(t("어두울 때", "When dark")); Chips(themeNames(true), Prefs.autoDark) { Prefs.saveAutoSide(true, it) }
     }
 }
 
@@ -94,7 +99,7 @@ internal fun ThemePicker() {
 private fun LookSettings() {
     val ctx = LocalContext.current
     Section(t("테마", "Theme")) {
-        ThemePicker()
+        ThemeSettings()
         var boot by remember { mutableStateOf(NowBoot.wanted(ctx)) }
         OnOff(t("앱을 켤 때 부팅 애니메이션 보기", "Play the startup animation when the app opens"), null, boot) { boot = it; NowBoot.setWanted(ctx, it) }
     }
@@ -147,11 +152,12 @@ private fun AccessSettings(act: MainActivity) {
             else t("허용 안 됨. 저장소마다 고른 폴더 하나씩만 볼 수 있습니다.", "Not allowed. ZipNow sees only the folder you pick on each storage.")) {
         SubButton(if (Storage.allAccess) t("권한 설정 열기", "Open permission settings") else if (Build.VERSION.SDK_INT >= 30) t("모든 파일 접근 허용", "Allow All files access") else t("저장소 권한 허용", "Allow storage access")) { act.askAllAccess(null) }
     }
-    Section(t("더한 폴더", "Added folders"), t("클라우드 · 다른 앱이 내주는 폴더를 커맨더에 더합니다.", "Adds folders offered by cloud and other apps to Files.")) {
+    Section(t("더한 폴더", "Added folders"), t("클라우드 · 다른 앱이 내주는 폴더를 파일 화면에 더합니다.", "Adds folders offered by cloud and other apps to Files.")) {
         Places.extras.forEach { e -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.FolderShared, null, tint = p.accent); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Body(e.name); Hint(e.tree.authority ?: "") }; IconBtn(Icons.Filled.Close, t("빼기", "Remove"), tint = p.sub) { Places.removeExtra(e) } } }
         SubButton(t("폴더 더하기", "Add a folder"), icon = Icons.Outlined.CreateNewFolder) { act.pickExtra() }
     }
     com.namulabs.zipnow.net.NetSettings()
+    if (!Labs.on("shell")) return
     @Suppress("UNUSED_VARIABLE") val tick = Priv.tick
     val st = Priv.shizuku(ctx)
     Section(t("Android/data 보기", "Seeing Android/data"), t("Android 11부터 앱 전용 폴더(Android/data · obb)는 앱이 볼 수 없습니다. 폰에 Shizuku 가 켜져 있으면 그 권한으로 봅니다.", "Since Android 11 apps can't see Android/data and obb. If Shizuku runs on this phone, ZipNow can use it.")) {
@@ -202,7 +208,7 @@ private fun AboutSettings() {
     fun open(url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     Section(t("정보", "About")) {
         Body("ZipNow ${BuildConfig.VERSION_NAME}" + if (BuildConfig.BETA) t(" 베타", " beta") else "", bold = true)
-        Hint(t("압축 · 풀기, 두 창 커맨더, 공간 정리. ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar 만들기, RAR(4) 까지 풀기", "Archiver, two-pane file commander and storage cleaner. Creates ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar, extracts up to RAR (v4)"))
+        Hint(t("압축 · 풀기, 두 창 파일 관리, 공간 정리. ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar 만들기, RAR(4) 까지 풀기", "Archiver, two-pane file commander and storage cleaner. Creates ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar, extracts up to RAR (v4)"))
         Hint("NAMU.LABS · MIT License")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SubButton(t("버그 리포트", "Bug report"), icon = Icons.Outlined.BugReport) { report = true }

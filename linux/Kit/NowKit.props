@@ -35,7 +35,6 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <PublishTrimmed Condition="'$(NowTrim)'!='false'">true</PublishTrimmed>
     <TrimMode>full</TrimMode>
-    <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <EventSourceSupport>false</EventSourceSupport>
     <InvariantTimezone>false</InvariantTimezone>
   </PropertyGroup>

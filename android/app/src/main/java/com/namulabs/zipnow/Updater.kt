@@ -1,5 +1,5 @@
 // 앱 안에서 끝내는 업데이트: 확인 → 달라진 점 → 받기 → 파일 확인(크기 · SHA-256 · 패키지 · 서명) → 시스템 설치 창
-//   확인 순서: 사이트의 releases.json (3시간 안에 만든 것) → GitHub API → 최신 릴리스 주소의 넘겨주기
+//   확인 순서: 사이트의 releases.json (3시간 안에 만든 것) → GitHub API
 package com.namulabs.zipnow
 
 import android.content.Context
@@ -57,7 +57,6 @@ object Updater {
     private val base = BuildConfig.UPDATE_BASE
     private val site = base.ifEmpty { "https://kgy9948.github.io" }
     private val api = if (base.isEmpty()) "https://api.github.com" else "$base/api"
-    private val web = if (base.isEmpty()) "https://github.com" else "$base/web"
 
     fun init(ctx: Context) {
         app = ctx.applicationContext
@@ -107,18 +106,9 @@ object Updater {
     /** 최신 릴리스. 이 앱의 APK 가 없는 릴리스면 null, 어디에도 닿지 못하면 예외 */
     private fun newest(): Release? {
         runCatching { UpdateCore.fromSite(text("$site/releases.json"), System.currentTimeMillis(), betas) }.getOrNull()?.let { return it }
-        // 베타를 받을 때는 목록 전체에서, 아니면 최신 정식판만
-        if (betas) return UpdateCore.best(JSONArray(text("$api/repos/kgy9948/ZipNow/releases?per_page=10")), true)
-        val err: Throwable
-        try { return latestFromApi() } catch (e: Throwable) { err = e }
-        val c = connect("$web/kgy9948/ZipNow/releases/latest").apply { instanceFollowRedirects = false }
-        try {
-            if (c.responseCode in 300..399) return UpdateCore.fromRedirect(c.getHeaderField("Location") ?: "", web)
-            if (c.responseCode == 404) return null
-            throw err
-        } finally { c.disconnect() }
+        // 최신 릴리스에 APK 가 없을 수도 있어(PC 만 낸 때) 목록에서 고른다
+        return UpdateCore.best(JSONArray(text("$api/repos/kgy9948/ZipNow/releases?per_page=20")), betas)
     }
-    private fun latestFromApi() = UpdateCore.release(JSONObject(text("$api/repos/kgy9948/ZipNow/releases/latest")))
 
     private fun connect(u: String): HttpURLConnection {
         if (base.isEmpty() && !u.startsWith("https://")) throw IOException("https only")
@@ -142,7 +132,7 @@ object Updater {
             val out = file(r.version); val part = File(out.path + ".part")
             try {
                 // releases.json 에는 SHA-256 이 없으므로 GitHub 에서 읽어 봄 (안 되면 크기 · 서명으로 확인)
-                if (r.sha256.isEmpty()) runCatching { UpdateCore.release(JSONObject(text("$api/repos/kgy9948/ZipNow/releases/tags/v${r.version}"))) }.getOrNull()?.let { if (it.version == r.version) r = r.copy(sha256 = it.sha256, size = if (r.size > 0) r.size else it.size) }
+                if (r.sha256.isEmpty()) runCatching { UpdateCore.release(JSONObject(text("$api/repos/kgy9948/ZipNow/releases/tags/${r.tag.ifEmpty { "v" + r.version }}"))) }.getOrNull()?.let { if (it.version == r.version) r = r.copy(sha256 = it.sha256, size = if (r.size > 0) r.size else it.size) }
                 dir().listFiles()?.forEach { it.delete() }
                 if (r.size > 0 && dir().usableSpace < r.size + (20L shl 20)) throw Problem(t("새 ZipNow 를 내려받을 공간이 모자랍니다. '공간 정리' 로 자리를 만든 뒤 다시 눌러 주세요.", "There isn't room for the new ZipNow. Make some with Clean up, then try again."))
                 val c = connect(r.url)
@@ -223,14 +213,14 @@ object Updater {
     }
 
     private fun reason(e: Throwable?): String = when (e) {
-        is UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> t("지금은 인터넷이 없어 새 판이 있는지 알 수 없습니다.", "You're offline, so ZipNow can't tell if there's a new version.")
+        is UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> t("지금은 인터넷이 없어 새 버전이 있는지 알 수 없습니다.", "You're offline, so ZipNow can't tell if there's a new version.")
         is SocketTimeoutException -> t("받는 곳이 응답하지 않아 그만두었습니다. 조금 있다가 다시 눌러 주세요.", "The server didn't respond, so ZipNow stopped waiting. Try again shortly.")
-        else -> t("새 판 소식을 읽지 못했습니다. 조금 있다가 다시 눌러 주세요.", "Couldn't read the release news. Try again shortly.") + (e?.message?.takeIf { it.startsWith("HTTP") }?.let { " ($it)" } ?: "")
+        else -> t("새 버전 소식을 읽지 못했습니다. 조금 있다가 다시 눌러 주세요.", "Couldn't read the release news. Try again shortly.") + (e?.message?.takeIf { it.startsWith("HTTP") }?.let { " ($it)" } ?: "")
     }
     private fun say(b: UpdateCore.Bad): String = when (b) {
         UpdateCore.Bad.SIZE, UpdateCore.Bad.HASH -> t("내려받은 묶음이 깨져 있어 버렸습니다. 한 번 더 받아 주세요.", "The download came in damaged and was thrown away. Please fetch it again.")
         UpdateCore.Bad.NOT_APK -> t("내려받은 것이 앱 파일이 아니어서 버렸습니다.", "What arrived isn't an app file, so it was thrown away.")
         UpdateCore.Bad.PACKAGE, UpdateCore.Bad.SIGNER -> t("서명이 지금 ZipNow 와 달라 설치하지 않고 버렸습니다.", "Its signature differs from this ZipNow, so it was thrown away, not installed.")
-        UpdateCore.Bad.OLD -> t("이미 같거나 더 새 판을 쓰고 있어 버렸습니다.", "You already run this version or a newer one, so it was thrown away.")
+        UpdateCore.Bad.OLD -> t("이미 같거나 더 새 버전을 쓰고 있어 버렸습니다.", "You already run this version or a newer one, so it was thrown away.")
     }
 }

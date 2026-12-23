@@ -3,7 +3,7 @@ package com.namulabs.zipnow.core
 import java.nio.charset.Charset
 import java.util.regex.PatternSyntaxException
 
-/** 이름 틀: "*.jpg;IMG_*" (여럿은 ; 로), 틀 글자가 없으면 그 글자가 들어간 것, regex 면 정규식 */
+/** 새 이름: "*.jpg;IMG_*" (여럿은 ; 로), 틀 글자가 없으면 그 글자가 들어간 것, regex 면 정규식 */
 class NameMatch(pattern: String, regex: Boolean = false, matchCase: Boolean = false) {
     private val rx: List<Regex>
     private val full: Boolean

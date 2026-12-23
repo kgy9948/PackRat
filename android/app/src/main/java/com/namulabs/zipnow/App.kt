@@ -13,6 +13,9 @@ import com.namulabs.zipnow.core.Say
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import com.namulabs.theme.Look
+import com.namulabs.theme.NowThemes
+import com.namulabs.theme.ThemeIds
 
 class App : Application() {
     override fun onCreate() {
@@ -48,11 +51,6 @@ data class Recent(val uri: Uri, val name: String, val time: Long, val created: B
 
 object Prefs {
     private lateinit var p: SharedPreferences
-    /** auto · simple-light · simple-dark · claude-light · claude-dark (1.8 까지의 system · light · dark 도 읽는다) */
-    var theme by mutableStateOf("auto")
-    /** 자동일 때 밝은 쪽 · 어두운 쪽 */
-    var autoLight by mutableStateOf("simple-light"); private set
-    var autoDark by mutableStateOf("simple-dark"); private set
     var format by mutableStateOf(Fmt.ZIP)          // 기본 압축 형식
     var level by mutableStateOf(1)                 // 0 빠르게 · 1 보통 · 2 작게
     var lang by mutableStateOf("auto")             // auto · ko · en
@@ -62,8 +60,7 @@ object Prefs {
 
     fun init(ctx: Context) {
         p = ctx.getSharedPreferences("zipnow", Context.MODE_PRIVATE)
-        theme = when (val v = p.getString("theme", "auto")) { null, "system" -> "auto"; "light" -> "simple-light"; "dark" -> "simple-dark"; else -> v }
-        autoLight = p.getString("theme.light", "simple-light") ?: "simple-light"; autoDark = p.getString("theme.dark", "simple-dark") ?: "simple-dark"
+        initTheme(ctx)
         format = Fmt.creatable.firstOrNull { it.name == p.getString("format", null) } ?: Fmt.ZIP
         level = p.getInt("level", 1).coerceIn(0, 2)
         lang = p.getString("lang", "auto") ?: "auto"
@@ -78,11 +75,12 @@ object Prefs {
         }
     }
 
-    fun saveTheme(v: String) { theme = v; p.edit().putString("theme", v).apply() }
-    fun saveAutoSide(dark: Boolean, v: String) { if (dark) autoDark = v else autoLight = v; p.edit().putString(if (dark) "theme.dark" else "theme.light", v).apply() }
-    private fun palOf(id: String) = when (id) { "simple-light" -> SimpleLight; "claude-light" -> ClaudeLight; "claude-dark" -> ClaudeDark; else -> SimpleDark }
-    @androidx.compose.runtime.Composable internal fun pal(): Pal = palOf(if (theme == "auto") (if (androidx.compose.foundation.isSystemInDarkTheme()) autoDark else autoLight) else theme)
-    fun darkNow(ctx: Context) = if (theme == "auto") NowBoot.systemDark(ctx) else palOf(theme).dark
+    /** 테마는 Now 앱 공통 코드(com.namulabs.theme)가 맡는다. 예전 값(system · light · dark · simple-*)은 처음 한 번 옮겨 온다 */
+    private fun initTheme(ctx: Context) {
+        NowThemes.init(ctx, Look.simple(false, 0xD42F64, sub = 0x5F6472, marker = 0xFBDCE6, good = 0x2A8A3C, warn = 0x9A6500, danger = 0xC92A20),
+            Look.simple(true, 0xF2628F, onAccent = 0x2A0412, sub = 0xA2A4B1, marker = 0x4A2432, danger = 0xFF7A74), old = p.getString("theme", null)) { isKo() }
+        for ((k, dark) in listOf("theme.light" to false, "theme.dark" to true)) p.getString(k, null)?.let { NowThemes.chooseSide(dark, ThemeIds.canon(it)); p.edit().remove(k).apply() }
+    }
     fun saveFormat(v: Fmt) { format = v; p.edit().putString("format", v.name).apply() }
     fun saveLevel(v: Int) { level = v; p.edit().putInt("level", v).apply() }
     fun saveLang(v: String) { lang = v; p.edit().apply { if (v == "auto") remove("lang") else putString("lang", v) }.apply() }

@@ -26,12 +26,14 @@ namespace NowKit.UI
             public Func<int, bool> CanClose; public Func<int, Task<bool>> CanCloseAsync; public bool EscCloses = true; public Control FirstFocus; internal TButton Default;
             internal Box(string title, double width)
             {
-                Background = T.Window; BorderBrush = T.Border; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(14); Width = double.NaN; MaxWidth = width; HorizontalAlignment = HorizontalAlignment.Center; VerticalAlignment = VerticalAlignment.Center; Margin = new Thickness(12); BoxShadow = BoxShadows.Parse("0 12 40 0 #50000000"); AutomationProperties.SetName(this, I18n.T(title ?? Kit.Meta.Title));
-                var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Width = double.NaN, MinWidth = Math.Min(width, 280) }; var head = L.Bold(title ?? Kit.Meta.Title, 17); head.Margin = new Thickness(22, 18, 22, 10); root.Children.Add(head);
+                Background = T.Notebook ? T.Surface : T.Window; BorderBrush = T.Border; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(14); Width = double.NaN; MaxWidth = width; HorizontalAlignment = HorizontalAlignment.Center; VerticalAlignment = VerticalAlignment.Center; Margin = new Thickness(12); BoxShadow = BoxShadows.Parse("0 12 40 0 #50000000"); AutomationProperties.SetName(this, I18n.T(title ?? Kit.Meta.Title));
+                var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Width = double.NaN, MinWidth = Math.Min(width, 280) }; var head = L.Bold(title ?? Kit.Meta.Title, T.Notebook ? 20 : 17); head.FontFamily = T.HeadFont; head.Margin = new Thickness(22, 18, 22, 10); root.Children.Add(head);
                 var sc = new ScrollViewer { Content = Body, Padding = new Thickness(22, 0, 22, 4), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }; Grid.SetRow(sc, 1); root.Children.Add(sc); _btns.Margin = new Thickness(22, 14, 22, 18); Grid.SetRow(_btns, 2); root.Children.Add(_btns); Child = root; KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle); Focusable = true; FocusAdorner = null;
             }
             protected override Size MeasureOverride(Size a) { var s = base.MeasureOverride(new Size(Math.Min(a.Width, MaxWidth), a.Height)); return new Size(double.IsInfinity(a.Width) ? s.Width : Math.Min(a.Width, MaxWidth), s.Height); }
-            public TButton AddButton(string text, int result, BtnKind kind = BtnKind.Normal) { var b = new TButton(text, kind); b.Click += (s, e) => Try(result); if (kind is BtnKind.Primary or BtnKind.Danger) Default ??= b; _btns.Children.Add(b); return b; }
+            public TButton AddButton(string text, int result, BtnKind kind = BtnKind.Normal) { var b = new TButton(text, kind); b.Click += (s, e) => Try(result); bool main = kind is BtnKind.Primary or BtnKind.Danger; if (main) Default ??= b; if (!T.Notebook) { _btns.Children.Add(b); return b; }
+                // 클로드 에디션: 다른 동작은 글자로, 주 동작 하나만 채운 단추로 맨 오른쪽에
+                if (main && b == Default) { b.Filled = true; b.Kind = kind; _btns.Children.Add(b); } else { if (kind == BtnKind.Normal) b.Kind = BtnKind.Ghost; _btns.Children.Insert(Default != null && _btns.Children.Contains(Default) ? _btns.Children.Count - 1 : _btns.Children.Count, b); } return b; }
             async void Try(int r) { if (r >= 0) { if (CanClose != null && !CanClose(r)) return; if (CanCloseAsync != null) { IsEnabled = false; bool ok; try { ok = await CanCloseAsync(r); } finally { IsEnabled = true; } if (!ok) return; } } Close(r); }
             public void Press(int r) => Try(r);
             public void Close(int r) { if (Done.Task.IsCompleted) return; Result = r; Closer?.Invoke(); Done.TrySetResult(r); }
@@ -76,7 +78,7 @@ namespace NowKit.UI
             if (cancellable) { TButton c = null; c = b.AddButton("취소", -2); c.Click += (s, e) => { }; b.CanClose = _ => true; b.Default = null; b.FirstFocus = c; } var show = Run(owner, b); bool ended = false; if (cancellable) _ = show.ContinueWith(t => { if (!ended) cts.Cancel(); }, TaskScheduler.Default);
             Exception err = null; bool ok = false; int busy = 0; double lp = 0; string lm = null;
             void Prog(double p, string m) { lp = p; if (m != null) lm = m; if (Interlocked.Exchange(ref busy, 1) == 1) return; Dispatcher.UIThread.Post(() => { Interlocked.Exchange(ref busy, 0); bar.Value = lp; if (lm != null) lbl.Text = I18n.T(lm); }); }
-            try { await work(Prog, cts.Token); ok = !cts.IsCancellationRequested; } catch (OperationCanceledException) { } catch (Exception ex) { err = ex; } ended = true; b.Close(0); if (err != null) { Kit.Log("작업 실패: " + err); await Error(owner, err.GetBaseException().Message); } return ok;
+            try { await work(Prog, cts.Token); ok = !cts.IsCancellationRequested; } catch (OperationCanceledException) { } catch (Exception ex) { err = ex; } ended = true; b.Close(0); if (err != null) { Kit.Log("작업 실패: " + err); await Error(owner, Kit.Why(err)); } return ok;
         }
     }
 

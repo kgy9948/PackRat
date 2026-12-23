@@ -47,7 +47,14 @@ import java.util.Date
 internal fun volIcon(k: VolKind) = when (k) { VolKind.INTERNAL -> Icons.Outlined.PhoneAndroid; VolKind.SD -> Icons.Outlined.SdCard; VolKind.USB -> Icons.Outlined.Usb }
 internal fun fileIcon(name: String): ImageVector = when (Kind.of(name)) { Kind.IMAGE -> Icons.Outlined.Image; Kind.VIDEO -> Icons.Outlined.Movie; Kind.AUDIO -> Icons.Outlined.MusicNote; Kind.ARCHIVE -> Icons.Outlined.FolderZip; Kind.APP -> Icons.Outlined.Android
     else -> if (name.endsWith(".pdf", true)) Icons.Outlined.PictureAsPdf else if (Kind.isText(name) || Kind.of(name) == Kind.DOC) Icons.Outlined.Description else Icons.AutoMirrored.Outlined.InsertDriveFile }
-internal fun dateText(t: Long): String = if (t <= 0) "" else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(t))
+private var dates: Pair<java.util.Locale, DateFormat>? = null
+/** 짧은 날짜 · 시각을 앱 언어로. 형식은 하나를 만들어 돌려 쓴다 (줄마다 새로 만들면 큰 목록이 끊긴다) */
+@Synchronized internal fun dateText(t: Long): String {
+    if (t <= 0) return ""
+    val sys = java.util.Locale.getDefault(); val l = if (isKo()) java.util.Locale.KOREA else if (sys.language == "ko") java.util.Locale.US else sys
+    val f = dates?.takeIf { it.first == l }?.second ?: DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, l).also { dates = l to it }
+    return f.format(Date(t))
+}
 
 /* ───────────── 홈: 압축 · 풀기 + 저장소 + 최근 ───────────── */
 
@@ -68,7 +75,7 @@ internal fun Home(act: MainActivity) {
             item(span = all) { SectionTitle(t("저장소 · 파일", "Storage · Files"), Modifier.padding(top = 8.dp)) }
             items(Storage.vols.toList(), key = { "v" + it.key }) { v -> VolCard(v) { act.askNotif(); if (!Cmd.openVol(v)) Ui.volAsk = v } }
             item(span = all) { Hint(if (!Storage.allAccess) t("저장소를 누르면 접근 방법을 고를 수 있습니다 (모든 파일 접근 · 폴더 하나만).", "Tap a storage to choose how ZipNow may access it (All files · one folder).")
-                else if (Storage.vols.none { it.kind != VolKind.INTERNAL }) t("SD 카드나 USB 저장소(OTG)를 연결하면 여기에 나옵니다.", "SD cards and USB drives (OTG) show up here when connected.") else t("누르면 커맨더에서 열립니다.", "Tap to open it in Files.")) }
+                else if (Storage.vols.none { it.kind != VolKind.INTERNAL }) t("SD 카드나 USB 저장소(OTG)를 연결하면 여기에 나옵니다.", "SD cards and USB drives (OTG) show up here when connected.") else t("누르면 파일 화면에서 열립니다.", "Tap to open it in Files.")) }
             item(span = all) { SectionTitle(t("서버 · 클라우드", "Servers · Clouds"), Modifier.padding(top = 8.dp)) }
             items(com.namulabs.zipnow.net.NetUi.places(), key = { it.key }) { n -> com.namulabs.zipnow.net.PlaceCard(n) { act.askNotif(); com.namulabs.zipnow.net.NetUi.open(n.key) } }
             item { com.namulabs.zipnow.net.AddCard() }

@@ -18,14 +18,14 @@ import com.namulabs.zipnow.core.UpdateCore
 internal fun UpdateSection() {
     val s = Updater.state
     val news = s is State.Found || s is State.Getting || s is State.Ready
-    Section(t("새 판 받기", "New versions"), when (s) {
+    Section(t("새 버전 받기", "New versions"), when (s) {
         is State.Found -> t("${s.r.version} 을 받을 수 있습니다", "${s.r.version} is out")
         is State.Getting -> t("내려받는 중입니다", "Downloading")
         is State.Ready -> t("${s.r.version} 설치만 남았습니다", "${s.r.version} just needs installing")
-        else -> t("쓰고 있는 판: ", "You have ") + BuildConfig.VERSION_NAME + if (BuildConfig.BETA) t(" 베타", " beta") else ""
+        else -> t("쓰고 있는 버전: ", "You have ") + BuildConfig.VERSION_NAME + if (BuildConfig.BETA) t(" 베타", " beta") else ""
     }) {
-        OnOff(t("새 판이 나왔는지 하루 한 번 보기", "Look for a new version once a day"), t("ZipNow 를 열 때만 봅니다", "Only when you open ZipNow"), Updater.auto) { Updater.saveAuto(it) }
-        OnOff(t("베타도 받기", "Get betas"), t("먼저 써 보는 판입니다. 버그가 있을 수 있고, 끄면 다음 정식판부터 받습니다", "Early versions that may have bugs. Turn off to wait for the next stable one"), Updater.betas) { Updater.saveBetas(it) }
+        OnOff(t("새 버전이 나왔는지 하루 한 번 보기", "Look for a new version once a day"), t("ZipNow 를 열 때만 봅니다", "Only when you open ZipNow"), Updater.auto) { Updater.saveAuto(it) }
+        OnOff(t("베타도 받기", "Get betas"), t("먼저 써 보는 버전입니다. 버그가 있을 수 있고, 끄면 다음 정식 버전부터 받습니다", "Early versions that may have bugs. Turn off to wait for the next stable one"), Updater.betas) { Updater.saveBetas(it) }
         SubButton(if (news) t("이어서 보기", "Continue") else t("지금 확인", "Check now")) { if (news) Updater.open = true else Updater.check() }
     }
 }
@@ -43,11 +43,11 @@ internal fun UpdateDialog() {
         Text(UpdateCore.notes(r.notes, isKo()).ifEmpty { t("달라진 점은 설치한 뒤 사이트에서 볼 수 있습니다.", "See what changed on the website after installing.") }, fontSize = 14.sp, color = p.text)
     }
     Sheet(onDismiss = close) {
-        Text(when { Updater.needPermission -> t("ZipNow 가 설치할 수 있게 해 주세요", "Let ZipNow install it"); s is State.Found || s is State.Getting || s is State.Ready -> t("ZipNow 새 판", "A new ZipNow"); else -> t("새 판 확인", "Check for a new version") }, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = p.text)
+        Text(when { Updater.needPermission -> t("ZipNow 가 설치할 수 있게 해 주세요", "Let ZipNow install it"); s is State.Found || s is State.Getting || s is State.Ready -> t("ZipNow 새 버전", "A new ZipNow"); else -> t("새 버전 확인", "Check for a new version") }, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = p.text)
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (s) {
-                State.Idle, State.Checking -> { Hint(t("새 판 소식을 읽는 중…", "Reading the release news…")); Bar(null) }
-                State.Latest -> Text(t("${BuildConfig.VERSION_NAME} 보다 새 판은 아직 없습니다.", "Nothing newer than ${BuildConfig.VERSION_NAME} yet."), color = p.text)
+                State.Idle, State.Checking -> { Hint(t("새 버전 소식을 읽는 중…", "Reading the release news…")); Bar(null) }
+                State.Latest -> Text(t("${BuildConfig.VERSION_NAME} 보다 새 버전은 아직 없습니다.", "Nothing newer than ${BuildConfig.VERSION_NAME} yet."), color = p.text)
                 is State.Failed -> Text(s.text, color = p.text)
                 is State.Found -> Notes(s.r)
                 is State.Getting -> {
@@ -65,7 +65,7 @@ internal fun UpdateDialog() {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            if (s is State.Found) QuietButton(t("이 판은 건너뛰기", "Skip this one")) { Updater.skip(s.r) }
+            if (s is State.Found) QuietButton(t("이 버전은 건너뛰기", "Skip this one")) { Updater.skip(s.r) }
             QuietButton(t("닫기", "Close"), onClick = close)
             when (s) {
                 is State.Found -> MainButton(t("내려받기", "Download")) { Updater.download(s.r) }

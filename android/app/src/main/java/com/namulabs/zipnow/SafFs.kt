@@ -106,16 +106,17 @@ class SafFs(private val ctx: Context, val tree: Uri) : Fs {
         fun rename(x: Uri, n: String): Uri = DocumentsContract.renameDocument(cr, x, n) ?: x
         try {
             // 덮어쓸 때: 옛 파일을 잠깐 다른 이름으로 비켜 두었다가 성공한 뒤에 지운다
-            if (old != null) bak = rename(uri(to), Guard.PART + "old-" + System.nanoTime().toString(36))
-            if (fd != td) u = DocumentsContract.moveDocument(cr, u, uri(fd), uri(td)) ?: return@safe back(bak, to)
+            if (old != null) { val n = Guard.PART + "old-" + System.nanoTime().toString(36); Swap.begin(this, to, n); bak = rename(uri(to), n) }
+            if (fd != td) u = DocumentsContract.moveDocument(cr, u, uri(fd), uri(td)) ?: return@safe back(bak, to).also { Swap.end() }
             if (e.name != to.substringAfterLast('/')) u = rename(u, to.substringAfterLast('/'))
         } catch (x: Exception) {
-            back(bak, to)
+            back(bak, to); Swap.end()
             if (x is UnsupportedOperationException || x is IllegalStateException || x is FileNotFoundException || x is IllegalArgumentException) return@safe false
             throw x
         }
         forget(from); forget(to); if (!plain) ids[to] = DocumentsContract.getDocumentId(u)
         bak?.let { runCatching { DocumentsContract.deleteDocument(cr, it) } }
+        if (old != null) Swap.end()
         true
     }
     private fun back(bak: Uri?, to: String): Boolean { if (bak != null) runCatching { DocumentsContract.renameDocument(cr, bak, to.substringAfterLast('/')) }; return false }
@@ -125,5 +126,27 @@ class SafFs(private val ctx: Context, val tree: Uri) : Fs {
         val pfd = cr.openFileDescriptor(uri(path), "r") ?: return@safe null
         if (OsConstants.S_ISREG(Os.fstat(pfd.fileDescriptor).st_mode)) FileInputStream(pfd.fileDescriptor).channel.let { ch -> object : SeekableByteChannel by ch { override fun close() { ch.close(); pfd.close() } } }
         else { pfd.close(); null }
+    }
+}
+
+/**
+ * 덮어쓰는 짧은 순간(옛 파일을 비켜 두고 → 새 파일에 제 이름을 붙이고 → 옛 파일을 지움)에 꺼졌을 때를 위한 쪽지.
+ * 다음에 켤 때 제 이름의 파일이 없으면 옛 파일을 제자리로 돌려놓는다
+ */
+internal object Swap {
+    private var f: java.io.File? = null
+    private val open = java.util.concurrent.ConcurrentHashMap<Thread, String>()
+    fun init(ctx: Context) { f = java.io.File(ctx.filesDir, "swap") }
+    @Synchronized private fun save() { val x = f ?: return; if (open.isEmpty()) x.delete() else x.writeText(open.values.joinToString("\n")) }
+    fun begin(fs: Fs, to: String, bak: String) { open[Thread.currentThread()] = VPath(fs, to).key + "\t" + bak; save() }
+    fun end() { if (open.remove(Thread.currentThread()) != null) save() }
+    /** 켤 때 한 번 (작업을 이어 하기 전에) */
+    fun recover() {
+        val x = f?.takeIf { it.exists() } ?: return
+        for (s in runCatching { x.readLines() }.getOrDefault(emptyList())) runCatching {
+            val (k, b) = s.split('\t'); val to = Places.find(k)!!; val bak = to.parent!! / b
+            if (bak.exists()) { if (to.exists()) bak.fs.delete(bak.path) else to.fs.move(bak.path, to.path) }
+        }
+        x.delete()
     }
 }

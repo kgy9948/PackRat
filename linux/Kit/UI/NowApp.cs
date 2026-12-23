@@ -56,14 +56,14 @@ namespace NowKit
             catch (Exception ex) { Kit.Log("멈춤: " + ex); Console.Error.WriteLine(ex.GetBaseException().Message); return 1; }
             finally { SingleInstance.Release(); }
         }
-        static bool IsCommand(string[] a) { if (!Kit.Meta.Cli || a.Length == 0) return false; string f = a[0]; if (f is "--help" or "-h" or "--version" or "--json") return true; return !f.StartsWith('-') && !f.Contains("://") && !f.StartsWith("file:") && !(f.Contains('/') || f.Contains('.')) && !File.Exists(f) && !Directory.Exists(f); }
+        static bool IsCommand(string[] a) { if (!Kit.Meta.Cli || a.Length == 0) return false; string f = a[0]; if (f is "--help" or "-h" or "--version" or "--json") return true; return !f.StartsWith('-') && !f.Contains("://") && !f.StartsWith("file:") && !(f.Contains('/') || f.Contains('.')); }   // 지금 폴더에 같은 이름의 파일이 있어도 명령이 먼저 (그 파일을 열려면 ./이름)
         static int Command(string[] args, Func<string, List<string>, int?> cli, Action help)
         {
             I18n.Init(Kit.Get("lang", "auto")); Cli.Begin(); var a = Cli.Parse(args); string cmd = a.Count > 0 ? a[0].ToLowerInvariant() : "help"; if (a.Count > 0) a.RemoveAt(0);
             void Help() { if (help != null) help(); else Cli.Out(Kit.Meta.Title + " " + Kit.Version + " — " + (I18n.En ? Kit.Meta.DescEn : Kit.Meta.DescKo)); foreach (var (u, d) in Cli.CommonHelp) if ((Kit.Meta.CanAutostart || !u.StartsWith("autostart")) && (Kit.Meta.SelfUpdate || !u.StartsWith("self-update"))) { Cli.Out("  " + u); Cli.Out("      " + I18n.T(d)); } }
             if (cmd is "help" or "--help" or "-h") { Help(); return 0; }
             try { int? r = cli?.Invoke(cmd, a) ?? Cli.Common(cmd, a); if (r != null) return r.Value; Cli.Err(I18n.F("알 수 없는 명령: {0}", cmd)); Help(); return 2; }
-            catch (OperationCanceledException) { Cli.ProgressEnd(); Cli.Err("취소했습니다"); return 130; } catch (Exception ex) { Cli.ProgressEnd(); Kit.Log("명령 실패: " + ex); Cli.Err(ex.GetBaseException().Message); return 1; }
+            catch (OperationCanceledException) { Cli.ProgressEnd(); Cli.Err("취소했습니다"); return 130; } catch (Exception ex) { Cli.ProgressEnd(); Kit.Log("명령 실패: " + ex); Cli.Err(Kit.Why(ex)); return 1; }
         }
 
         /// <summary>한글이 고르게 보이는 글꼴부터. 한글 글꼴이 하나도 없으면 영어 화면으로 켜고 알림</summary>
@@ -79,7 +79,7 @@ namespace NowKit
         public static void Exit() { Tray.Hide(); Dispatcher.UIThread.Post(() => _life?.Shutdown()); }
         public static void Restart() { Kit.RelaunchAfterExit(Kit.LaunchPath); if (Main is KitWindow k) k.QuitForUpdate(); else Exit(); }
         public static async Task Copy(string s) { if (Shot.On) return; try { var c = Main?.Clipboard; if (c != null) await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(c, s); } catch (Exception ex) { Kit.Log("복사 실패: " + ex.Message); } }
-        public static void Oops(Exception ex) { Kit.Log("오류: " + ex); _ = Dialogs.Error(Main, I18n.T("예상하지 못한 오류가 났습니다.") + "\n\n" + ex.GetBaseException().Message); }
+        public static void Oops(Exception ex) { Kit.Log("오류: " + ex); _ = Dialogs.Error(Main, I18n.T("예상하지 못한 오류가 났습니다.") + "\n\n" + Kit.Why(ex)); }
         /// <summary>오픈소스 고지 (빌드할 때 넣은 THIRD-PARTY.txt)</summary>
         public static Task ShowNotices(Visual owner) { using var s = typeof(NowApp).Assembly.GetManifestResourceStream("THIRD-PARTY.txt"); string t = s == null ? "" : new StreamReader(s, Encoding.UTF8).ReadToEnd(); return Dialogs.Custom(owner, "오픈소스 고지", null, new[] { "닫기" }, b => { var m = L.Mono(t); m.FontSize = 12; b.Body.Children.Add(m); }, 720); }
 
@@ -103,7 +103,7 @@ namespace NowKit
     {
         public override void Initialize()
         {
-            Name = Kit.Meta.Title; I18n.Init(NowApp.NoKoreanFont && Kit.Get("lang", "auto") == "auto" ? "en" : Kit.Get("lang", "auto")); var c = T.From(Kit.Meta.Brand); var f = new FluentTheme(); f.Palettes[Avalonia.Styling.ThemeVariant.Light] = new ColorPaletteResources { Accent = c }; f.Palettes[Avalonia.Styling.ThemeVariant.Dark] = new ColorPaletteResources { Accent = c }; Styles.Add(f); T.Resources(Resources); SystemTheme.Init(); T.Apply();
+            Name = Kit.Meta.Title; I18n.Init(NowApp.NoKoreanFont && Kit.Get("lang", "auto") == "auto" ? "en" : Kit.Get("lang", "auto")); var c = T.From(Kit.Meta.Brand); var f = new FluentTheme(); f.Palettes[Avalonia.Styling.ThemeVariant.Light] = new ColorPaletteResources { Accent = c }; f.Palettes[Avalonia.Styling.ThemeVariant.Dark] = new ColorPaletteResources { Accent = c }; Styles.Add(f); T.Resources(Resources); ThemeUi.Register(); SystemTheme.Init(); T.Apply();
         }
         public override void OnFrameworkInitializationCompleted() { NowApp.Start(ApplicationLifetime); base.OnFrameworkInitializationCompleted(); }
     }

@@ -24,22 +24,26 @@ namespace NowKit.UI
     abstract class Shell
     {
         protected readonly KitWindow W; protected Shell(KitWindow w) { W = w; }
-        public static Shell For(KitWindow w) => T.Notebook && Notebook != null ? Notebook(w) : new CardShell(w); internal static Func<KitWindow, Shell> Notebook; internal static Action<TCard, string, string, bool> NotebookSection; internal static Func<string, string, Control[], Control> NotebookHeader;
+        public static Shell For(KitWindow w) => T.Notebook ? new NotebookShell(w) : new CardShell(w);
         /// <summary>메뉴 + 알림 띠 + 내용을 배치한 전체</summary>
         public abstract Control Build(Control banner, Control content); public abstract void Nav(); public virtual void Resize(double width) { }
         /// <summary>카드 페이지의 안쪽 여백 · 가장 넓은 폭</summary>
         public abstract Thickness Pad { get; } public virtual double Max => 1080;
+        /// <summary>채움 페이지: 아래 여백 · 머리글의 가장 넓은 폭 (0 = 제한 없음)</summary>
+        public virtual double FillBottom => 16; public virtual double HeadMax => 0;
+        /// <summary>새 페이지가 놓일 때의 움직임 (없을 수 있음)</summary>
+        public virtual void Settle(Control c) { }
         /// <summary>이 페이지의 주요 동작을 놓음 (없으면 빈 목록)</summary>
         public abstract void Place(string status, IReadOnlyList<PageAction> actions, Panel header);
         public static Control Header(string title, string desc, Control[] right)
         {
-            if (T.Notebook && NotebookHeader != null) return NotebookHeader(title, desc, right);
+            if (T.Notebook) return NotebookShell.Head(title, desc, right);
             var t = new TextBlock { Text = I18n.T(title), FontSize = T.Header, FontWeight = FontWeight.SemiBold, Foreground = T.Text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }; var slot = L.Row(right); slot.Margin = new Thickness(12, 0, 0, 0); slot.HorizontalAlignment = HorizontalAlignment.Right; slot.Name = "actions"; DockPanel.SetDock(slot, Dock.Right); var top = new DockPanel { Children = { slot, t } }; return string.IsNullOrEmpty(desc) ? top : L.Stack(top, L.Text(desc, true));
         }
         public static void Section(TCard c, string title, string sub, bool obj)
         {
-            if (T.Notebook && NotebookSection != null) { NotebookSection(c, title, sub, obj); return; }
-            c.Background = T.Surface; c.BorderBrush = T.Border; c.BorderThickness = new Thickness(1); c.CornerRadius = new CornerRadius(T.CardRadius); c.Padding = new Thickness(18, 15, 18, 16); var p = new StackPanel { Spacing = 10 };
+            if (T.Notebook) { NotebookShell.Sect(c, title, sub, obj); return; }
+            c.Background = T.Surface; c.BorderBrush = T.Border; c.BorderThickness = new Thickness(1); c.CornerRadius = new CornerRadius(T.CardRadius); double k = T.Shape.Density; c.Padding = new Thickness(18 * k, 15 * k, 18 * k, 16 * k); c.Body.Spacing = 8 * k; var p = new StackPanel { Spacing = 10 };
             if (title != null) p.Children.Add(new TextBlock { Text = I18n.T(title), FontSize = T.CardTitle, FontWeight = FontWeight.SemiBold, Foreground = T.Text, TextWrapping = TextWrapping.Wrap }); if (sub != null) p.Children.Add(L.Text(sub, true)); p.Children.Add(c.Body); c.Child = p;
         }
     }
@@ -76,7 +80,7 @@ namespace NowKit.UI
         sealed class NavButton : Button
         {
             readonly bool _sel; public NavButton(bool sel) { _sel = sel; HorizontalAlignment = HorizontalAlignment.Stretch; Cursor = new Cursor(StandardCursorType.Hand); Template = new FuncControlTemplate<NavButton>((o, s) => new ContentPresenter { Name = "PART_ContentPresenter", [!ContentPresenter.BackgroundProperty] = o[!BackgroundProperty], [!ContentPresenter.ContentProperty] = o[!ContentProperty], [!ContentPresenter.PaddingProperty] = o[!PaddingProperty], CornerRadius = new CornerRadius(T.Radius), VerticalContentAlignment = VerticalAlignment.Center }.RegisterInNameScope(s)); Paint(); }
-            protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs e) { base.OnPropertyChanged(e); if (e.Property == IsPointerOverProperty) Paint(); } void Paint() => Background = _sel ? T.SidebarSel : IsPointerOver ? T.Hover : T.Clear;
+            protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs e) { base.OnPropertyChanged(e); if (e.Property == IsPointerOverProperty) Paint(); } void Paint() => Background = _sel ? T.Shape.Gradient ? T.AccentFill : T.SidebarSel : IsPointerOver ? T.Hover : T.Clear;
         }
     }
 }

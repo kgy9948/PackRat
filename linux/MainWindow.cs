@@ -37,7 +37,7 @@ namespace ZipNow
     {
         /// <summary>압축 파일 안의 폴더 하나 (열 때 한 번에 만들어 둠: 항목이 많아도 빠르게)</summary>
         sealed class Node { public string Path = "", Leaf = ""; public Node Up; public readonly SortedDictionary<string, Node> Dirs = new(Comparer<string>.Create((a, b) => { int c = TList.Natural(a, b); return c != 0 ? c : string.CompareOrdinal(a, b); })); public readonly List<ZEntry> Files = new(); public long Size, Packed; public int Count; public bool Open; public int Depth => Up == null ? 0 : Up.Depth + 1; }
-        Arc _arc; Node _root, _at; string _pending, _pw = "", _find = ""; readonly List<(string text, string path)> _recent = new(); TList _list; double _treeW = 230;
+        Arc _arc; Node _root, _at; string _pending, _pw = "", _find = ""; readonly List<(string text, string path)> _recent = new(); TList _list; double _treeW = 215;
 
         public MainWindow() : base(1060, 720)
         {
@@ -125,7 +125,7 @@ namespace ZipNow
 
             _up = new TButton("", BtnKind.Normal, "up", () => { if (_at.Up != null) Go(_at.Up); }, "위 폴더로"); _crumb = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.Medium, Foreground = T.Text, FontSize = T.FontSize, Margin = new Thickness(10, 0), TextTrimming = TextTrimming.PrefixCharacterEllipsis }; _search = new TInput(220, "이름으로 찾기", _find); _search.TextChanged += (s, e) => { _find = _search.Text ?? ""; Fill(); };
             DockPanel.SetDock(_up, Dock.Left); DockPanel.SetDock(_search, Dock.Right); var path = new DockPanel { Margin = new Thickness(0, 0, 0, 8), Children = { _up, _search, _crumb } }; DockPanel.SetDock(path, Dock.Top);
-            var list = _list = new TList { EmptyText = "빈 폴더입니다" }; list.Col("이름", 200).Col("크기", 82, 1).Col("압축 크기", 88, 1).Col("비율", 58, 1).Col("수정한 날짜", 130); list.RowActivated += r => { if (r.Tag is Node n) Go(n); else if (r.Tag is ZEntry z) Do(() => OpenEntry(z)); };
+            var list = _list = new TList { EmptyText = "빈 폴더입니다" }; list.Col("이름", 160).Col("크기", 82, 1).Col("압축 크기", 88, 1).Col("비율", 58, 1).Col("수정한 날짜", 130); list.RowActivated += r => { if (r.Tag is Node n) Go(n); else if (r.Tag is ZEntry z) Do(() => OpenEntry(z)); };
             Menus.Context(list, () => list.SelectedRows.Count == 0 ? null : new (string, string, Action)[] { ("열기", "external", () => { if (list.SelectedRow?.Tag is Node n) Go(n); else if (list.SelectedRow?.Tag is ZEntry z) Do(() => OpenEntry(z)); }), ("고른 항목 풀기…", "extract", () => Do(ExtractSelected)), (null, null, null), ("ZIP 에서 지우기", "trash", Editable ? () => Do(Delete) : null) }); DragOut(list);
             Control body = new DockPanel { Children = { path, list } }; if (Bounds.Width == 0 || Bounds.Width >= 820) { var g = new Grid { ColumnDefinitions = new ColumnDefinitions(_treeW + ",10,*") }; var sp = new GridSplitter { Background = T.Clear, ResizeDirection = GridResizeDirection.Columns }; Grid.SetColumn(sp, 1); Grid.SetColumn(body, 2); g.ColumnDefinitions[0].MinWidth = 130; g.ColumnDefinitions[2].MinWidth = 300; g.Children.Add(Tree()); g.Children.Add(sp); g.Children.Add(body); g.LayoutUpdated += (s, e) => _treeW = g.ColumnDefinitions[0].Width.Value; body = g; } else _tree = null; Fill();
             return FillPage(Path.GetFileName(_arc.Path), I18n.F("{0} · 파일 {1}개 · {2} → {3} ({4}%)", Kind(_arc), _arc.FileCount.ToString("N0"), Kit.Size(_arc.Total), Kit.Size(_arc.Packed), _arc.Total > 0 ? _arc.Packed * 100 / _arc.Total : 100), body, tools);

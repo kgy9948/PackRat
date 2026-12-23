@@ -95,7 +95,7 @@ namespace ZipNow
         // ── tar.* 만들기 ──
         public static void Write(string file, List<Zip.Src> items, string ext, int level, OpResult res, Action<long, string> step, CancellationToken ct)
         {
-            using var fs = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20); Stream z = ext switch { ".tar.gz" => new ParGzip(fs, level, Zip.Threads, ct), ".tar.bz2" => new Sc.BZip2.BZip2Stream(fs, Sc.CompressionMode.Compress, false), ".tar.zst" => new Sc.ZStandard.CompressionStream(fs, level <= 1 ? 1 : level >= 9 ? 19 : level * 2, 0, true), _ => fs };
+            using var fs = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20); Stream z = ext switch { ".tar.gz" => new ParGzip(fs, level, Zip.Threads, ct), ".tar.bz2" => new ParBz2(fs, Zip.Threads, ct), ".tar.zst" => new Sc.ZStandard.CompressionStream(fs, level <= 1 ? 1 : level >= 9 ? 19 : level * 2, 0, true), _ => fs };
             using (var t = new TarWriter(z, TarEntryFormat.Pax, true))
             {
                 var seen = new Dictionary<(long, ulong), string>();
@@ -119,6 +119,19 @@ namespace ZipNow
             public override int Read(byte[] b, int o, int c) { _ct.ThrowIfCancellationRequested(); c = (int)Math.Min(c, _len - _at); if (c <= 0) return 0; int n = _s.Read(b, o, c); if (n == 0) { Array.Clear(b, o, c); n = c; if (!_said) { _said = true; _short(); } } _at += n; _step(n); return n; }
             public override bool CanRead => true; public override bool CanSeek => true; public override bool CanWrite => false; public override long Length => _len; public override long Position { get => _at; set { if (value != _at) { _s.Position = value; _at = value; } } }
             public override void Flush() { } public override long Seek(long o, SeekOrigin w) => Position = w == SeekOrigin.Begin ? o : w == SeekOrigin.Current ? _at + o : _len + o; public override void SetLength(long v) => throw new NotSupportedException(); public override void Write(byte[] b, int o, int c) => throw new NotSupportedException();
+        }
+        /// <summary>여러 코어로 만드는 bzip2: 900 KB 조각마다 따로 된 bzip2 줄기를 이어 씀 (pbzip2 와 같은 방식, 어느 bzip2 로도 풀림)</summary>
+        sealed class ParBz2 : Stream
+        {
+            const int Block = 900_000 - 32; readonly Stream _o; readonly int _max; readonly CancellationToken _ct; readonly Queue<Task<byte[]>> _q = new(); byte[] _b = new byte[Block]; int _n; bool _end;
+            public ParBz2(Stream o, int threads, CancellationToken ct) { _o = o; _max = threads + 2; _ct = ct; }
+            public override void Write(byte[] b, int o, int c) => Write(b.AsSpan(o, c));
+            public override void Write(ReadOnlySpan<byte> s) { while (s.Length > 0) { int n = Math.Min(s.Length, Block - _n); s[..n].CopyTo(_b.AsSpan(_n)); _n += n; s = s[n..]; if (_n == Block) Send(); } }
+            void Send() { if (_n == 0) return; var b = _b; int n = _n; _b = new byte[Block]; _n = 0; _q.Enqueue(Task.Run(() => { var m = new MemoryStream(n / 2 + 64); using (var z = new Sc.BZip2.BZip2Stream(m, Sc.CompressionMode.Compress, false)) z.Write(b, 0, n); return m.ToArray(); }, _ct)); while (_q.Count >= _max) Take(); }
+            void Take() { var m = _q.Dequeue().GetAwaiter().GetResult(); _ct.ThrowIfCancellationRequested(); _o.Write(m); }
+            protected override void Dispose(bool d) { if (!d || _end) return; _end = true; if (_ct.IsCancellationRequested) return; Send(); while (_q.Count > 0) Take(); }
+            public override bool CanRead => false; public override bool CanSeek => false; public override bool CanWrite => true; public override long Length => throw new NotSupportedException(); public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { } public override int Read(byte[] b, int o, int c) => throw new NotSupportedException(); public override long Seek(long o, SeekOrigin s) => throw new NotSupportedException(); public override void SetLength(long v) => throw new NotSupportedException();
         }
         /// <summary>여러 코어로 만드는 gzip: 1 MB 조각을 따로 압축해 한 줄기로 이음 (어느 gzip 으로도 풀림)</summary>
         sealed class ParGzip : Stream

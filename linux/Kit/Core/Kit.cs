@@ -226,6 +226,20 @@ namespace NowKit
             Open(Path.GetDirectoryName(path));
         }
 
+        /// <summary>오류를 사람이 읽는 한 문장으로 (흔한 것만 우리말, 나머지는 원래 글)</summary>
+        public static string Why(Exception ex)
+        {
+            while (ex is AggregateException or TypeInitializationException && ex.InnerException != null) ex = ex.InnerException;
+            switch (ex)
+            {
+                case System.Net.Http.HttpRequestException h: return h.StatusCode is { } c ? "HTTP " + (int)c : h.HttpRequestError switch { System.Net.Http.HttpRequestError.NameResolutionError or System.Net.Http.HttpRequestError.ConnectionError => I18n.T("인터넷에 연결하지 못했습니다"), System.Net.Http.HttpRequestError.SecureConnectionError => I18n.T("안전한 연결(TLS)을 맺지 못했습니다. 컴퓨터 시계와 ca-certificates 를 확인하세요"), _ => I18n.T("받는 중에 연결이 끊겼습니다") };
+                case OperationCanceledException: return I18n.T("응답 시간 초과");
+                case FileNotFoundException f: return I18n.F("파일이 없습니다: {0}", f.FileName ?? ""); case DirectoryNotFoundException: return I18n.T("폴더가 없습니다");
+                case UnauthorizedAccessException: return I18n.T("이 파일이나 폴더를 쓸 권한이 없습니다"); case IOException i when (i.HResult & 0xFFFF) == 28: return I18n.T("저장 공간이 모자랍니다");
+                case System.ComponentModel.Win32Exception w when w.NativeErrorCode == 2: return I18n.T("필요한 프로그램이 이 시스템에 없습니다"); default: return I18n.T(ex.Message);
+            }
+        }
+
         // ── 표시 ──
         public static string Size(double b)
         {

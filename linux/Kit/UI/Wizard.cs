@@ -30,19 +30,20 @@ namespace NowKit.UI
         /// <summary>기본 단계: 화면(테마 · 언어 · 부팅 애니메이션)</summary>
         public static WizardStep Look() => new("화면과 언어", "나중에 설정에서 언제든지 바꿀 수 있습니다.", p => p.Children.Add(KitWindow.LookCard(true)));
         /// <summary>기본 단계: 앱 메뉴 등록 · 자동 실행 · 업데이트 확인 (할 것이 없으면 건너뜀)</summary>
-        public static WizardStep System_() => new("이 컴퓨터에서 쓰기", "켜지 않아도 앱은 그대로 쓸 수 있습니다.", p =>
+        /// <param name="menu">앱 메뉴 등록을 다른 단계에서 다루면 false</param>
+        public static WizardStep System_(bool menu = true) => new("이 컴퓨터에서 쓰기", "켜지 않아도 앱은 그대로 쓸 수 있습니다.", p =>
         {
-            var c = new TCard(); if (SelfMenu.Useful) { var m = new TCheck("앱 메뉴에 등록하고 터미널 명령으로 쓰기") { Checked = SelfMenu.Added }; m.CheckedChanged += (s, e) => { try { if (m.Checked) SelfMenu.Add(); else SelfMenu.Remove(); } catch (Exception ex) { Kit.Log("메뉴 등록 실패: " + ex.Message); } }; c.Full(m); }
+            var c = new TCard(); if (menu && SelfMenu.Useful) { var m = new TCheck("앱 메뉴에 등록하고 터미널 명령으로 쓰기") { Checked = SelfMenu.Added }; m.CheckedChanged += (s, e) => { try { if (m.Checked) SelfMenu.Add(); else SelfMenu.Remove(); } catch (Exception ex) { Kit.Log("메뉴 등록 실패: " + ex.Message); } }; c.Full(m); }
             if (Kit.Meta.CanAutostart) { var a = new TCheck(I18n.F("로그인하면 {0} 자동 실행", Kit.Meta.Title)) { Checked = Autostart.On }; a.CheckedChanged += (s, e) => { try { Autostart.Set(a.Checked); } catch (Exception ex) { Kit.Log("자동 실행 실패: " + ex.Message); } }; c.Full(a); }
             if (Kit.Meta.SelfUpdate) { var u = new TCheck("새 버전을 하루 한 번 확인") { Checked = Updater.AutoCheck }; u.CheckedChanged += (s, e) => Kit.Set("update.auto", u.Checked); c.Full(u); } p.Children.Add(c);
-        }) { When = () => SelfMenu.Useful || Kit.Meta.CanAutostart || Kit.Meta.SelfUpdate };
+        }) { When = () => menu && SelfMenu.Useful || Kit.Meta.CanAutostart || Kit.Meta.SelfUpdate };
 
         public static async Task Run(KitWindow w, IEnumerable<WizardStep> steps)
         {
             var l = steps.Where(s => s.When?.Invoke() != false).ToList(); if (l.Count == 0 || _open) return; _open = true; Kit.Set("wizard.done", false); var done = new TaskCompletionSource<bool>(); int i = 0;
             var dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center }; var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch }; var err = L.Color_("", T.Danger); err.IsVisible = false; TButton back = null, skip = null, next = null;
             var bar = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto"), MaxWidth = 640, Margin = new Thickness(20, 22) };
-            async Task Go(int d) { err.IsVisible = false; if (d == 1 && l[i].Leave != null) { root.IsEnabled = false; string why; try { why = await l[i].Leave(); } catch (Exception ex) { why = ex.GetBaseException().Message; } root.IsEnabled = true; if (why != null) { err.Text = I18n.T(why); err.IsVisible = true; return; } } i += d < 0 ? -1 : 1; if (i >= l.Count) { done.TrySetResult(true); return; } i = Math.Max(0, i); Show(); }
+            async Task Go(int d) { err.IsVisible = false; if (d == 1 && l[i].Leave != null) { root.IsEnabled = false; string why; try { why = await l[i].Leave(); } catch (Exception ex) { why = Kit.Why(ex); } root.IsEnabled = true; if (why != null) { err.Text = I18n.T(why); err.IsVisible = true; return; } } i += d < 0 ? -1 : 1; if (i >= l.Count) { done.TrySetResult(true); return; } i = Math.Max(0, i); Show(); }
             void Show()
             {
                 var s = l[i]; dots.Children.Clear(); for (int k = 0; k < l.Count; k++) dots.Children.Add(new Border { Width = k == i ? 22 : 8, Height = 8, CornerRadius = new CornerRadius(4), Background = k == i ? T.Accent : T.Border });

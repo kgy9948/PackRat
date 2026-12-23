@@ -67,6 +67,8 @@ namespace NowKit.UI
         internal double Total => Cols.Sum(c => c.Width) + (Checks ? 38 : 0);
         internal static FormattedText Ft(string s, double w, IBrush b, FontWeight weight, int align) { var f = new FormattedText(s ?? "", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, weight), 13.5, b) { MaxTextWidth = Math.Max(1, w), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis }; if (align > 0) f.TextAlignment = align == 1 ? TextAlignment.Right : TextAlignment.Center; return f; }
 
+        /// <summary>손으로 그은 듯한 체크 (굽은 선 두 개, 오른쪽 위로 살짝 벗어남)</summary>
+        static Geometry InkTick(Rect r) { string P(double x, double y) => FormattableString.Invariant($"{r.X + r.Width * x},{r.Y + r.Height * y}"); return StreamGeometry.Parse($"M{P(.22, .48)}C{P(.30, .56)} {P(.36, .66)} {P(.42, .76)}C{P(.52, .48)} {P(.70, .22)} {P(.98, .02)}"); }
         sealed class RowView : Control
         {
             readonly TList _l; ListBoxItem _i; public RowView(TList l) { _l = l; }
@@ -78,8 +80,8 @@ namespace NowKit.UI
             protected override void OnPointerPressed(PointerPressedEventArgs e) { if (_l.Checks && e.GetPosition(this).X < 38 && DataContext is TRow r) { r.Checked = !r.Checked; InvalidateVisual(); _l.CheckedChanged?.Invoke(); e.Handled = true; return; } base.OnPointerPressed(e); }
             public override void Render(DrawingContext c)
             {
-                if (DataContext is not TRow r) return; double h = Bounds.Height, x = 0; bool sel = _i?.IsSelected == true; c.FillRectangle(sel ? T.Marker : _i?.IsPointerOver == true ? T.Hover : T.Clear, new Rect(Bounds.Size)); if (sel) c.FillRectangle(T.Accent, new Rect(0, 4, 3, h - 8));
-                if (_l.Checks) { var b = new Rect(13, h / 2 - 8, 16, 16); c.DrawRectangle(r.Checked ? T.Accent : T.Input, new Pen(r.Checked ? T.Accent : T.InputBorder, 1.5), b, 4, 4); if (r.Checked) { var g = Ic.Get("check").g; using (c.PushTransform(Matrix.CreateScale(0.6, 0.6) * Matrix.CreateTranslation(b.X + 0.8, b.Y + 0.8))) c.DrawGeometry(null, new Pen(T.AccentText, 3, null, PenLineCap.Round, PenLineJoin.Round), g); } x = 38; }
+                if (DataContext is not TRow r) return; double h = Bounds.Height, x = 0; bool sel = _i?.IsSelected == true; c.FillRectangle(sel ? T.Marker : _i?.IsPointerOver == true ? T.Hover : T.Clear, new Rect(Bounds.Size)); if (T.Notebook) c.FillRectangle(T.Border, new Rect(8, h - 1, Math.Max(0, Bounds.Width - 16), 1)); if (sel) c.FillRectangle(T.Accent, new Rect(0, T.Notebook ? 0 : 4, 3, T.Notebook ? h : h - 8));
+                if (_l.Checks) { var b = new Rect(13, h / 2 - 8, 16, 16); c.DrawRectangle(r.Checked ? T.Accent : T.Input, new Pen(r.Checked ? T.Accent : T.InputBorder, 1.5), b, T.Notebook ? 2 : 4, T.Notebook ? 2 : 4); if (r.Checked && T.Notebook) { var q = new Pen(T.AccentText, 2.2, null, PenLineCap.Round, PenLineJoin.Round); c.DrawGeometry(null, q, InkTick(b)); } else if (r.Checked) { var g = Ic.Get("check").g; using (c.PushTransform(Matrix.CreateScale(0.6, 0.6) * Matrix.CreateTranslation(b.X + 0.8, b.Y + 0.8))) c.DrawGeometry(null, new Pen(T.AccentText, 3, null, PenLineCap.Round, PenLineJoin.Round), g); } x = 38; }
                 for (int i = 0; i < _l.Cols.Count; i++)
                 {
                     var col = _l.Cols[i]; double cw = i == _l.Cols.Count - 1 ? Math.Max(col.Width, Bounds.Width - x) : col.Width, tx = x + 12, tw = cw - 20;
@@ -103,7 +105,7 @@ namespace NowKit.UI
             protected override void OnPointerReleased(PointerReleasedEventArgs e) { _drag = -1; e.Pointer.Capture(null); }
             public override void Render(DrawingContext c)
             {
-                c.FillRectangle(T.Surface2, new Rect(Bounds.Size)); c.FillRectangle(T.Border, new Rect(0, Bounds.Height - 1, Bounds.Width, 1)); double x = -_l.ScrollX;
+                c.FillRectangle(T.Notebook ? T.Surface : T.Surface2, new Rect(Bounds.Size)); c.FillRectangle(T.Notebook ? T.InputBorder : T.Border, new Rect(0, Bounds.Height - 1, Bounds.Width, 1)); double x = -_l.ScrollX;
                 if (_l.Checks) { bool all = _l.Rows.Count > 0 && _l.Rows.All(r => r.Checked || r.Top); c.DrawRectangle(all ? T.Accent : T.Input, new Pen(all ? T.Accent : T.InputBorder, 1.5), new Rect(x + 13, 9, 16, 16), 4, 4); x += 38; }
                 for (int i = 0; i < _l.Cols.Count; i++)
                 {

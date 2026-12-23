@@ -1,5 +1,8 @@
 package com.namulabs.zipnow
 
+import com.namulabs.theme.NowThemes
+import com.namulabs.theme.ThemeIds
+import com.namulabs.theme.ThemeSettings
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -24,7 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 
 /**
- * 처음 설정: 모양 → 파일 접근 → 압축 → 커맨더 → 지우기 · 새 판 → 실험실 → 준비 완료.
+ * 처음 설정: 모양 → 파일 접근 → 지우기 · 새 버전 → 준비 완료. 나머지는 기본값이 맞고, 바꾸려면 설정에서.
  * 고르는 즉시 저장 (설정 화면과 같은 값). 아무것도 안 바꾸고 넘어가면 동작이 바뀌지 않는다.
  * 열자마자 '본 것' 으로 표시 → 중간에 나가도, 업데이트 뒤에도 다시 뜨지 않음. 설정 › 처음 설정 다시 로 언제든 다시.
  */
@@ -33,7 +36,7 @@ object Setup {
     /** 권한 화면 · 폴더 고르기에서 돌아오면 올려서 허용 상태를 다시 읽게 함 */
     var tick by mutableIntStateOf(0)
 
-    fun steps() = listOf(t("모양", "Look"), t("파일 접근", "File access"), t("압축", "Compression"), t("커맨더", "Files"), t("지우기 · 새 판", "Deleting · updates"), t("실험실", "Labs"), t("준비 완료", "All set"))
+    fun steps() = listOf(t("모양", "Look"), t("파일 접근", "File access"), t("지우기 · 새 버전", "Deleting · updates"), t("준비 완료", "All set"))
 
     fun start() {
         step = 0
@@ -50,8 +53,6 @@ internal fun SetupScreen(act: MainActivity) {
     val steps = Setup.steps()
     val step = Setup.step.coerceIn(0, steps.size - 1)
     val last = step == steps.size - 1
-    var sysAsk by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf<String?>(null) }
     BackHandler { if (step > 0) Setup.step = step - 1 else Setup.finish() }
     Page(t("처음 설정", "Setup"), t("${step + 1} / ${steps.size} 단계 · ", "Step ${step + 1} of ${steps.size} · ") + steps[step], { if (step > 0) Setup.step = step - 1 else Setup.finish() },
         actions = { if (!last) QuietButton(t("모두 건너뛰기", "Skip all")) { Setup.step = steps.size - 1 } },
@@ -63,14 +64,10 @@ internal fun SetupScreen(act: MainActivity) {
         when (step) {
             0 -> SetupLook()
             1 -> SetupAccess(act)
-            2 -> SetupCompress()
-            3 -> { FileSettings(); Hint(t("길게 눌러 고르고, 끌어서 다른 창에 놓으면 복사 · 이동합니다. 압축 파일은 폴더처럼 들어갑니다.", "Long-press to select, drag onto the other pane to copy or move. Archives open like folders.")) }
-            4 -> SetupBin()
-            5 -> { Hint(Labs.warning(), p.warn); Section(null) { Hint(t("모두 기본 꺼짐. 설정 › 실험실에서도 켜고 끌 수 있습니다.", "All off by default. Also in Settings › Labs.")); LabRows({ sysAsk = true }) { msg = it } } }
+            2 -> SetupBin()
             else -> SetupDone()
         }
     }
-    LabDialogs(sysAsk, msg, { sysAsk = false }) { msg = it }
 }
 
 @Composable
@@ -80,9 +77,9 @@ private fun SetupBin() {
         Hint(t("오래된 것 자동 비우기", "Empty old items automatically"))
         Chips(listOf(7, 30, 90, 0).map { it.toString() to if (it == 0) t("안 함", "Never") else t("${it}일 뒤", "After $it days") }, Cmd.binDays.toString()) { Cmd.binDays = it.toInt(); Cmd.save() }
     }
-    Section(t("새 판", "New versions")) {
-        OnOff(t("새 판이 나왔는지 하루 한 번 보기", "Look for a new version once a day"), null, Updater.auto) { Updater.saveAuto(it) }
-        OnOff(t("베타도 받기", "Get betas"), t("먼저 써 보는 판입니다. 버그가 있을 수 있습니다", "Early versions that may have bugs"), Updater.betas) { Updater.saveBetas(it) }
+    Section(t("새 버전", "New versions")) {
+        OnOff(t("새 버전이 나왔는지 하루 한 번 보기", "Look for a new version once a day"), null, Updater.auto) { Updater.saveAuto(it) }
+        OnOff(t("베타도 받기", "Get betas"), t("먼저 써 보는 버전입니다. 버그가 있을 수 있습니다", "Early versions that may have bugs"), Updater.betas) { Updater.saveBetas(it) }
     }
 }
 
@@ -93,7 +90,7 @@ private fun SetupLook() {
            "Welcome to ZipNow. Pick a few things and you're ready — if you change nothing, the current defaults stay as they are."), fontSize = 14.sp, color = p.text)
     Section(null) {
         SectionTitle(t("테마", "Theme"))
-        ThemePicker()
+        ThemeSettings()
         SectionTitle(t("언어", "Language"))
         Chips(listOf("auto" to t("자동", "Auto"), "ko" to "한국어", "en" to "English"), Prefs.lang) { Prefs.saveLang(it) }
         Hint(t("자동은 폰 언어를 따릅니다. 바꾸면 바로 적용됩니다.", "Auto follows the phone's language. Changes apply right away."))
@@ -150,35 +147,19 @@ private fun SetupAccess(act: MainActivity) {
 }
 
 @Composable
-private fun SetupCompress() {
-    Section(null) {
-        SectionTitle(t("기본 압축 형식", "Default format"))
-        Chips(Fmt.creatable.map { it.name to it.label }, Prefs.format.name) { Prefs.saveFormat(Fmt.valueOf(it)) }
-        Hint(fmtHint(Prefs.format))
-        SectionTitle(t("기본 압축 수준", "Default level"))
-        Chips(levelNames().mapIndexed { i, s -> i.toString() to s }, Prefs.level.toString()) { Prefs.saveLevel(it.toInt()) }
-    }
-    Hint(t("압축할 때마다 화면에서 형식 · 수준 · 암호를 바꿀 수 있습니다. 다른 앱에서 '공유 › ZipNow' 로 보내면 바로 압축합니다.",
-           "You can still change format, level and password each time you compress. Share files to ZipNow from any app to compress them right away."))
-}
-
-@Composable
 private fun SetupDone() {
     val p = LocalPal.current
     Text(t("다 됐습니다. 고른 내용은 설정에서 언제든 바꿀 수 있습니다.", "Done. You can change any of this in Settings at any time."), fontSize = 14.sp, color = p.text)
-    val theme = themeNames(null).firstOrNull { it.first == Prefs.theme }?.second ?: t("자동", "Auto")
+    val theme = ThemeIds.name(NowThemes.id, isKo())
     val lang = when (Prefs.lang) { "ko" -> "한국어"; "en" -> "English"; else -> t("자동", "Auto") }
     val access = if (Storage.allAccess) t("모든 파일 접근", "All files access") else t("저장소마다 폴더 하나 (또는 나중에)", "One folder per storage (or later)")
-    val sort = when (Cmd.sort) { Sort.DATE -> t("최근 바뀐 순", "Newest first"); Sort.SIZE -> t("큰 것부터", "Largest first"); Sort.EXT -> t("종류순", "By type"); else -> t("이름순", "By name") }
     Section(null) {
         SectionTitle(t("고른 내용", "Your choices"))
         listOf(
             t("모양", "Look") to "$theme · $lang",
             t("파일 접근", "File access") to access,
-            t("압축", "Compression") to Prefs.format.label + " · " + levelNames()[Prefs.level],
-            t("커맨더", "Files") to sort + if (Cmd.hidden) t(" · 숨김 파일 보기", " · hidden files shown") else "",
             t("지우기", "Deleting") to (if (Cmd.useBin) t("휴지통으로", "To the bin") else t("바로 완전히", "For good")) + if (Cmd.binDays > 0) t(" · ${Cmd.binDays}일 뒤 비움", " · emptied after ${Cmd.binDays} days") else "",
-            t("실험실", "Labs") to t("${Labs.all().count { Labs.on(it.id) }}개 켜짐", "${Labs.all().count { Labs.on(it.id) }} on"),
+            t("새 버전", "New versions") to if (Updater.auto) t("하루 한 번 보기", "Looks once a day") else t("직접 확인", "Only when you check"),
         ).forEach { (k, v) ->
             Row { Text(k, color = p.sub, fontSize = 13.sp, modifier = Modifier.width(110.dp)); Text(v, color = p.text, fontSize = 13.sp, modifier = Modifier.weight(1f)) }
         }

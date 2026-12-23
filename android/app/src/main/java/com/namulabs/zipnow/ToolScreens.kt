@@ -104,7 +104,7 @@ internal object SyncState {
     /** 줄마다 손으로 바꾼 것 */
     val over = mutableStateMapOf<String, SyncAct>()
     private var ctl: Ctl? = null
-    fun start(l: VPath, r: VPath) { left = l; right = r; rows = null; over.clear(); err = null; Ui.go(Scr.SYNC); compare() }
+    fun start(l: VPath, r: VPath) { left = l; right = r; rows = null; over.clear(); err = null; if (mode == SyncMode.BOTH && !Labs.on("syncBoth")) mode = SyncMode.TO_RIGHT; Ui.go(Scr.SYNC); compare() }
     fun stop() { ctl?.cancel(); running = false }
     fun compare() {
         val l = left ?: return; val r = right ?: return; stop(); val c = Ctl(); ctl = c; running = true; rows = null; over.clear(); err = null; looked = 0
@@ -136,7 +136,7 @@ internal fun SyncScreen() {
         dock = if (r + l + d == 0) null else ({ Dock(todo) { MainButton(t("이대로 맞추기", "Sync now"), icon = Icons.Outlined.Sync) { ask = true } } })) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf("①" to s.left, "②" to s.right).forEach { (n, x) -> Column(Modifier.weight(1f)) { Text("$n ${x?.let { Places.title(it) } ?: ""}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(x?.let { Places.show(it) } ?: "", fontSize = 11.sp, color = p.sub, maxLines = 2, overflow = TextOverflow.Ellipsis) } } }
-            Chips(listOf(SyncMode.TO_RIGHT.name to t("① → ② 보내기", "① → ② send"), SyncMode.TO_LEFT.name to t("① ← ② 가져오기", "① ← ② fetch"), SyncMode.BOTH.name to t("양쪽을 서로", "Both ways")), s.mode.name, wrap = false) { s.mode = SyncMode.valueOf(it); s.over.clear() }
+            Chips(listOf(SyncMode.TO_RIGHT.name to t("① → ② 보내기", "① → ② send"), SyncMode.TO_LEFT.name to t("① ← ② 가져오기", "① ← ② fetch"), SyncMode.BOTH.name to t("양쪽을 서로", "Both ways")).filter { it.first != SyncMode.BOTH.name || Labs.on("syncBoth") }, s.mode.name, wrap = false) { s.mode = SyncMode.valueOf(it); s.over.clear() }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (s.mode != SyncMode.BOTH) Chip(t("없는 것은 지워 똑같게", "Mirror (remove extras)"), s.mirror) { s.mirror = !s.mirror; s.over.clear() }
                 Chip(t("내용까지 비교", "Compare contents"), s.content) { s.content = !s.content; s.compare() }; Chip(t("숨김 파일도", "Hidden too"), s.hidden) { s.hidden = !s.hidden; s.compare() }; Chip(t("같은 것도 보기", "Show equal"), s.same) { s.same = !s.same }
@@ -187,7 +187,7 @@ internal fun RenameScreen() {
         val r = withContext(Dispatchers.IO) { runCatching { MultiRename.apply(dir, pairs) } }; busy = false; Cmd.tick++
         r.onSuccess { u -> if (keep) Cmd.saveUndos(listOf(Cmd.RenameUndo(dir.key, u, System.currentTimeMillis())) + Cmd.undos()); Cmd.panes.forEach { it.sel = emptySet() }; Cmd.say(t("${pairs.count { it.first != it.second }}개의 이름을 바꿨습니다", "${pairs.count { it.first != it.second }} renamed")); Ui.back() }.onFailure { s.err = Transfer.reason(it) + t(" (모두 원래 이름으로 돌려놓았습니다)", " (everything was put back)") } } }
     val form = @Composable { Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Input(s.name, { s.name = it }, Modifier.weight(2.4f), label = t("이름 틀", "Name pattern")); Input(s.ext, { s.ext = it }, Modifier.weight(1f), label = t("확장자", "Extension")) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Input(s.name, { s.name = it }, Modifier.weight(2.4f), label = t("새 이름", "Name pattern")); Input(s.ext, { s.ext = it }, Modifier.weight(1f), label = t("확장자", "Extension")) }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("[N]" to t("이름", "name"), "[C]" to t("번호", "number"), "[YMD]" to t("날짜", "date"), "[hms]" to t("시각", "time"), "[P]" to t("폴더", "folder"), "[N1-4]" to t("앞 4글자", "first 4")).forEach { (k, l) -> Chip("$k $l", false) { s.name += k } } }
         if ("[C]" in s.name || "[C]" in s.ext) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { val k = KeyboardOptions(keyboardType = KeyboardType.Number); Input(s.start, { s.start = it }, Modifier.weight(1f), label = t("시작", "Start"), keys = k); Input(s.step, { s.step = it }, Modifier.weight(1f), label = t("간격", "Step"), keys = k); Input(s.digits, { s.digits = it }, Modifier.weight(1f), label = t("자릿수", "Digits"), keys = k) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Input(s.find, { s.find = it }, Modifier.weight(1f), label = t("찾을 글자", "Find"), error = MultiRename.badRegex(rule)); Input(s.repl, { s.repl = it }, Modifier.weight(1f), label = t("바꿀 글자", "Replace with")) }

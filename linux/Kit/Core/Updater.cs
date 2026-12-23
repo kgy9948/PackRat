@@ -49,7 +49,7 @@ namespace NowKit
             var m = Regex.Match(tag ?? "", @"(\d+)\.(\d+)(?:\.(\d+))?"); return m.Success ? new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0) : null;
         }
         public static Version Current => Parse(Kit.Version) ?? new Version(0, 0, 0);
-        static string Why(Exception ex) => ex is TaskCanceledException or OperationCanceledException ? "응답 시간 초과" : ex.GetBaseException().Message;
+        static string Why(Exception ex) => Kit.Why(ex);
 
         /// <summary>릴리스 JSON (GitHub API 와 releases.json 이 같은 모양)</summary>
         public static ReleaseInfo Read(object rel, string repo)
@@ -207,7 +207,7 @@ namespace NowKit
                 Kit.Log("업데이트 설치함: " + Pending.VerText); try { File.Delete(PendingFile); } catch (IOException) { }
                 Pending = null; PendingFile = null; if (relaunch) Kit.RelaunchAfterExit(run); return true;
             }
-            catch (Exception ex) { LastError = ex.GetBaseException().Message; Kit.Log("업데이트 설치 실패: " + ex); return false; }
+            catch (Exception ex) { LastError = Kit.Why(ex); Kit.Log("업데이트 설치 실패: " + ex); return false; }
         }
 
         /// <summary>AppImage 바꿔 끼우기: 같은 폴더에 복사 → 검사 → 이름 바꾸기 한 번 (도는 중에도 안전). 파일 이름에 옛 버전이 있으면 새 버전으로 고침. 새 경로를 돌려줌</summary>
