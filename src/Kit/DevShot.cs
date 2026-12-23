@@ -27,10 +27,15 @@ namespace NowKit
             if (args.Contains("--flicker")) { Kit.ApplyTheme(); DevFlicker.OnScreen = args.Contains("--onscreen"); DevFlicker.Run(dir, only, () => make()); return; }   // 깜빡임 재기 (화면 밖)
             try
             {
-                foreach (var th in new[] { "light", "dark" })
+                // --themes claude-light,dark-plus:d7 (플러스는 : 뒤에 팔레트) · --size 1300x800 · --scale 150
+                string Opt(string n) { int i = Array.IndexOf(args, n); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+                if (Opt("--scale") is string sc) T.UiScale = T.ScaleOf(int.Parse(sc));
+                foreach (var th0 in (Opt("--themes") ?? "light,dark").Split(','))
                 {
-                    Kit.Set("theme", th); Kit.ApplyTheme();
+                    var th = th0.Split(':')[0]; if (th0.Contains(':')) Kit.SetPlusPalette(NowKit.Themes.Palette.Preset(th0.Split(':')[1]));
+                    Kit.Set("theme", th); Kit.ApplyTheme(); th = th0.Replace(':', '-');
                     var f = make();
+                    if (Opt("--size") is string sz) f.ClientSize = new Size(int.Parse(sz.Split('x')[0]), int.Parse(sz.Split('x')[1]));
                     f.StartPosition = FormStartPosition.Manual; f.Location = new Point(40, 40); f.TopMost = true;
                     f.Show(); Pump(600);
                     var keys = f.NavKeys().Where(k => only == null || only.Contains(k)).ToList();
@@ -69,10 +74,19 @@ namespace NowKit
             var r = Frame(f);
             using (var bmp = new Bitmap(r.Width, r.Height))
             {
+                // NOWKIT_SHOT_PRINT: 보이지 않는 데스크톱에서 돌릴 때 (화면 복사가 안 되므로 창에게 그려 달라고 함)
+                if (Environment.GetEnvironmentVariable("NOWKIT_SHOT_PRINT") != null)
+                    using (var full = new Bitmap(f.Width, f.Height))
+                    {
+                        using (var g = Graphics.FromImage(full)) { var dc = g.GetHdc(); PrintWindow(f.Handle, dc, 2); g.ReleaseHdc(dc); }
+                        using (var g = Graphics.FromImage(bmp)) g.DrawImage(full, f.Left - r.Left, f.Top - r.Top);
+                    }
+                else
                 using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(r.Location, Point.Empty, r.Size);
                 bmp.Save(path, ImageFormat.Png);
             }
         }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, int flags);
         // Windows 10 · 11 의 보이지 않는 크기 조절 테두리(그림자 영역)를 빼고 실제 창 테두리만
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int size);
         struct RECT { public int L, T, R, B; }

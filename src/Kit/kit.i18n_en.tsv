@@ -127,3 +127,97 @@ GitHub 요청 한도를 넘었습니다. 잠시 뒤 다시 확인하세요	GitHu
 {0} 안에서 바로 새 버전을 받아 설치합니다	Download and install new versions right inside {0}
 받아 둔 새 버전을 앱을 끝낼 때 자동 설치	Install the downloaded update when the app exits
 앱을 켤 때 부팅 애니메이션 보기	Play the startup animation when the app opens
+# 테마 · 팔레트
+라이트 플러스	Light Plus
+다크 플러스	Dark Plus
+클로드 에디션 라이트	Claude Edition light
+클로드 에디션 다크	Claude Edition dark
+밝을 때	When light
+어두울 때	When dark
+밝은 팔레트	Light palette
+어두운 팔레트	Dark palette
+팔레트	Palette
+Windows 의 밝은/어두운 모드를 따라 위에서 고른 두 테마를 오갑니다.	Follows the Windows light/dark mode and switches between the two themes chosen above.
+내가 고르거나 만든 팔레트로 칠합니다. 팔레트는 공유 코드로 다른 Now 앱과 폰에 옮길 수 있습니다.	Painted with a palette you pick or make. A share code carries it to other Now apps and your phone.
+공책처럼 읽히는 배치입니다. 메뉴는 왼쪽 여백에, 주 버튼은 아래 가운데에 모입니다.	Laid out like a notebook: the menu sits in the left margin and the main buttons gather at the bottom centre.
+언제나 이 테마를 씁니다. '자동' 을 고르면 Windows 밝기를 따라갑니다.	Always uses this theme. Choose Auto to follow the Windows mode.
+심플 테마로 돌아가기	Back to the simple theme
+창 바탕	Window
+칸 바탕	Surface
+칸 바탕 2	Surface 2
+선	Line
+글자	Text
+보조 글자	Secondary text
+포인트	Accent
+포인트 위 글자	Text on accent
+두 번째 포인트	Second accent
+좋음	Good
+주의	Warning
+위험	Danger
+밝은 쪽	Light
+어두운 쪽	Dark
+복제	Duplicate
+이름 바꾸기	Rename
+위로	Move up
+아래로	Move down
+지우기	Delete
+한 가지 색으로	From one colour
+사진에서	From a picture
+무작위	Random
+되돌리기	Undo
+읽히게 고치기	Make readable
+색 코드	Colour code
+색상환	Colour wheel
+모서리	Corners
+글자 크기	Text size
+간격	Spacing
+촘촘	Tight
+보통	Normal
+넉넉	Roomy
+버튼에 두 색 섞기	Blend two colours on buttons
+공유	Share
+가져오기	Import
+이 팔레트 쓰기	Use this palette
+저장	Save
+'{0}' 이(가) '{1}' 위에서 잘 안 보입니다 (대비 {2}, {3} 이상 필요)	"{0}" is hard to see on "{1}" (contrast {2}, needs {3} or more)
+외 {0}곳	and {0} more
+저장하지 않은 팔레트가 있습니다.	This palette is not saved.
+버리기	Discard
+계속 고치기	Keep editing
+팔레트 이름을 정해 주세요.	Name this palette.
+팔레트 저장	Save palette
+팔레트는 {0}개까지 저장할 수 있습니다. 안 쓰는 것을 지워 주세요.	You can keep up to {0} palettes. Delete one you no longer use.
+팔레트를 저장하지 못했습니다. 디스크 공간과 폴더 권한을 확인해 주세요.	Could not save the palette. Check free disk space and folder permissions.
+내 팔레트	My palette
+내 팔레트 ({0}/{1})	My palettes ({0}/{1})
+기본 팔레트	Ready palettes
+복제하거나 색을 바꾸면 여기에 생깁니다	Duplicate one or change a colour to add yours here
+기본 팔레트는 그대로 두고, 복제한 뒤에 바꿀 수 있습니다.	Ready palettes stay as they are. Duplicate one to change it.
+새 이름	New name
+'{0}' 팔레트를 지울까요? 이 팔레트를 쓰는 다른 Now 앱은 지금 색을 그대로 유지합니다.	Delete the palette "{0}"? Other Now apps that use it keep their current colours.
+색 하나를 고르면 바탕 · 글자 · 버튼 색을 어울리게 만듭니다.	Pick one colour and the background, text and button colours are made to match.
+만들기	Create
+바탕에 색 입히기	Tint the background
+사진	Pictures
+이 사진을 열지 못했습니다. PNG 나 JPG 로 바꿔서 다시 해 보세요.	Could not open this picture. Convert it to PNG or JPG and try again.
+사진에서 찾은 색입니다. 포인트로 쓸 색을 고르세요.	Colours found in the picture. Choose one as the accent.
+팔레트 공유	Share palette
+이 코드를 다른 Now 앱(PC · Linux · Android)의 '가져오기' 에 붙여 넣으면 같은 팔레트가 됩니다.	Paste this code into "Import" in another Now app (PC, Linux, Android) to get the same palette.
+코드 복사	Copy code
+파일로 저장	Save as file
+클립보드를 쓸 수 없습니다. 잠시 뒤에 다시 해 보세요.	The clipboard is busy. Try again in a moment.
+Now 팔레트	Now palette
+팔레트 가져오기	Import palette
+NOWP1. 로 시작하는 공유 코드를 붙여 넣거나 .nowpalette 파일을 여세요.	Paste a share code that starts with NOWP1. or open a .nowpalette file.
+파일 열기	Open file
+팔레트 코드가 아니거나 중간이 잘렸습니다. 코드를 처음부터 끝까지 다시 복사해 주세요.	This is not a palette code, or part of it is missing. Copy the whole code again.
+홈	Home
+목록	List
+미리 보기	Preview
+이 앱의 버튼과 글자가 이렇게 보입니다	Buttons and text in this app will look like this
+켜짐	On
+꺼짐	Off
+입력 칸	Text box
+고르기	Choose
+하나	One
+둘	Two

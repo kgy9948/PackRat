@@ -41,7 +41,7 @@ namespace ZipNow
                 g.DrawLine(pen, cx - s / 2, top + s / 3, cx, top + s / 3 + s / 5); g.DrawLine(pen, cx, top + s / 3 + s / 5, cx + s / 2, top + s / 3);
                 g.DrawLine(pen, cx, top - s / 6, cx, top + s / 2); g.DrawLine(pen, cx - s / 6, top + s / 3, cx, top + s / 2); g.DrawLine(pen, cx + s / 6, top + s / 3, cx, top + s / 2);
             }
-            var tr = new Rectangle(0, top + s + T.Dpi(18), Width, T.Dpi(30));
+            var tr = new Rectangle(0, top + s + T.Dpi(18), Width, Math.Max(T.Dpi(30), t.Header.Height + T.Dpi(2)));
             TextRenderer.DrawText(g, I18n.T(Title), t.Header, tr, t.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             TextRenderer.DrawText(g, I18n.T(Hint), t.Font, new Rectangle(T.Dpi(20), tr.Bottom + T.Dpi(4), Width - T.Dpi(40), T.Dpi(44)), t.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
         }
@@ -56,8 +56,8 @@ namespace ZipNow
         public MainForm(string open) : base(1060, 720)
         {
             if (open != null) _pendingOpen = open;
-            AddFillPage("browse", "압축 파일", "", BuildBrowse);
-            AddPage("home", "압축 · 풀기", "", BuildHome);
+            AddFillPage("browse", "압축 파일", "\uF012", BuildBrowse);
+            AddPage("home", "압축 · 풀기", "\uE7B8", BuildHome);
             ExtraSettings = BuildMore;
             AddSettingsPage();
             AllowDrop = true;
@@ -179,7 +179,7 @@ namespace ZipNow
             var b1 = new TButton("파일 고르기…", BtnKind.Normal, ""); b1.Click += (s, e) => PickFiles();
             var b2 = new TButton("폴더 고르기…", BtnKind.Normal, ""); b2.Click += (s, e) => PickFolder();
             var b3 = new TButton("압축 파일 열기…", BtnKind.Primary, ""); b3.Click += (s, e) => PickArchive();
-            var row = L.Row(b3, b1, b2); row.Margin = new Padding(0, 0, 0, T.Dpi(12));
+            var row = Actions(b3, b1, b2); row.Margin = new Padding(0, 0, 0, T.Dpi(12));
             f.Controls.Add(row);
 
             var c = new TCard("압축 설정", "끌어다 놓거나 탐색기 메뉴로 압축할 때 씁니다");
@@ -356,7 +356,7 @@ namespace ZipNow
             tframe.Controls.Add(tree); split.Panel1.Controls.Add(tframe);
 
             var list = new TList { Sortable = true, AllowDrop = true };
-            list.Col("이름", 250).Col("크기", 90, 1).Col("압축 크기", 90, 1).Col("비율", 56, 1).Col("수정한 날짜", 130);
+            list.Col("이름", 250).Col("크기", 90, 1).Col("압축 크기", 90, 1).Col("비율", 64, 1).Col("수정한 날짜", 130);
             list.SetRowHeight(28);
             list.IconPainter = (g, r, row) => { if (row.Tag is DirTag) Glyph.Folder(g, r); else if (row.Tag is ZEntry z) Glyph.File(g, r, z.Name); };
             var frame = new Panel { Dock = DockStyle.Fill, BackColor = t.Border, Padding = new Padding(1) };

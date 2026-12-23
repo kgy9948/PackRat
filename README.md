@@ -62,7 +62,7 @@ zipnow formats
 | LauncherNow 실행 버튼 | O |
 | LauncherNow 관리 · 업데이트 | O · O |
 | 앱 자체 자동 업데이트 | O |
-| 추가 테마 · 클로드 에디션 | X · X |
+| 추가 테마 · 클로드 에디션 | O · O |
 | CLI | O |
 
 ## 빌드
@@ -71,6 +71,8 @@ zipnow formats
 
 ## English
 ZipNow is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It can convert between formats, leave out names by pattern, verify right after compressing and optionally move originals to the Recycle Bin, plus opt-in Labs features (auto-extract downloads, store-by-content, nested extraction, Ctrl+V to compress). It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. A short, skippable first-run setup wizard (also in Settings › Run setup again) walks through look, Explorer integration, updates, compression, extraction and Labs. Windows 10/11.
+
+Themes: Auto, Simple light/dark, Light Plus / Dark Plus with palettes you can make and share, and Claude Edition light/dark with its own layout.
 
 **Linux (beta)**: x64 and arm64 as AppImage, deb, rpm, pacman package and tar.gz. Same ZIP engine and CLI, keeps permissions, symlinks and hard links, right-click menus for GNOME Files, Nemo, Caja, Dolphin, Thunar and PCManFM (Settings). Other formats use the system libarchive, with a built-in fallback for 7z, rar and tar.*.
 

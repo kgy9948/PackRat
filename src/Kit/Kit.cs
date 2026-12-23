@@ -13,6 +13,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using NowKit.Themes;
 using NowKit.UI;
 
 namespace NowKit
@@ -21,6 +22,9 @@ namespace NowKit
     public sealed class AppMeta
     {
         public string Name, Repo, DescKo, DescEn;
+        /// <summary>화면에 보이는 이름 (띄어쓰기가 있는 앱. 기본 = Name) · 라이선스</summary>
+        public string Title { get => _title ?? Name; set => _title = value; } string _title;
+        public string License = "MIT";
         public Color Brand;
         public bool NeedsAdmin, ExtraThemes, Cli, SelfUpdate = true;
         /// <summary>업데이트 창에 나오는 이 앱만의 안내 (업데이트하는 동안 무엇이 멈추는지 · 언제 하면 좋은지)</summary>
@@ -186,17 +190,42 @@ namespace NowKit
                 catch { return false; }
             }
         }
-        /// <summary>고를 수 있는 테마 이름: auto, light, dark (+ 추가 테마 이름)</summary>
-        public static string[] ThemeChoices => new[] { "auto", "light", "dark" }.Concat(Meta.ExtraThemes ? Theme.All.Skip(2).Select(t => t.Name) : new string[0]).ToArray();
-        public static string ThemeLabel(string k) => k == "auto" ? "자동 (Windows 따라감)" : k == "light" ? "심플 라이트" : k == "dark" ? "심플 다크" : k;
-        public static void ApplyTheme()
+        /// <summary>고를 수 있는 테마 이름: auto, light, dark, light-plus, dark-plus, claude-light, claude-dark (+ 추가 테마 이름)</summary>
+        public static string[] ThemeChoices => ThemeIds.All.Concat(Meta.ExtraThemes ? Theme.All.Skip(2).Select(t => t.Name) : new string[0]).ToArray();
+        public static string ThemeLabel(string k) => k == "auto" ? "자동 (Windows 따라감)" : ThemeIds.Ko(k);
+        /// <summary>자동일 때 밝은 쪽 / 어두운 쪽으로 고를 수 있는 테마</summary>
+        public static string[] SideChoices(bool dark) => (dark ? ThemeIds.DarkSide : ThemeIds.LightSide).Concat(Meta.ExtraThemes ? Theme.All.Skip(2).Where(t => t.Dark == dark).Select(t => t.Name) : new string[0]).ToArray();
+        public static string SideKey(bool dark) => dark ? "theme.auto.dark" : "theme.auto.light";
+        /// <summary>지금 실제로 쓸 테마 이름 (자동이면 Windows 밝기에 맞춰 고른 쪽)</summary>
+        public static string ThemeNow
         {
-            string p = Get("theme", "auto");
+            get
+            {
+                string p = ThemeIds.Canon(Get("theme", "auto")); if (p != "auto" && ThemeChoices.Contains(p)) return p;
+                bool d = SystemDark; string s = ThemeIds.Canon(Get(SideKey(d), "")); return SideChoices(d).Contains(s) ? s : d ? "dark" : "light";
+            }
+        }
+        // 플러스 팔레트: 모든 Now 앱이 한 파일을 같이 쓰고 (포터블은 자기 폴더), 무엇을 쓸지는 앱마다 따로
+        public static PaletteBook Palettes => _book ?? (_book = new PaletteBook(Portable ? Path.Combine(DataDir, "palettes.json") : PaletteBook.SharedPath)); static PaletteBook _book;
+        static string PlusKey(bool dark) => dark ? "theme.plus.dark" : "theme.plus.light";
+        /// <summary>이 앱의 라이트/다크 플러스가 쓰는 팔레트 (지워졌으면 이 앱이 기억해 둔 것)</summary>
+        public static Palette PlusPalette(bool dark)
+        {
+            string id = Get(PlusKey(dark), dark ? "d3" : "l3"); var p = Palettes.Find(id); if (p != null && p.Dark == dark) return p;
+            p = Palette.FromCode(Get(PlusKey(dark) + ".code")); if (p != null && p.Dark == dark) return p;
+            return Palette.Preset(dark ? "d3" : "l3");
+        }
+        public static void SetPlusPalette(Palette p) { Set(PlusKey(p.Dark), p.Id); Set(PlusKey(p.Dark) + ".code", p.BuiltIn ? null : p.ToCode()); }
+        /// <summary>이름으로 테마 만들기 (설정은 바꾸지 않음)</summary>
+        public static Theme MakeTheme(string p)
+        {
+            p = ThemeIds.Canon(p);
             Theme b;
+            if (ThemeIds.IsPlus(p)) return Theme.FromPalette(PlusPalette(p == "dark-plus"));
+            if (ThemeIds.IsClaude(p)) return Theme.ClaudeEdition(p == "claude-dark");
             if (p == "light") b = Theme.All[0];
             else if (p == "dark") b = Theme.All[1];
-            else if (Meta.ExtraThemes && Theme.All.Skip(2).FirstOrDefault(x => x.Name == p) is Theme x2) b = x2;
-            else b = SystemDark ? Theme.All[1] : Theme.All[0];
+            else b = Theme.All.FirstOrDefault(x => x.Name == p) ?? Theme.All[SystemDark ? 1 : 0];
             var t = b.Clone();
             if (t.Chrome == Chrome.Modern)
             {
@@ -208,8 +237,10 @@ namespace NowKit
                 t.SidebarSelText = t.Dark ? Color.White : Mix(c, Color.Black, 0.15);
                 t.AccentText = Luma(t.Accent) > 0.62 ? Color.Black : Color.White;
             }
-            T.Cur = t;
+            t.Accent2 = t.Accent; t.Ctl = t.SubText; t.Marker = Mix(t.Surface, t.Accent, t.Dark ? 0.30 : 0.16);
+            return t;
         }
+        public static void ApplyTheme() => T.Cur = MakeTheme(ThemeNow);
         public static Color Mix(Color a, Color b, double k) => Color.FromArgb((int)(a.R + (b.R - a.R) * k), (int)(a.G + (b.G - a.G) * k), (int)(a.B + (b.B - a.B) * k));
         public static double Luma(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
 
@@ -325,7 +356,7 @@ namespace NowKit
         {
             if (IsAdmin) return false;
             if (RelaunchElevated(JoinArgs(args))) return true;
-            Dialogs.Error(null, Meta.Name + " 은(는) 저장 장치 · 메모리 · 시스템 설정을 다루기 때문에 관리자 권한이 필요합니다.\n권한 요청(UAC)을 허용해야 실행할 수 있습니다.");
+            Dialogs.Error(null, Meta.Title + " 은(는) 저장 장치 · 메모리 · 시스템 설정을 다루기 때문에 관리자 권한이 필요합니다.\n권한 요청(UAC)을 허용해야 실행할 수 있습니다.");
             return true;
         }
     }

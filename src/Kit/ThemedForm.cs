@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using NowKit.Themes;
 
 namespace NowKit.UI
 {
@@ -41,6 +42,7 @@ namespace NowKit.UI
             I18n.Apply(this);
             NoFlicker.CloakUntilPainted(this);   // 처음 뜰 때 검은 화면 · 반쯤 그린 모습 안 보이게
             var t = T.Cur;
+            T.DpiScale = T.FormScale(this);   // 첫 창도 제목 표시줄 높이가 화면 배율을 따르게
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.Sizable;
             DoubleBuffered = true;
@@ -469,12 +471,101 @@ namespace NowKit.UI
         public TNav()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            Width = T.Dpi(196);
+            Width = T.Dpi(T.Cur.Claude ? ClaudeLook.Margin + ClaudeLook.TabOver : 196);
             Font = T.Cur.Font;
             Cursor = Cursors.Hand;
         }
 
-        public string SelectedKey { get => _sel; set { _sel = value; Invalidate(); } }
+        public string SelectedKey { get => _sel; set { bool moved = _sel != null && value != _sel; _sel = value; if (T.Cur.Claude) SlideTab(moved); Invalidate(); } }
+
+        // ── 클로드 에디션: 공책의 여백 (아이콘 위 · 작은 글자 아래, 고른 쪽은 줄을 넘어 본문에 닿는 점토색 책갈피) ──
+        int _line, _scroll; List<Rectangle> _cells; bool _overflow; int _cellsFor = -1, _fitFor = -1;
+        float _tabY = float.NaN, _tabH, _fromY, _fromH; int _t0; System.Windows.Forms.Timer _slide;
+        static readonly TextFormatFlags LabelFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+        /// <summary>여백 폭: 가장 긴 낱말이 들어가게 72~96</summary>
+        void FitMargin()
+        {
+            int w = 0; foreach (var it in Items) if (!string.IsNullOrEmpty(it.Text)) foreach (var word in I18n.T(it.Text).Split(' ')) w = Math.Max(w, TextRenderer.MeasureText(word, T.Cur.Small, Size.Empty, TextFormatFlags.NoPadding).Width);
+            _line = Math.Max(T.Dpi(ClaudeLook.Margin), Math.Min(T.Dpi(ClaudeLook.MarginMax), w + T.Dpi(16))); int full = _line + T.Dpi(ClaudeLook.TabOver); if (Width != full) Width = full;
+        }
+        int LabelH(string text)
+        {
+            var f = T.Cur.Small; int one = TextRenderer.MeasureText("가", f, Size.Empty, TextFormatFlags.NoPadding).Height; text = I18n.T(text);
+            return text.IndexOf('\n') < 0 && TextRenderer.MeasureText(text, f, Size.Empty, TextFormatFlags.NoPadding).Width <= _line - T.Dpi(6) ? one : one * 2;
+        }
+        int FooterH => string.IsNullOrEmpty(Footer) ? T.Dpi(8) : T.Cur.Small.Height * 3 + T.Dpi(12);
+        void Cells()
+        {
+            int key = Height * 31 + Items.Count * 7919 + (int)(T.DpiScale * 100) + (_scroll << 20); if (_cells != null && _cellsFor == key) return;
+            if (_fitFor != Items.Count) { _fitFor = Items.Count; FitMargin(); } _cellsFor = key; _cells = new List<Rectangle>(); var t = T.Cur; int icon = T.Dpi(22), avail = Height - FooterH;
+            foreach (int gap in new[] { 9, 5, 2 })   // 창이 낮으면 간격부터 줄이고, 그래도 넘치면 굴림
+            {
+                _cells.Clear(); int y = T.Dpi(6);
+                foreach (var it in Items)
+                {
+                    int h = it.Separator ? (string.IsNullOrEmpty(it.Text) ? T.Dpi(gap * 2 - 1) : t.Small.Height + T.Dpi(gap + 4))
+                        : T.Dpi(gap) * 2 + icon + LabelH(it.Text);
+                    _cells.Add(new Rectangle(0, y, _line, h)); y += h + (it.Separator ? 0 : T.Dpi(2));
+                }
+                _overflow = y > avail; if (!_overflow) { _scroll = 0; break; }
+                if (gap == 2) { _scroll = Math.Max(0, Math.Min(_scroll, y - avail + T.Dpi(4))); for (int i = 0; i < _cells.Count; i++) { var r = _cells[i]; r.Y -= _scroll; _cells[i] = r; } }
+            }
+        }
+        protected override void OnMouseWheel(MouseEventArgs e) { base.OnMouseWheel(e); if (!T.Cur.Claude || !_overflow) return; _scroll = Math.Max(0, _scroll - Math.Sign(e.Delta) * T.Dpi(48)); _cells = null; Cells(); SlideTab(false); Invalidate(); }
+        protected override void OnResize(EventArgs e) { base.OnResize(e); if (T.Cur.Claude) { _cells = null; SlideTab(false); } }
+        void SlideTab(bool animate)
+        {
+            int i = Items.FindIndex(x => !x.Separator && x.Key == _sel); if (i < 0 || Height <= 0) { _tabY = float.NaN; return; }
+            Cells(); var r = _cells[i];
+            if (_overflow && (r.Y < 0 || r.Bottom > Height - FooterH)) { _scroll = Math.Max(0, _scroll + (r.Y < 0 ? r.Y - T.Dpi(6) : r.Bottom - (Height - FooterH) + T.Dpi(6))); _cells = null; Cells(); r = _cells[i]; }
+            if (!animate || float.IsNaN(_tabY) || !Visible || DevShot.On || !T.Motion) { _slide?.Stop(); _tabY = r.Y; _tabH = r.Height; return; }
+            _fromY = _tabY; _fromH = _tabH; _t0 = Environment.TickCount;
+            if (_slide == null) { _slide = new System.Windows.Forms.Timer { Interval = 15 }; _slide.Tick += (s, e) => SlideStep(); Disposed += (s, e) => _slide.Dispose(); }
+            _slide.Start();
+        }
+        void SlideStep()
+        {
+            int i = Items.FindIndex(x => !x.Separator && x.Key == _sel); if (i < 0) { _slide.Stop(); return; } Cells(); var r = _cells[i];
+            float k = Math.Min(1, (Environment.TickCount - _t0) / (float)ClaudeLook.TabMs), q = 1 - (1 - k) * (1 - k) * (1 - k);
+            _tabY = _fromY + (r.Y - _fromY) * q; _tabH = _fromH + (r.Height - _fromH) * q; if (k >= 1) _slide.Stop(); Invalidate();
+        }
+        void PaintMargin(Graphics g)
+        {
+            var t = T.Cur; Cells(); if (float.IsNaN(_tabY)) SlideTab(false);
+            using (var b = new SolidBrush(t.Window)) g.FillRectangle(b, ClientRectangle);
+            using (var b = new SolidBrush(t.Border)) g.FillRectangle(b, _line, 0, Math.Max(1, (int)T.DpiScale), Height);
+            if (!float.IsNaN(_tabY))
+                using (var p = Theme.RoundRect(new RectangleF(T.Dpi(5), _tabY, _line + T.Dpi(ClaudeLook.TabOver) - T.Dpi(5) - 1, _tabH), T.Dpi(ClaudeLook.TabRadius))) using (var b = new SolidBrush(t.Accent)) g.FillPath(b, p);
+            int icon = T.Dpi(22);
+            using (var f = new Font("Segoe MDL2 Assets", T.Pt(12.5f)))
+                for (int i = 0; i < Items.Count; i++)
+                {
+                    var it = Items[i]; var r = _cells[i]; if (r.Bottom < 0 || r.Y > Height - FooterH) continue;
+                    if (it.Separator)
+                    {
+                        if (string.IsNullOrEmpty(it.Text)) using (var b = new SolidBrush(t.Border)) g.FillRectangle(b, T.Dpi(20), r.Y + r.Height / 2, _line - T.Dpi(40), Math.Max(1, (int)T.DpiScale));
+                        else TextRenderer.DrawText(g, I18n.T(it.Text), t.Small, new Rectangle(T.Dpi(2), r.Y, _line - T.Dpi(4), r.Height - T.Dpi(2)), Theme.Mix(t.SubText, t.Window, 0.12f), TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                        continue;
+                    }
+                    bool sel = it.Key == _sel, hov = i == _hover && !sel; int two = LabelH(it.Text), top = r.Y + (r.Height - icon - two) / 2;
+                    if (hov) using (var p = Theme.RoundRect(new RectangleF(T.Dpi(5), r.Y, _line - T.Dpi(10), r.Height), T.Dpi(ClaudeLook.TabRadius))) using (var b = new SolidBrush(t.Surface2)) g.FillPath(b, p);
+                    Color fg = sel ? t.AccentText : hov ? t.Text : t.SubText; int cx = sel ? T.Dpi(ClaudeLook.TabOver) / 2 : 0;
+                    TextRenderer.DrawText(g, I18n.T(it.Icon), f, new Rectangle(cx, top, _line, icon), fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    TextRenderer.DrawText(g, I18n.T(it.Text), t.Small, new Rectangle(T.Dpi(3) + cx, top + icon, _line - T.Dpi(6), two + 1), fg, LabelFlags);
+                }
+            if (_overflow)
+            {
+                // 아래에 더 있음을 알림
+                int last = _cells[_cells.Count - 1].Bottom; float y = Height - FooterH - T.Dpi(4), c = _line / 2f, s = T.Dpi(4);
+                using (var b = new SolidBrush(t.Window)) g.FillRectangle(b, 0, Height - FooterH, _line, FooterH);
+                if (last > Height - FooterH) using (var pen = new Pen(t.SubText, 1.4f * T.DpiScale)) g.DrawLines(pen, new[] { new PointF(c - s, y - s / 2), new PointF(c, y + s / 2), new PointF(c + s, y - s / 2) });
+            }
+            if (!string.IsNullOrEmpty(Footer))
+            {
+                string ft = I18n.T(Footer), own = (Kit.Meta?.Title ?? "") + " "; if (ft.StartsWith(own)) ft = ft.Substring(own.Length);
+                TextRenderer.DrawText(g, ft, t.Small, new Rectangle(T.Dpi(2), Height - FooterH, _line - T.Dpi(4), FooterH - T.Dpi(6)), FooterColor.IsEmpty ? t.SubText : FooterColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            }
+        }
 
         int BaseItemH => T.Fh(T.Cur.Chrome == Chrome.XP || T.Cur.Chrome == Chrome.Win7 ? 30 : 38);
         int Top0 => T.Dpi(T.Cur.Chrome == Chrome.XP ? 12 : 10);
@@ -484,30 +575,35 @@ namespace NowKit.UI
             get
             {
                 int seps = Items.FindAll(x => x.Separator).Count, n = Items.Count - seps;
-                return Height > 0 && Top0 + seps * T.Dpi(14) + n * (BaseItemH + T.Dpi(2)) > Height - T.Fh(58);
+                return Height > 0 && Top0 + SepSum + n * (BaseItemH + T.Dpi(2)) > Height - T.Fh(58);
             }
         }
         int SepH => Tight ? T.Dpi(7) : T.Dpi(14);
+        /// <summary>구분선에 글자가 있으면 구역 이름 (좁아도 읽히게 글자 높이만큼)</summary>
+        int SepHeight(Item it) => string.IsNullOrEmpty(it.Text) ? SepH : T.Cur.Small.Height + (Tight ? T.Dpi(8) : T.Dpi(16));
+        int SepSum { get { int s = 0; foreach (var x in Items) if (x.Separator) s += SepHeightLoose(x); return s; } }
+        static int SepHeightLoose(Item it) => string.IsNullOrEmpty(it.Text) ? T.Dpi(14) : T.Cur.Small.Height + T.Dpi(16);
         int ItemH
         {
             get
             {
                 if (!Tight) return BaseItemH;
-                int seps = Items.FindAll(x => x.Separator).Count, n = Math.Max(1, Items.Count - seps);
-                int avail = Height - T.Fh(58) - Top0 - seps * SepH - n * T.Dpi(2);
+                int n = Math.Max(1, Items.FindAll(x => !x.Separator).Count);
+                int avail = Height - T.Fh(58) - Top0 - n * T.Dpi(2); foreach (var x in Items) if (x.Separator) avail -= SepHeight(x);
                 return Math.Max(T.Cur.Font.Height + T.Dpi(4), Math.Min(BaseItemH, avail / n));
             }
         }
 
         Rectangle ItemRect(int i)
         {
-            int y = Top0, h = ItemH, sh = SepH;
-            for (int k = 0; k < i; k++) y += Items[k].Separator ? sh : h + T.Dpi(2);
-            return new Rectangle(T.Dpi(8), y, Width - T.Dpi(16), Items[i].Separator ? sh : h);
+            int y = Top0, h = ItemH;
+            for (int k = 0; k < i; k++) y += Items[k].Separator ? SepHeight(Items[k]) : h + T.Dpi(2);
+            return new Rectangle(T.Dpi(8), y, Width - T.Dpi(16), Items[i].Separator ? SepHeight(Items[i]) : h);
         }
 
         int HitIndex(Point p)
         {
+            if (T.Cur.Claude) { Cells(); for (int i = 0; i < Items.Count; i++) if (!Items[i].Separator && _cells[i].Contains(p) && p.Y < Height - FooterH) return i; return -1; }
             for (int i = 0; i < Items.Count; i++) if (!Items[i].Separator && ItemRect(i).Contains(p)) return i;
             return -1;
         }
@@ -517,7 +613,7 @@ namespace NowKit.UI
         protected override void OnMouseDown(MouseEventArgs e)
         {
             int h = HitIndex(e.Location);
-            if (h >= 0) { _sel = Items[h].Key; Invalidate(); Selected?.Invoke(_sel); }
+            if (h >= 0) { SelectedKey = Items[h].Key; Selected?.Invoke(_sel); }
             base.OnMouseDown(e);
         }
 
@@ -525,6 +621,7 @@ namespace NowKit.UI
         {
             var t = T.Cur; var g = e.Graphics;
             Theme.HQ(g);
+            if (t.Claude) { PaintMargin(g); return; }
             using (var b = new LinearGradientBrush(new Rectangle(0, 0, Width, Math.Max(1, Height)), t.Sidebar, t.Sidebar2, LinearGradientMode.Vertical)) g.FillRectangle(b, ClientRectangle);
             if (t.Chrome == Chrome.Win7) using (var pen = new Pen(Color.FromArgb(200, 214, 232))) g.DrawLine(pen, Width - 1, 0, Width - 1, Height);
             if (t.Chrome == Chrome.Modern || t.Chrome == Chrome.Mac || t.Chrome == Chrome.Ubuntu) using (var pen = new Pen(t.Border)) g.DrawLine(pen, Width - 1, 0, Width - 1, Height);
@@ -535,6 +632,12 @@ namespace NowKit.UI
                 {
                     var it = Items[i];
                     var r = ItemRect(i);
+                    if (it.Separator && !string.IsNullOrEmpty(it.Text))
+                    {
+                        var hc = Color.FromArgb((t.SidebarText.R * 6 + t.Sidebar.R * 4) / 10, (t.SidebarText.G * 6 + t.Sidebar.G * 4) / 10, (t.SidebarText.B * 6 + t.Sidebar.B * 4) / 10);
+                        TextRenderer.DrawText(g, I18n.T(it.Text), t.Small, new Rectangle(r.X + T.Dpi(8), r.Y, r.Width - T.Dpi(12), r.Height - T.Dpi(2)), hc, TextFormatFlags.Left | TextFormatFlags.Bottom | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                        continue;
+                    }
                     if (it.Separator)
                     {
                         using (var pen = new Pen(t.Chrome == Chrome.XP ? Color.FromArgb(120, 255, 255, 255) : t.Border)) g.DrawLine(pen, r.X + T.Dpi(8), r.Y + r.Height / 2, r.Right - T.Dpi(8), r.Y + r.Height / 2);
@@ -574,10 +677,11 @@ namespace NowKit.UI
                             if (sel || hov) using (var p = Theme.RoundRect(rf, 6)) using (var b = new SolidBrush(sel ? t.SidebarSel : t.Hover)) g.FillPath(b, p);
                             break;
                         default:
-                            if (sel || hov) using (var p = Theme.RoundRect(rf, 8)) using (var b = new SolidBrush(sel ? t.SidebarSel : t.Hover)) g.FillPath(b, p);
+                            if (sel && t.Gradient) { using (var p = Theme.RoundRect(rf, t.Radius)) using (var b = new LinearGradientBrush(new RectangleF(rf.X - 1, rf.Y - 1, rf.Width + 2, rf.Height + 2), t.Accent, t.Accent2, 12f)) g.FillPath(b, p); fg = t.AccentText; }
+                            else if (sel || hov) using (var p = Theme.RoundRect(rf, t.Pal != null ? t.Radius : 8)) using (var b = new SolidBrush(sel ? t.SidebarSel : t.Hover)) g.FillPath(b, p);
                             break;
                     }
-                    Color ic = sel && t.Chrome == Chrome.Modern ? t.Accent : sel && t.Chrome == Chrome.Mac ? t.Accent : fg;
+                    Color ic = sel && t.Gradient ? fg : sel && t.Chrome == Chrome.Modern ? t.Accent : sel && t.Chrome == Chrome.Mac ? t.Accent : fg;
                     if (t.Chrome == Chrome.XP && sel) ic = Color.FromArgb(33, 93, 198);
                     TextRenderer.DrawText(g, I18n.T(it.Icon), iconFont, new Rectangle(r.X + T.Dpi(8), r.Y, T.Dpi(24), r.Height), ic, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                     TextRenderer.DrawText(g, I18n.T(it.Text), sel ? t.Bold : t.Font, new Rectangle(r.X + T.Dpi(40), r.Y, r.Width - T.Dpi(44), r.Height), fg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);

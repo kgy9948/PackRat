@@ -63,16 +63,17 @@ namespace ZipNow
             MinimumSize = new Size(Math.Min(T.Dpi(620), wa.Width - 40), Math.Min(T.Dpi(480), wa.Height - 40));
 
             // ── 머리: n / 6 · 제목 · 설명 · 진행 막대 ──
-            var head = new Panel { Dock = DockStyle.Top, Height = T.Fh(116), BackColor = t.Window };
+            int hx = t.Claude ? T.Dpi(8) : 0;   // 세리프 제목은 조금 더 높음
+            var head = new Panel { Dock = DockStyle.Top, Height = T.Fh(116) + hx, BackColor = t.Window };
             _no = new Label { AutoSize = true, Font = t.Small, ForeColor = t.Accent, BackColor = Color.Transparent, Location = new Point(T.Dpi(28), T.Dpi(8)) };
             _title = new Label { AutoSize = true, Font = t.Header, ForeColor = t.Text, BackColor = Color.Transparent, Location = new Point(T.Dpi(28), T.Fh(28)) };
-            _desc = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = t.SubText, BackColor = Color.Transparent, Location = new Point(T.Dpi(28), T.Fh(64)), Height = T.Fh(40) };
-            _bar = new TProgress(100) { Location = new Point(T.Dpi(28), T.Fh(106)) };
+            _desc = new Label { AutoSize = false, AutoEllipsis = true, ForeColor = t.SubText, BackColor = Color.Transparent, Location = new Point(T.Dpi(28), T.Fh(64) + hx), Height = T.Fh(40) };
+            _bar = new TProgress(100) { Location = new Point(T.Dpi(28), T.Fh(106) + hx) };
             head.Controls.AddRange(new Control[] { _no, _title, _desc, _bar });
             head.Resize += (s, e) => { _bar.Width = head.Width - T.Dpi(56); _desc.Width = head.Width - T.Dpi(56); };
 
             // ── 바닥: 모두 건너뛰기 · 이전 · 다음 ──
-            var foot = new Panel { Dock = DockStyle.Bottom, Height = T.Fh(64), BackColor = Kit.Mix(t.Window, t.Surface, 0.5) };
+            var foot = new Panel { Dock = DockStyle.Bottom, Height = Math.Max(T.Fh(64), T.Ch(32) + T.Dpi(30)), BackColor = Kit.Mix(t.Window, t.Surface, 0.5) };
             _skip = new TButton("모두 건너뛰기", BtnKind.Ghost, "");
             _back = new TButton("이전", BtnKind.Normal, "");
             _next = new TButton("다음", BtnKind.Primary, "");
@@ -340,15 +341,9 @@ namespace ZipNow
             Application.SetCompatibleTextRenderingDefault(false);
             DevShot.On = true;
             I18n.Init(args.Contains("--en") ? "en" : "ko");
-            foreach (var dark in new[] { false, true })
+            foreach (var th in new[] { "light", "dark", "claude-light" })
             {
-                // 테마는 설정에 쓰지 않고 직접 고름 (ApplyTheme 과 같은 포인트 색)
-                var t = (dark ? Theme.All[1] : Theme.All[0]).Clone();
-                var bc = Kit.Meta.Brand;
-                t.Accent = t.Dark ? Kit.Mix(bc, Color.White, 0.08) : Kit.Mix(bc, Color.Black, 0.06);
-                t.AccentHover = Kit.Mix(t.Accent, Color.White, 0.12);
-                t.AccentText = Kit.Luma(t.Accent) > 0.62 ? Color.Black : Color.White;
-                T.Cur = t;
+                T.Cur = Kit.MakeTheme(th);   // 테마는 설정에 쓰지 않고 직접 고름
                 for (int i = 0; i < Steps.Length; i++)
                 {
                     using (var w = new SetupWizard(i, true))
@@ -358,7 +353,7 @@ namespace ZipNow
                         using (var bmp = new Bitmap(w.Width, w.Height))
                         {
                             w.DrawToBitmap(bmp, new Rectangle(Point.Empty, w.Size));
-                            bmp.Save(Path.Combine(dir, "setup-" + (i + 1) + "-" + (dark ? "dark" : "light") + (I18n.En ? "-en" : "") + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                            bmp.Save(Path.Combine(dir, "setup-" + (i + 1) + "-" + th + (I18n.En ? "-en" : "") + ".png"), System.Drawing.Imaging.ImageFormat.Png);
                         }
                         w.Close();
                     }

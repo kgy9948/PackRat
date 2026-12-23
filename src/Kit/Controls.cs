@@ -6,6 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
+using NowKit.Themes;
 
 namespace NowKit.UI
 {
@@ -15,7 +16,28 @@ namespace NowKit.UI
         public static Theme Cur = Theme.All[0];
         public static int Dpi(int v) => (int)Math.Round(v * DpiScale);
         /// <summary>글자가 들어가는 높이: 글꼴 크기를 키웠으면 같이 키움 (글자가 잘리지 않게)</summary>
-        public static int Fh(int v) => (int)Math.Round(v * DpiScale * Math.Max(1f, Theme.FontScale));
+        public static int Fh(int v) => (int)Math.Round(v * DpiScale * Math.Max(1f, Theme.FontScale * Cur.PalScale));
+        /// <summary>컨트롤 높이: 플러스 팔레트의 촘촘함 · 클로드 에디션(조금 높음)을 따름</summary>
+        public static int Ch(int v) => Cur.Claude ? Fh(v + 4) : Cur.Dens == 1f ? Fh(v) : (int)Math.Round(Fh(v) * Cur.Dens);
+        /// <summary>안쪽 여백: 팔레트의 촘촘함을 따름</summary>
+        public static int Sp(int v) => Cur.Dens == 1f ? Dpi(v) : (int)Math.Round(v * DpiScale * Cur.Dens);
+        /// <summary>키보드 포커스 고리 (Tab · 화살표를 쓸 때만 보임)</summary>
+        public static void Focus(Graphics g, RectangleF r, float rad)
+        {
+            float w = Math.Max(1.5f, 2 * DpiScale); r.Inflate(-w / 2, -w / 2);
+            using (var p = Theme.RoundRect(r, Math.Max(0, rad - w / 2))) using (var pen = new Pen(Cur.Claude ? Cur.Accent2 : Cur.Pal != null ? Cur.Accent2 : Cur.Text, w)) g.DrawPath(pen, p);
+        }
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string app, string id);
+        /// <summary>어두운 플러스 · 클로드 에디션에서 굴림 막대도 어둡게 (심플 테마는 예전 그대로)</summary>
+        public static void DarkScroll(Control c)
+        {
+            if (!Cur.Dark || (Cur.Pal == null && !Cur.Claude)) return;
+            void Set() { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } }
+            if (c.IsHandleCreated) Set(); c.HandleCreated += (s, e) => Set();
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SystemParametersInfo(int a, int b, out bool v, int f);
+        /// <summary>Windows 설정에서 애니메이션을 끄지 않았는가</summary>
+        public static bool Motion { get { try { return !SystemParametersInfo(0x1042, 0, out bool v, 0) || v; } catch { return true; } } }
         public static float DpiScale = 1f;
         /// <summary>사용자 배율 (설정 › 일반 › 화면 배율). 글꼴 · 크기 모두에 곱한다</summary>
         public static float UiScale = 1f;
@@ -58,6 +80,8 @@ namespace NowKit.UI
         public BtnKind Kind { get; set; }
         public string Icon { get; set; }          // Segoe MDL2 글리프 (선택)
         public bool AutoWidth { get; set; } = true;
+        /// <summary>글자만 있는 버튼(Ghost)의 글자를 위험 색으로</summary>
+        public bool DangerText { get; set; }
 
         public TButton(string text, BtnKind kind = BtnKind.Normal, string icon = null)
         {
@@ -65,7 +89,7 @@ namespace NowKit.UI
             Text = text; Kind = kind; Icon = icon;
             Cursor = Cursors.Hand;
             Font = kind == BtnKind.Primary ? T.Cur.Bold : T.Cur.Font;
-            Height = T.Cur.Chrome == Chrome.XP || T.Cur.Chrome == Chrome.Win7 ? T.Fh(25) : T.Fh(32);
+            Height = T.Cur.Chrome == Chrome.XP || T.Cur.Chrome == Chrome.Win7 ? T.Fh(25) : T.Ch(32);
             BackColor = Color.Transparent;
             Margin = new Padding(0, 0, T.Dpi(6), 0);
             Fit();
@@ -84,6 +108,20 @@ namespace NowKit.UI
         protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { _down = true; Invalidate(); } base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { _down = false; Invalidate(); base.OnLostFocus(e); }
+        // 키보드: Enter 는 누를 때, Space 는 뗄 때 (Windows 버튼과 같음)
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e); if (e.Handled || e.Modifiers != Keys.None) return;
+            if (e.KeyCode == Keys.Enter) { e.Handled = e.SuppressKeyPress = true; OnClick(EventArgs.Empty); }
+            else if (e.KeyCode == Keys.Space) { e.Handled = true; if (!_down) { _down = true; Invalidate(); } }
+        }
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            base.OnKeyUp(e); if (e.KeyCode != Keys.Space || !_down) return;
+            e.Handled = true; _down = false; Invalidate(); OnClick(EventArgs.Empty);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -176,6 +214,25 @@ namespace NowKit.UI
                     }
                     break;
                 }
+                case Chrome.Claude:
+                {
+                    rad = T.Dpi(10);
+                    // 채움은 주 동작뿐, 보통 = 가는 테두리, 조용한 것(Ghost) = 글자 + 올리면 밑줄
+                    Color fill = primary ? (_down ? Theme.Mix(t.Accent, Color.Black, 0.16f) : _hover ? t.AccentHover : t.Accent) : danger ? (_down ? Theme.Mix(t.Danger, Color.Black, 0.16f) : _hover ? Theme.Mix(t.Danger, t.Text, 0.12f) : t.Danger) : Kind == BtnKind.Ghost ? Color.Transparent : _down ? t.Pressed : _hover ? t.Surface2 : t.Surface;
+                    fg = primary ? t.AccentText : danger ? t.OnDanger : DangerText ? t.Danger : t.Text;
+                    if (!Enabled) { fg = Theme.Mix(t.SubText, t.Window, 0.35f); fill = primary || danger ? t.Surface2 : Color.Transparent; }
+                    using (var p = Theme.RoundRect(r, rad))
+                    {
+                        if (fill.A > 0) using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+                        if (Kind == BtnKind.Normal) using (var pen = new Pen(!Enabled ? t.Border : _hover ? t.Ctl : Theme.Mix(t.Border, t.Ctl, 0.45f), Math.Max(1, T.DpiScale * 0.8f))) g.DrawPath(pen, p);
+                    }
+                    if (Kind == BtnKind.Ghost && _hover && Enabled)
+                    {
+                        int uw = TextRenderer.MeasureText(I18n.T(Text ?? ""), Font, Size.Empty, TextFormatFlags.NoPadding).Width; float ux = (Width - uw) / 2f + (string.IsNullOrEmpty(Icon) ? 0 : T.Dpi(12)), uy = (Height + Font.Height) / 2f;
+                        using (var pen = new Pen(t.Text, Math.Max(1, T.DpiScale))) g.DrawLine(pen, ux, uy, ux + uw, uy);
+                    }
+                    break;
+                }
                 default: // Win11 / Ubuntu / Modern
                 {
                     Color fill, border = Color.Empty;
@@ -187,15 +244,16 @@ namespace NowKit.UI
                         fill = _down ? t.Pressed : _hover ? t.Hover : (t.Chrome == Chrome.Win11 && !t.Dark ? Color.FromArgb(251, 251, 251) : t.Chrome == Chrome.Ubuntu ? (t.Dark ? Color.FromArgb(62, 62, 62) : Color.FromArgb(234, 234, 234)) : t.Surface2);
                         border = t.Chrome == Chrome.Ubuntu ? Color.Empty : t.Dark ? t.Border : t.InputBorder;
                     }
-                    if (!Enabled) { fill = t.Dark ? Theme.Mix(t.Surface2, t.Window, 0.5f) : Theme.Mix(fill.A == 0 ? t.Surface2 : fill, Color.White, 0.55f); }
+                    if (!Enabled) { fill = t.Pal != null ? Theme.Mix(t.Surface2, t.Window, 0.4f) : t.Dark ? Theme.Mix(t.Surface2, t.Window, 0.5f) : Theme.Mix(fill.A == 0 ? t.Surface2 : fill, Color.White, 0.55f); }
                     using (var p = Theme.RoundRect(r, rad))
                     {
-                        if (fill.A > 0) using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+                        if (primary && Enabled && t.Gradient) using (var b = new LinearGradientBrush(new RectangleF(-1, -1, Width + 2, Height + 2), fill, _down ? Theme.Darken(t.Accent2, 0.12f) : t.Accent2, 12f)) g.FillPath(b, p);
+                        else if (fill.A > 0) using (var b = new SolidBrush(fill)) g.FillPath(b, p);
                         if (border != Color.Empty) using (var pen = new Pen(border)) g.DrawPath(pen, p);
                     }
                     if (t.Chrome == Chrome.Win11 && !primary && !danger && Kind != BtnKind.Ghost && Enabled)
                         using (var pen = new Pen(Color.FromArgb(30, t.Dark ? Color.White : Color.Black))) g.DrawLine(pen, r.X + rad, r.Bottom, r.Right - rad, r.Bottom);
-                    fg = !Enabled ? t.SubText : primary || danger ? t.AccentText : t.Text;
+                    fg = !Enabled ? t.SubText : primary ? t.AccentText : danger ? t.OnDanger : t.Text;
                     break;
                 }
             }
@@ -212,6 +270,7 @@ namespace NowKit.UI
                 TextRenderer.DrawText(g, I18n.T(Text), Font, tr, fg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
             else TextRenderer.DrawText(g, I18n.T(Text), Font, tr, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            if (Focused && ShowFocusCues) T.Focus(g, new RectangleF(0, 0, Width, Height), rad);
         }
     }
 
@@ -264,13 +323,14 @@ namespace NowKit.UI
         }
 
         int GlyphW => UseSwitch ? T.Dpi(T.Cur.Chrome == Chrome.Win10 ? 44 : 40) : T.Dpi(T.Cur.Chrome == Chrome.XP || T.Cur.Chrome == Chrome.Win7 ? 13 : 18);
-        int GlyphH => UseSwitch ? T.Dpi(20) : GlyphW;
+        int GlyphH => UseSwitch ? T.Dpi(T.Cur.Claude ? 22 : 20) : GlyphW;
 
         void Fit()
         {
             var sz = TextRenderer.MeasureText(I18n.T(Text ?? ""), Font);
             Width = GlyphW + (string.IsNullOrEmpty(Text) ? 0 : T.Dpi(8) + sz.Width) + 2;
             Height = Math.Max(GlyphH + 4, sz.Height + 4);
+            if (T.Cur.Dens > 1f) Height = (int)(Height * T.Cur.Dens);
         }
 
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Fit(); Invalidate(); }
@@ -283,6 +343,9 @@ namespace NowKit.UI
             if (Radio) Checked = true; else Checked = !Checked;
             base.OnClick(e);
         }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (!e.Handled && e.KeyCode == Keys.Space && e.Modifiers == Keys.None) { e.Handled = true; OnClick(EventArgs.Empty); } }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -293,7 +356,8 @@ namespace NowKit.UI
             float alpha = Enabled ? 1f : 0.45f;
             Color A(Color c) => Color.FromArgb((int)(c.A * alpha), c);
 
-            if (UseSwitch)
+            if (t.Claude) PaintClaude(g, gr, t, A);
+            else if (UseSwitch)
             {
                 float rad = gr.Height / 2;
                 bool win10 = t.Chrome == Chrome.Win10;
@@ -313,7 +377,7 @@ namespace NowKit.UI
                 float kd = t.Chrome == Chrome.Mac || t.Chrome == Chrome.Ubuntu ? gh - 4 : (_checked || _hover ? gh - 8 : gh - 10);
                 float kx = _checked ? gr.Right - kd - (gh - kd) / 2 : gr.X + (gh - kd) / 2;
                 float ky = gr.Y + (gr.Height - kd) / 2;
-                Color knob = _checked ? Color.White : (t.Chrome == Chrome.Mac || t.Chrome == Chrome.Ubuntu ? Color.White : (win10 ? (t.Dark ? t.Text : Color.Black) : t.SubText));
+                Color knob = _checked ? t.OnFill : (t.Chrome == Chrome.Mac || t.Chrome == Chrome.Ubuntu ? Color.White : (win10 ? (t.Dark ? t.Text : Color.Black) : t.SubText));
                 if (t.Chrome == Chrome.Mac || t.Chrome == Chrome.Ubuntu)
                     using (var b = new SolidBrush(Color.FromArgb(40, 0, 0, 0))) g.FillEllipse(b, kx, ky + 1, kd, kd);
                 using (var b = new SolidBrush(A(knob))) g.FillEllipse(b, kx, ky, kd, kd);
@@ -338,7 +402,7 @@ namespace NowKit.UI
                         {
                             using (var b = new SolidBrush(A(t.Accent))) g.FillEllipse(b, c);
                             float d = c.Width * (_hover ? 0.5f : 0.42f);
-                            using (var b = new SolidBrush(Color.White)) g.FillEllipse(b, c.X + (c.Width - d) / 2, c.Y + (c.Height - d) / 2, d, d);
+                            using (var b = new SolidBrush(t.OnFill)) g.FillEllipse(b, c.X + (c.Width - d) / 2, c.Y + (c.Height - d) / 2, d, d);
                         }
                         else
                         {
@@ -373,13 +437,51 @@ namespace NowKit.UI
                                 using (var pen = new Pen(A(_hover ? t.Text : t.SubText))) g.DrawPath(pen, p);
                             }
                         }
-                        if (_checked) DrawCheck(g, c, Color.White, 1.8f);
+                        if (_checked) DrawCheck(g, c, t.OnFill, 1.8f);
                         break;
                 }
             }
             if (!string.IsNullOrEmpty(Text))
                 TextRenderer.DrawText(g, I18n.T(Text), Font, new Rectangle(gw + T.Dpi(8), 0, Width - gw - T.Dpi(8), Height), Enabled ? t.Text : t.SubText,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            if (Focused && ShowFocusCues) T.Focus(g, new RectangleF(0, 0, Width, Height), T.Dpi(6));
+        }
+
+        /// <summary>클로드 에디션: 잉크 테두리 알약 + 손잡이 속 체크 / 동그라미 + 잉크 점 / 네모 + 손으로 그은 듯한 체크</summary>
+        void PaintClaude(Graphics g, RectangleF gr, Theme t, Func<Color, Color> A)
+        {
+            float w = Math.Max(1.4f, 1.5f * T.DpiScale); var r = RectangleF.Inflate(gr, -w / 2, -w / 2);
+            if (UseSwitch)
+            {
+                float kd = r.Height - T.Dpi(_checked ? 5 : 9), gap = (r.Height - kd) / 2, kx = _checked ? r.Right - kd - gap : r.X + gap, ky = r.Y + gap;
+                using (var p = Theme.RoundRect(r, r.Height / 2))
+                {
+                    using (var b = new SolidBrush(A(_checked ? (_hover ? t.AccentHover : t.Accent) : t.Surface))) g.FillPath(b, p);
+                    if (!_checked) using (var pen = new Pen(A(_hover ? t.Text : t.Ctl), w)) g.DrawPath(pen, p);
+                }
+                using (var b = new SolidBrush(A(_checked ? t.AccentText : _hover ? t.Text : t.Ctl))) g.FillEllipse(b, kx, ky, kd, kd);
+                if (_checked) DrawCheck(g, new RectangleF(kx + kd * 0.12f, ky + kd * 0.12f, kd * 0.76f, kd * 0.76f), t.Accent, Math.Max(1.4f, 1.6f * T.DpiScale));
+            }
+            else if (Radio)
+            {
+                using (var b = new SolidBrush(A(t.Surface))) g.FillEllipse(b, r);
+                using (var pen = new Pen(A(_checked ? t.Accent : _hover ? t.Text : t.Ctl), w)) g.DrawEllipse(pen, r);
+                if (_checked) { float d = r.Width * 0.5f; using (var b = new SolidBrush(A(t.Accent))) g.FillEllipse(b, r.X + (r.Width - d) / 2, r.Y + (r.Height - d) / 2, d, d); }
+            }
+            else
+            {
+                using (var p = Theme.RoundRect(r, T.Dpi(3))) { using (var b = new SolidBrush(A(t.Surface))) g.FillPath(b, p); using (var pen = new Pen(A(_checked || _hover ? t.Text : t.Ctl), w)) g.DrawPath(pen, p); }
+                if (_checked) InkTick(g, r, A(t.Accent));
+            }
+        }
+        /// <summary>손으로 그은 듯한 체크 (상자 오른쪽 위로 살짝 넘어감)</summary>
+        public static void InkTick(Graphics g, RectangleF r, Color c)
+        {
+            using (var pen = new Pen(c, Math.Max(1.8f, r.Width * 0.15f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            {
+                g.DrawBezier(pen, r.X + r.Width * 0.22f, r.Y + r.Height * 0.48f, r.X + r.Width * 0.30f, r.Y + r.Height * 0.56f, r.X + r.Width * 0.36f, r.Y + r.Height * 0.66f, r.X + r.Width * 0.42f, r.Y + r.Height * 0.76f);
+                g.DrawBezier(pen, r.X + r.Width * 0.42f, r.Y + r.Height * 0.76f, r.X + r.Width * 0.52f, r.Y + r.Height * 0.48f, r.X + r.Width * 0.70f, r.Y + r.Height * 0.22f, r.X + r.Width * 0.98f, r.Y + r.Height * 0.02f);
+            }
         }
 
         static void DrawCheck(Graphics g, RectangleF c, Color col, float w)
@@ -414,7 +516,7 @@ namespace NowKit.UI
             Box.Font = t.Font;
             Controls.Add(Box);
             Width = T.Dpi(width);
-            Height = t.Chrome == Chrome.XP || t.Chrome == Chrome.Win7 ? T.Fh(23) : T.Fh(32);
+            Height = t.Chrome == Chrome.XP || t.Chrome == Chrome.Win7 ? T.Fh(23) : T.Ch(32);
             BackColor = t.Input;
             Margin = new Padding(0, 0, T.Dpi(6), 0);
             Box.GotFocus += (s, e) => { _focus = true; Invalidate(); };
@@ -426,6 +528,7 @@ namespace NowKit.UI
         }
 
         public override string Text { get => Box.Text; set => Box.Text = value; }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); if (T.Cur.Claude) Box.BackColor = Enabled ? T.Cur.Input : T.Cur.Window; else if (T.Cur.Pal != null) Box.BackColor = Enabled ? T.Cur.Input : Theme.Mix(T.Cur.Input, T.Cur.Window, 0.6f); Invalidate(); }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
@@ -440,6 +543,7 @@ namespace NowKit.UI
             var t = T.Cur; var g = e.Graphics;
             Theme.HQ(g);
             using (var b = new SolidBrush(T.BackOf(Parent))) g.FillRectangle(b, ClientRectangle);
+            if (t.Claude) { Underline(g, this, t, Enabled ? t.Input : t.Window, _focus, _hover, Enabled); PaintExtra(g); return; }
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             float rad = t.Chrome == Chrome.XP || t.Chrome == Chrome.Win7 ? 0 : t.Radius;
             Color border = _focus ? t.Accent : _hover ? t.Text : t.InputBorder;
@@ -461,6 +565,13 @@ namespace NowKit.UI
             PaintExtra(g);
         }
 
+        /// <summary>클로드 에디션 입력 칸 · 고르기 칸: 종이 위에 아랫줄 하나, 포커스면 굵은 점토색 줄</summary>
+        internal static void Underline(Graphics g, Control c, Theme t, Color fill, bool focus, bool hover, bool enabled)
+        {
+            float w = focus ? 2 * T.DpiScale : Math.Max(1, T.DpiScale);
+            using (var p = Theme.TopRound(new RectangleF(0, 0, c.Width, c.Height), T.Dpi(5))) using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+            using (var b = new SolidBrush(focus ? t.Accent : !enabled ? t.Border : hover ? t.Text : t.Ctl)) g.FillRectangle(b, 0, c.Height - w, c.Width, w);
+        }
         protected virtual void PaintExtra(Graphics g) { }
     }
 
@@ -483,6 +594,15 @@ namespace NowKit.UI
                 else if (e.KeyCode == Keys.Enter) { Commit(); e.Handled = e.SuppressKeyPress = true; }
             };
             Box.LostFocus += (s, e) => Commit();
+            // 입력하는 대로 값에 반영 (Enter · 포커스 이동 없이 바로 '추가' 등을 눌러도 적용). 글자는 Enter · 포커스 이동 때 정리
+            Box.TextChanged += (s, e) =>
+            {
+                if (!decimal.TryParse(Box.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out var v)) return;
+                v = Math.Max(Minimum, Math.Min(Maximum, v));
+                if (v == _value) return;
+                _value = v;
+                ValueChanged?.Invoke(this, EventArgs.Empty);
+            };
             Box.MouseWheel += (s, e) => Value += e.Delta > 0 ? Increment : -Increment;
             MouseDown += (s, e) =>
             {
@@ -539,7 +659,7 @@ namespace NowKit.UI
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             Items.AddRange(items);
             Width = T.Dpi(width);
-            Height = T.Cur.Chrome == Chrome.XP || T.Cur.Chrome == Chrome.Win7 ? T.Fh(23) : T.Fh(32);
+            Height = T.Cur.Chrome == Chrome.XP || T.Cur.Chrome == Chrome.Win7 ? T.Fh(23) : T.Ch(32);
             Font = T.Cur.Font;
             Cursor = Cursors.Hand;
             TabStop = true;
@@ -577,6 +697,7 @@ namespace NowKit.UI
         protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
         protected override void OnMouseWheel(MouseEventArgs e) { if (Focused) SelectedIndex = Math.Max(0, _sel + (e.Delta > 0 ? -1 : 1)); base.OnMouseWheel(e); }
+        protected override bool IsInputKey(Keys k) => k == Keys.Up || k == Keys.Down || base.IsInputKey(k);   // 없으면 화살표가 포커스 이동으로 새어 나감
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Down) SelectedIndex = Math.Min(Items.Count - 1, _sel + 1);
@@ -617,6 +738,10 @@ namespace NowKit.UI
             Color fg = Enabled ? t.InputText : t.SubText;
             switch (t.Chrome)
             {
+                case Chrome.Claude:
+                    TInput.Underline(g, this, t, Enabled ? (_hover ? t.Hover : t.Input) : t.Window, Focused || _open, _hover, Enabled);
+                    DrawChevron(g, new RectangleF(Width - bw, 0, bw, Height), t.SubText, 1.4f * T.DpiScale);
+                    break;
                 case Chrome.XP:
                 {
                     using (var b = new SolidBrush(Enabled ? Color.White : t.Window)) g.FillRectangle(b, r);
@@ -692,8 +817,8 @@ namespace NowKit.UI
         sealed class Colors : ProfessionalColorTable
         {
             Theme t => T.Cur;
-            public override Color ToolStripDropDownBackground => t.Chrome == Chrome.XP ? Color.White : t.Dark ? t.Surface2 : t.Surface;
-            public override Color MenuItemSelected => t.Chrome == Chrome.XP || t.Chrome == Chrome.Win10 ? t.Accent : t.Hover;
+            public override Color ToolStripDropDownBackground => t.Chrome == Chrome.XP ? Color.White : t.Dark && !t.Claude ? t.Surface2 : t.Surface;
+            public override Color MenuItemSelected => t.Chrome == Chrome.XP || t.Chrome == Chrome.Win10 ? t.Accent : t.Claude ? t.Surface2 : t.Hover;
             public override Color MenuItemSelectedGradientBegin => MenuItemSelected;
             public override Color MenuItemSelectedGradientEnd => MenuItemSelected;
             public override Color MenuItemBorder => t.Chrome == Chrome.Win7 ? Color.FromArgb(168, 216, 235) : MenuItemSelected;
@@ -745,7 +870,7 @@ namespace NowKit.UI
             Font = T.Cur.Font;
             // 칸은 똑같은 폭으로 나눠 그리므로, 합이 아니라 가장 긴 글자 기준 × 칸 수 (긴 항목이 잘리던 문제)
             int w = items.Length * items.Max(s => TextRenderer.MeasureText(I18n.T(s), T.Cur.Bold).Width + T.Dpi(28));
-            Size = new Size(w + 6, T.Cur.Chrome == Chrome.XP || T.Cur.Chrome == Chrome.Win7 ? T.Fh(26) : T.Fh(34));
+            Size = new Size(w + 6, T.Cur.Chrome == Chrome.XP || T.Cur.Chrome == Chrome.Win7 ? T.Fh(26) : T.Cur.Claude ? T.Fh(36) : T.Ch(34));
             Cursor = Cursors.Hand;
             Margin = new Padding(0, 0, T.Dpi(6), 0);
         }
@@ -760,12 +885,38 @@ namespace NowKit.UI
         protected override void OnMouseMove(MouseEventArgs e) { int h = Hit(e.X); if (h != _hover) { _hover = h; Invalidate(); } base.OnMouseMove(e); }
         protected override void OnMouseLeave(EventArgs e) { _hover = -1; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { if (Enabled) SelectedIndex = Hit(e.X); base.OnMouseDown(e); }
+        protected override bool IsInputKey(Keys k) => k == Keys.Left || k == Keys.Right || base.IsInputKey(k);
+        protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (e.KeyCode == Keys.Left && _sel > 0) SelectedIndex = _sel - 1; else if (e.KeyCode == Keys.Right && _sel < _items.Length - 1) SelectedIndex = _sel + 1; }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        /// <summary>클로드 에디션: 윤곽선 안에 나란한 글자, 고른 칸은 형광펜 바탕 + 아래 점토색 줄</summary>
+        void PaintClaude(Graphics g, Theme t)
+        {
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f); float sw = (Width - 1f) / _items.Length;
+            using (var p = Theme.RoundRect(r, T.Dpi(10)))
+            {
+                using (var b = new SolidBrush(t.Surface)) g.FillPath(b, p);
+                var clip = g.Clip; g.SetClip(p, CombineMode.Intersect);
+                for (int i = 0; i < _items.Length; i++)
+                {
+                    var cr = new RectangleF(i * sw, 0, sw, Height); bool sel = i == _sel;
+                    if (sel || (i == _hover && Enabled)) using (var b = new SolidBrush(sel ? (Enabled ? t.Marker : t.Surface2) : t.Surface2)) g.FillRectangle(b, cr);
+                    if (sel) using (var b = new SolidBrush(Enabled ? t.Accent : t.Border)) g.FillRectangle(b, cr.X, Height - T.Dpi(3) - 1, sw, T.Dpi(3) + 1);
+                    if (i > 0) using (var pen = new Pen(t.Border)) g.DrawLine(pen, cr.X, 0, cr.X, Height);
+                }
+                g.Clip = clip; using (var pen = new Pen(Theme.Mix(t.Border, t.Ctl, 0.45f))) g.DrawPath(pen, p);
+            }
+            for (int i = 0; i < _items.Length; i++)
+                TextRenderer.DrawText(g, I18n.T(_items[i]), i == _sel ? t.Bold : Font, Rectangle.Round(new RectangleF(i * sw, 0, sw, Height)), Enabled ? t.Text : t.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var t = T.Cur; var g = e.Graphics;
             Theme.HQ(g);
             using (var b = new SolidBrush(T.BackOf(Parent))) g.FillRectangle(b, ClientRectangle);
+            if (t.Claude) { PaintClaude(g, t); if (Focused && ShowFocusCues) T.Focus(g, new RectangleF(0, 0, Width, Height), T.Dpi(10)); return; }
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             float rad = t.Chrome == Chrome.Mac ? Height / 2f - 1 : Math.Max(t.Radius, t.Chrome == Chrome.Win10 ? 0 : 3);
             bool flatSel = t.Chrome == Chrome.Win10 || t.Chrome == Chrome.XP || t.Chrome == Chrome.Win7 || t.Chrome == Chrome.Ubuntu || t.Dark;
@@ -785,7 +936,7 @@ namespace NowKit.UI
                     {
                         if (t.Chrome == Chrome.Win7) Theme.FillGlossy(g, p, cr, Color.FromArgb(234, 246, 253), Color.FromArgb(217, 240, 252), Color.FromArgb(190, 230, 253), Color.FromArgb(167, 217, 245));
                         else if (t.Chrome == Chrome.XP) Theme.FillGradient(g, p, cr, Color.FromArgb(74, 140, 240), Color.FromArgb(33, 93, 198));
-                        else using (var b = new SolidBrush(flatSel ? t.Accent : t.Surface)) g.FillPath(b, p);
+                        else using (var b = new SolidBrush(!Enabled && t.Pal != null ? Theme.Mix(t.Surface2, t.SubText, 0.22f) : flatSel ? t.Accent : t.Surface)) g.FillPath(b, p);
                         if (!flatSel) using (var pen = new Pen(Color.FromArgb(30, 0, 0, 0))) g.DrawPath(pen, p);
                         if (t.Chrome == Chrome.Win7) using (var pen = new Pen(Color.FromArgb(60, 127, 177))) g.DrawPath(pen, p);
                     }
@@ -796,6 +947,7 @@ namespace NowKit.UI
                 if (!Enabled) fg = t.SubText;
                 TextRenderer.DrawText(g, I18n.T(_items[i]), sel ? t.Bold : Font, Rectangle.Round(cr), fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
+            if (Focused && ShowFocusCues) T.Focus(g, new RectangleF(0, 0, Width, Height), rad);
         }
     }
 
@@ -827,6 +979,10 @@ namespace NowKit.UI
 
         int TrackW => Width - T.Dpi(56);
         void SetFromX(int x) => Value = _min + (int)Math.Round((x - T.Dpi(8)) / (double)Math.Max(1, TrackW - T.Dpi(16)) * (_max - _min));
+        protected override bool IsInputKey(Keys k) => k == Keys.Left || k == Keys.Right || base.IsInputKey(k);
+        protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (e.KeyCode == Keys.Left) Value--; else if (e.KeyCode == Keys.Right) Value++; else if (e.KeyCode == Keys.PageUp) Value += 10; else if (e.KeyCode == Keys.PageDown) Value -= 10; else if (e.KeyCode == Keys.Home) Value = _min; else if (e.KeyCode == Keys.End) Value = _max; }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
         protected override void OnMouseDown(MouseEventArgs e) { _drag = true; SetFromX(e.X); base.OnMouseDown(e); }
         protected override void OnMouseMove(MouseEventArgs e) { if (_drag) SetFromX(e.X); base.OnMouseMove(e); }
         protected override void OnMouseUp(MouseEventArgs e) { _drag = false; base.OnMouseUp(e); }
@@ -840,6 +996,17 @@ namespace NowKit.UI
             float x0 = T.Dpi(8), x1 = TrackW - T.Dpi(8), cy = Height / 2f;
             float pos = x0 + (x1 - x0) * (_value - _min) / Math.Max(1f, _max - _min);
             float th = t.Chrome == Chrome.XP || t.Chrome == Chrome.Win7 ? 4 : 4;
+            if (t.Claude)
+            {
+                // 잉크 줄 위의 동그란 손잡이
+                float w = 1.5f * T.DpiScale, k = T.Dpi(8);
+                using (var pen = new Pen(t.Ctl, w)) g.DrawLine(pen, x0, cy, x1, cy);
+                using (var pen = new Pen(t.Accent, 3 * T.DpiScale) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(pen, x0, cy, Math.Max(x0 + 1, pos), cy);
+                using (var b = new SolidBrush(t.Surface)) g.FillEllipse(b, pos - k, cy - k, k * 2, k * 2); using (var pen = new Pen(t.Accent, 2 * T.DpiScale)) g.DrawEllipse(pen, pos - k, cy - k, k * 2, k * 2);
+                TextRenderer.DrawText(g, I18n.T(Format(_value)), Font, new Rectangle(TrackW, 0, Width - TrackW, Height), t.Text, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+                if (Focused && ShowFocusCues) T.Focus(g, new RectangleF(0, 0, Width, Height), T.Dpi(6));
+                return;
+            }
             using (var p = Theme.RoundRect(new RectangleF(x0, cy - th / 2, x1 - x0, th), th / 2)) using (var b = new SolidBrush(t.Dark ? t.Border : Theme.Mix(t.InputBorder, t.Window, 0.2f))) g.FillPath(b, p);
             using (var p = Theme.RoundRect(new RectangleF(x0, cy - th / 2, Math.Max(th, pos - x0), th), th / 2)) using (var b = new SolidBrush(t.Accent)) g.FillPath(b, p);
             float kd = T.Dpi(t.Chrome == Chrome.Win10 ? 8 : 16);
@@ -858,6 +1025,7 @@ namespace NowKit.UI
                 if (t.Chrome == Chrome.Win11) using (var b = new SolidBrush(t.Accent)) g.FillEllipse(b, pos - kd / 4, cy - kd / 4, kd / 2, kd / 2);
             }
             TextRenderer.DrawText(g, I18n.T(Format(_value)), Font, new Rectangle(TrackW, 0, Width - TrackW, Height), t.Text, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            if (Focused && ShowFocusCues) T.Focus(g, new RectangleF(0, 0, Width, Height), T.Dpi(6));
         }
     }
 
@@ -899,9 +1067,19 @@ namespace NowKit.UI
                 return;
             }
             float rad = Height / 2f;
+            if (t.Claude)
+            {
+                // 가는 줄 위를 굵은 잉크가 채움
+                float lh = Math.Min(Height, 4 * T.DpiScale), ly = (Height - lh) / 2;
+                using (var b = new SolidBrush(Theme.Mix(t.Border, t.Ctl, 0.2f))) g.FillRectangle(b, 0, Height / 2f - T.DpiScale / 2, Width, Math.Max(1, T.DpiScale));
+                if (_value > 0.001) using (var p = Theme.RoundRect(new RectangleF(0, ly, Math.Max(lh, Width * (float)_value), lh), lh / 2)) using (var b = new SolidBrush(bar)) g.FillPath(b, p);
+                return;
+            }
             using (var p = Theme.RoundRect(r, t.Chrome == Chrome.Win10 ? 0 : rad)) using (var b = new SolidBrush(t.Dark ? t.Surface2 : Theme.Mix(t.InputBorder, t.Window, 0.4f))) g.FillPath(b, p);
             if (_value > 0.001)
-                using (var p = Theme.RoundRect(new RectangleF(r.X, r.Y, Math.Max(Height, r.Width * (float)_value), r.Height), t.Chrome == Chrome.Win10 ? 0 : rad)) using (var b = new SolidBrush(bar)) g.FillPath(b, p);
+                using (var p = Theme.RoundRect(new RectangleF(r.X, r.Y, Math.Max(Height, r.Width * (float)_value), r.Height), t.Chrome == Chrome.Win10 ? 0 : rad))
+                    if (t.Gradient && BarColor == null) using (var b = new LinearGradientBrush(new RectangleF(-1, 0, Width + 2, Height), t.Accent, t.Accent2, 0f)) g.FillPath(b, p);
+                    else using (var b = new SolidBrush(bar)) g.FillPath(b, p);
         }
     }
 
@@ -920,56 +1098,123 @@ namespace NowKit.UI
             var t = T.Cur;
             Title = title; Subtitle = subtitle;
             BackColor = CardFill;
-            int top = string.IsNullOrEmpty(title) ? T.Dpi(14) : T.Fh(string.IsNullOrEmpty(subtitle) ? 42 : 60);
+            int top = string.IsNullOrEmpty(title) ? T.Sp(14) : T.Fh(string.IsNullOrEmpty(subtitle) ? 42 : 60);
             if (t.Chrome == Chrome.XP && !string.IsNullOrEmpty(title)) top = T.Fh(string.IsNullOrEmpty(subtitle) ? 30 : 46);
-            Padding = new Padding(T.Dpi(18), top, T.Dpi(18), T.Dpi(14));
-            Margin = new Padding(0, 0, 0, T.Dpi(12));
+            Padding = new Padding(T.Sp(18), top, T.Sp(18), T.Sp(14));
+            Margin = new Padding(0, 0, 0, T.Sp(12));
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             Body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2, BackColor = BackColor, Margin = Padding.Empty };
             Body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, T.Dpi(150)));
             Body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Controls.Add(Body);
+            if (t.Claude) FitSection(0);
         }
+
+        // ── 클로드 에디션: 상자 대신 '절' (위에 가는 줄 + 제목). 넓으면 제목 · 설명이 왼쪽 1/3 에 걸리고 내용은 오른쪽 ──
+        bool _box; int _hang;
+        /// <summary>물건 하나(앱 · 기기 · 파일)를 나타내는 카드: 클로드 에디션에서도 상자로 그림</summary>
+        public bool Box
+        {
+            get => _box;
+            set { if (_box == value) return; _box = value; if (!T.Cur.Claude) return; BackColor = value ? T.Cur.Surface : CardFill; Repaint(Body, BackColor); FitSection(0); Invalidate(); }
+        }
+        static void Repaint(Control c, Color back) { c.BackColor = back; }
+        /// <summary>제목 줄을 숨긴 첫 절처럼 위 가는 줄이 필요 없을 때</summary>
+        public bool NoRule;
+        void FitSection(int width)
+        {
+            bool title = !string.IsNullOrEmpty(Title), sub = !string.IsNullOrEmpty(Subtitle); int pad = _box ? T.Dpi(18) : 0, hang = _box || !title ? 0 : _hang, headW = hang > 0 ? hang - T.Dpi(ClaudeLook.HangGap) : Math.Max(T.Dpi(120), (width > 0 ? width : T.Dpi(560)) - pad * 2);
+            int top = T.Dpi(_box ? 14 : 18), th = title ? TextRenderer.MeasureText(I18n.T(Title), T.Cur.CardTitle, new Size(headW, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding).Height : 0;
+            int sh = sub ? T.Dpi(4) + TextRenderer.MeasureText(I18n.T(Subtitle), T.Cur.Small, new Size(headW, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding).Height : 0;
+            _title = new Rectangle(pad, top, headW, th); _subR = new Rectangle(pad, top + th + T.Dpi(4), headW, sh);
+            var want = hang > 0 ? new Padding(hang, top, 0, T.Dpi(ClaudeLook.SectionGap)) : new Padding(pad, title ? top + th + sh + T.Dpi(10) : top, pad, T.Dpi(_box ? 14 : ClaudeLook.SectionGap));
+            if (Padding != want) Padding = want;
+            Margin = new Padding(0, 0, 0, _box ? T.Dpi(10) : 0);
+            _minH = hang > 0 ? top + th + sh + T.Dpi(ClaudeLook.SectionGap) : 0;
+        }
+        Rectangle _title, _subR; int _minH;
 
         public static Color CardFill
         {
             get
             {
-                var t = T.Cur;
+                var t = T.Cur; if (t.Claude) return t.Window;
                 return t.Chrome == Chrome.XP ? t.Surface : t.Chrome == Chrome.Win7 ? Color.White : t.Chrome == Chrome.Win10 && !t.Dark ? Color.White : t.Surface;
             }
         }
 
-        public void SetWidth(int w) { MinimumSize = new Size(w, 0); MaximumSize = new Size(w, 0); }
+        public void SetWidth(int w) => SetWidth(w, 0);
+        /// <param name="hang">클로드 에디션: 제목이 걸리는 왼쪽 칸의 폭 (0 = 위에 쌓음)</param>
+        public void SetWidth(int w, int hang)
+        {
+            if (T.Cur.Claude) { _hang = hang; FitSection(w); MinimumSize = new Size(w, _minH); MaximumSize = new Size(w, 0); return; }
+            MinimumSize = new Size(w, 0); MaximumSize = new Size(w, 0);
+        }
 
         // ── 긴 설명 글이 카드 밖으로 나가지 않도록 실제 남은 폭에 맞춰 줄바꿈 ──
         readonly Dictionary<Label, int> _origMax = new Dictionary<Label, int>();
-        bool _fitting;
+        readonly Dictionary<TInput, (int orig, int set)> _origW = new Dictionary<TInput, (int orig, int set)>();
+        readonly HashSet<FlowLayoutPanel> _wrapped = new HashSet<FlowLayoutPanel>();
+        bool _fitting; int _fitW;
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
             if (_fitting || MaximumSize.Width <= 0) return;
             _fitting = true;
-            try { FitLabels(this, 0); }
+            try
+            {
+                if (_fitW != Width)
+                {
+                    // 카드 폭이 바뀌면 줄여 둔 것 · 줄 바꾼 것을 처음으로 돌리고 새로 잼
+                    _fitW = Width;
+                    foreach (var p in _wrapped) if (!p.IsDisposed) { p.WrapContents = false; p.MaximumSize = Size.Empty; }
+                    _wrapped.Clear();
+                    foreach (var k in _origW) if (!k.Key.IsDisposed && k.Key.Width == k.Value.set) k.Key.Width = k.Value.orig;
+                    _origW.Clear();
+                }
+                FitLabels(this, 0);
+            }
             finally { _fitting = false; }
         }
 
         void FitLabels(Control parent, int x0)
         {
             int right = Width - Padding.Right;
+            // 한 줄로 늘어놓은 칸: 뒤에 오는 단추가 잘리지 않게 글 · 입력 칸이 먼저 양보하고, 그래도 넘치면 줄을 바꿈
+            var line = parent as FlowLayoutPanel; if (line != null && (line.FlowDirection != FlowDirection.LeftToRight || line.WrapContents)) line = null;
             foreach (Control c in parent.Controls)
             {
                 if (!c.Visible) continue;
-                int x = x0 + c.Left;
+                int x = x0 + c.Left, after = 0;
+                if (line != null) for (int k = line.Controls.GetChildIndex(c) + 1; k < line.Controls.Count; k++) { var n = line.Controls[k]; if (n.Visible) after += n.Margin.Horizontal + (n is Label ? T.Dpi(40) : n.Width); }
                 if (c is Label lb && lb.AutoSize)
                 {
                     if (!_origMax.TryGetValue(lb, out int orig)) _origMax[lb] = orig = lb.MaximumSize.Width > 0 ? lb.MaximumSize.Width : int.MaxValue;
                     int avail = Math.Max(T.Dpi(80), right - x - lb.Margin.Right - T.Dpi(4));
+                    if (after > 0 && avail - after >= T.Dpi(120)) avail -= after;
                     int want = Math.Min(orig, avail);
                     if (lb.MaximumSize.Width != want) lb.MaximumSize = new Size(want, 0);
                 }
-                else if (c.HasChildren && !(c is TCard)) FitLabels(c, x);
+                else if (c is TInput ti && line != null)
+                {
+                    if (!_origW.TryGetValue(ti, out var o) || ti.Width != o.set) o = (ti.Width, ti.Width);
+                    int avail = right - x - ti.Margin.Right - T.Dpi(2) - after, want = avail >= T.Dpi(120) ? Math.Min(o.orig, avail) : o.orig;
+                    if (ti.Width != want) ti.Width = want; _origW[ti] = (o.orig, ti.Width);
+                }
+                else if (c.HasChildren && !(c is TCard))
+                {
+                    FitLabels(c, x);
+                    if (c is FlowLayoutPanel p && p.AutoSize && p.FlowDirection == FlowDirection.LeftToRight && p.Controls.Count > 1)
+                    {
+                        int room = right - x - p.Margin.Right;
+                        if (_wrapped.Contains(p) && p.Controls.Cast<Control>().Where(n => n.Visible).Sum(n => n.Margin.Horizontal + (n is Label || n is TInput ? Math.Min(n.Width, T.Dpi(120)) : n.Width)) <= room)
+                        { _wrapped.Remove(p); p.WrapContents = false; p.MaximumSize = Size.Empty; p.PerformLayout(); FitLabels(c, x); }   // 자리가 생기면 다시 한 줄로
+                        for (int k = 0; k < 2 && !p.WrapContents && p.PreferredSize.Width > room; k++) { p.PerformLayout(); FitLabels(c, x); }   // 자리가 정해진 뒤에 다시 재 봄
+                        if (!p.WrapContents && room > T.Dpi(120) && p.PreferredSize.Width > room) { p.WrapContents = true; _wrapped.Add(p); }
+                        if (_wrapped.Contains(p) && p.MaximumSize.Width != room) p.MaximumSize = new Size(room, 0);
+                    }
+                }
             }
         }
 
@@ -979,6 +1224,14 @@ namespace NowKit.UI
             Theme.HQ(g);
             using (var b = new SolidBrush(T.BackOf(Parent))) g.FillRectangle(b, ClientRectangle);
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            if (t.Claude)
+            {
+                if (_box) using (var p = Theme.RoundRect(r, T.Dpi(ClaudeLook.ObjectRadius))) { using (var b = new SolidBrush(t.Surface)) g.FillPath(b, p); using (var pen = new Pen(t.Border)) g.DrawPath(pen, p); }
+                else if (!NoRule) using (var b = new SolidBrush(t.Border)) g.FillRectangle(b, 0, 0, Width, Math.Max(1, (int)T.DpiScale));
+                if (!string.IsNullOrEmpty(Title)) TextRenderer.DrawText(g, I18n.T(Title), t.CardTitle, _title, t.Text, TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
+                if (!string.IsNullOrEmpty(Subtitle)) TextRenderer.DrawText(g, I18n.T(Subtitle), t.Small, _subR, t.SubText, TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
+                return;
+            }
             switch (t.Chrome)
             {
                 case Chrome.XP:

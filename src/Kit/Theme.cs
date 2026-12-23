@@ -3,16 +3,18 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Linq;
+using NowKit.Themes;
 
 namespace NowKit.UI
 {
     /// <summary>창 모양(제목 표시줄·버튼·체크박스 그리기 방식)</summary>
-    public enum Chrome { Win11, Win10, Win7, XP, Mac, Ubuntu, Modern }
+    public enum Chrome { Win11, Win10, Win7, XP, Mac, Ubuntu, Modern, Claude }
 
     /// <summary>
     /// 테마 12종:
     ///  기본(Windows 11) · 기본 다크 · 라이트(Windows 10) · 라이트 다크 · 올드(Windows 7 Aero) · 클래식(Windows XP Luna)
     ///  심플 라이트 · 심플 다크(기본, 맨 앞) · 리퀴드(macOS) · 리퀴드 다크 · 오픈소스(Ubuntu Yaru) · 오픈소스 다크
+    /// + 라이트/다크 플러스(사용자 팔레트, FromPalette) · 클로드 에디션 라이트/다크(ClaudeEdition) : 모든 앱 공통 (NowKit/Themes/THEMES.md)
     /// </summary>
     public sealed class Theme
     {
@@ -34,17 +36,47 @@ namespace NowKit.UI
         public float FontSize;
         public bool Switches;     // 체크박스 대신 토글 스위치
 
-        Font _font, _bold, _small, _title, _big, _huge, _card;
+        // ── 플러스 · 클로드 에디션 ──
+        /// <summary>두 번째 포인트 (클로드: 링크 · 포커스 고리) · 형광펜 (고른 줄 바탕) · 조작 요소 윤곽</summary>
+        public Color Accent2, Marker, Ctl;
+        /// <summary>주 버튼 · 고른 메뉴를 Accent → Accent2 로</summary>
+        public bool Gradient;
+        /// <summary>촘촘함 배수 (컨트롤 높이 · 카드 여백) · 팔레트의 글자 크기 배수</summary>
+        public float Dens = 1f, PalScale = 1f;
+        /// <summary>플러스 테마의 팔레트 (아니면 null)</summary>
+        public Palette Pal;
+        /// <summary>클로드 에디션: 색만이 아니라 배치 (여백 메뉴 · 본문 단 · 절 · 아래 동작 막대) 가 다름</summary>
+        public bool Claude => Chrome == Chrome.Claude;
+        /// <summary>채운 포인트 색 위의 그림 (체크 · 스위치 손잡이). 예전 테마는 흰색 그대로</summary>
+        public Color OnFill => Pal != null || Claude ? AccentText : Color.White;
+        /// <summary>채운 위험 색 위의 글자</summary>
+        public Color OnDanger => Pal == null && !Claude ? AccentText : Clr.Contrast(Danger.ToArgb() & 0xFFFFFF, AccentText.ToArgb() & 0xFFFFFF) >= 4.5 ? AccentText : Clr.IsLight(Danger.ToArgb() & 0xFFFFFF) ? Color.FromArgb(24, 16, 14) : Color.White;
+
+        Font _font, _bold, _small, _title, _big, _huge, _card, _lead;
         /// <summary>배율이 바뀌었으면 캐시된 글꼴을 버린다 (쓰던 창은 다시 만들어지므로 Dispose 는 GC 에 맡김)</summary>
-        void CheckScale() { if (_fontScale != T.UiScale * T.MonScale || _myFontRev != _fontRev) { _font = _bold = _small = _title = _big = _huge = _card = null; _fontScale = T.UiScale * T.MonScale; _myFontRev = _fontRev; } }
+        void CheckScale() { if (_fontScale != T.UiScale * T.MonScale || _myFontRev != _fontRev) { _font = _bold = _small = _title = _big = _huge = _card = _lead = null; _fontScale = T.UiScale * T.MonScale; _myFontRev = _fontRev; } }
         public Font Font { get { CheckScale(); return _font ?? (_font = MakeFont(FontSize, FontStyle.Regular)); } }
         public Font Bold { get { CheckScale(); return _bold ?? (_bold = MakeFont(FontSize, FontStyle.Bold)); } }
         public Font Small { get { CheckScale(); return _small ?? (_small = MakeFont(FontSize - 0.75f, FontStyle.Regular)); } }
         public Font TitleFont { get { CheckScale(); return _title ?? (_title = MakeFont(Chrome == Chrome.XP ? 9.5f : FontSize + 0.5f, Chrome == Chrome.XP || Chrome == Chrome.Mac || Chrome == Chrome.Ubuntu ? FontStyle.Bold : FontStyle.Regular, Chrome == Chrome.XP ? "Trebuchet MS" : null)); } }
-        public Font Header { get { CheckScale(); return _big ?? (_big = MakeFont(FontSize + 4.5f, Chrome == Chrome.XP ? FontStyle.Bold : FontStyle.Bold)); } }
+        public Font Header { get { CheckScale(); return _big ?? (_big = Claude ? Serif(ClaudeLook.Title * 0.75f) : MakeFont(FontSize + 4.5f, Chrome == Chrome.XP ? FontStyle.Bold : FontStyle.Bold)); } }
         /// <summary>카드 제목 (전에는 그릴 때마다 새 글꼴을 만들었음)</summary>
-        public Font CardTitle { get { CheckScale(); return _card ?? (_card = MakeFont(FontSize + 1.5f, FontStyle.Bold)); } }
-        public Font Huge { get { CheckScale(); return _huge ?? (_huge = MakeFont(FontSize + 12f, FontStyle.Bold)); } }
+        public Font CardTitle { get { CheckScale(); return _card ?? (_card = Claude ? Serif(ClaudeLook.Heading * 0.75f) : MakeFont(FontSize + 1.5f, FontStyle.Bold)); } }
+        public Font Huge { get { CheckScale(); return _huge ?? (_huge = Claude ? Serif(FontSize + 14f) : MakeFont(FontSize + 12f, FontStyle.Bold)); } }
+        /// <summary>제목 아래 한 문장 (클로드 에디션에서 조금 크게, 다른 테마는 본문과 같음)</summary>
+        public Font Lead { get { CheckScale(); return _lead ?? (_lead = Claude ? MakeFont(ClaudeLook.Body * 0.75f, FontStyle.Regular) : Font); } }
+
+        /// <summary>명조 제목 글꼴 (pt). 사용자가 글꼴을 골랐으면 그 글꼴, 명조가 없으면 화면 글꼴 굵게</summary>
+        Font Serif(float size)
+        {
+            if (FontOverride.Length > 0) return MakeFont(size, FontStyle.Bold);
+            _fontScale = T.UiScale * T.MonScale; float s = size * T.UiScale * T.MonScale * FontScale * PalScale;
+            var names = (I18n.En ? new[] { "Georgia" } : new string[0]).Concat(new[] { "Noto Serif KR SemiBold" }).Concat(ClaudeLook.SerifWindows);
+            foreach (var n in names)
+                if (Installed.Contains(n))
+                    try { return new Font(n, s, n == "Georgia" || n.EndsWith("SemiBold") ? FontStyle.Regular : FontStyle.Bold); } catch { }
+            return MakeFont(size - 1, FontStyle.Bold);
+        }
 
         static readonly string[] Installed = new InstalledFontCollection().Families.Select(f => f.Name).ToArray();
 
@@ -52,7 +84,7 @@ namespace NowKit.UI
         Font MakeFont(float size, FontStyle st, string family = null)
         {
             _fontScale = T.UiScale * T.MonScale;
-            size *= T.UiScale * T.MonScale * FontScale;
+            size *= T.UiScale * T.MonScale * FontScale * PalScale;
             // 사용자가 고른 시스템 글꼴이 있으면 그것 먼저 (테마 글꼴 · XP 제목 글꼴보다 앞)
             string name = FontOverride.Length > 0 ? FontOverride : family ?? FontName;
             foreach (var cand in (name + ",Malgun Gothic,Segoe UI").Split(','))
@@ -89,7 +121,7 @@ namespace NowKit.UI
 
         public static bool IsInstalled(string name) => !string.IsNullOrEmpty(name) && Installed.Contains(name);
 
-        public Theme Clone() { var c = (Theme)MemberwiseClone(); c._font = c._bold = c._small = c._title = c._big = c._huge = c._card = null; return c; }
+        public Theme Clone() { var c = (Theme)MemberwiseClone(); c._font = c._bold = c._small = c._title = c._big = c._huge = c._card = c._lead = null; return c; }
         public static Color C(int rgb) => Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
 
         public static readonly Theme[] All =
@@ -218,6 +250,42 @@ namespace NowKit.UI
                 Danger = C(0xF66151), Good = C(0x57E389), Warn = C(0xF8E45C), Rec = C(0xE95420), Radius = 6, CardRadius = 10, TitleHeight = 42, FontName = "Ubuntu", FontSize = 9.5f, Switches = true
             },
         };
+
+        // ── 라이트/다크 플러스 · 클로드 에디션 ──
+        /// <summary>팔레트 → 테마 (심플 테마와 같은 배치, 색 · 모서리 · 촘촘함 · 글자 크기는 팔레트 것)</summary>
+        public static Theme FromPalette(Palette src)
+        {
+            var p = src.Safe(); bool d = p.Dark; Color R(Role r) => C(p[r]);
+            Color win = R(Role.Window), sur = R(Role.Surface), s2 = R(Role.Surface2), line = R(Role.Line), text = R(Role.Text), sub = R(Role.Sub), acc = R(Role.Accent), on = R(Role.OnAccent);
+            var side = d ? Mix(win, Color.Black, 0.22f) : sur;
+            return new Theme
+            {
+                Name = d ? "다크 플러스" : "라이트 플러스", Description = p.Name, Chrome = Chrome.Modern, Dark = d, Pal = p,
+                Window = win, Surface = sur, Surface2 = s2, Border = line, Text = text, SubText = sub,
+                Accent = acc, AccentText = on, AccentHover = Mix(acc, Clr.IsLight(p[Role.OnAccent]) ? Color.Black : Color.White, 0.13f), Accent2 = R(Role.Accent2),
+                Sidebar = side, Sidebar2 = side, SidebarText = sub, SidebarSel = Mix(side, acc, d ? 0.20f : 0.13f), SidebarSelText = text,
+                TitleBar = side, TitleBar2 = side, TitleText = text,
+                Input = d ? s2 : sur, InputBorder = Mix(line, sub, 0.3f), InputText = text, Hover = Mix(s2, text, 0.05f), Pressed = Mix(s2, text, 0.11f),
+                Good = R(Role.Good), Warn = R(Role.Warn), Danger = R(Role.Danger), Rec = R(Role.Danger), Marker = Mix(sur, acc, d ? 0.30f : 0.16f), Ctl = sub,
+                Radius = p.Radius, CardRadius = p.Radius == 0 ? 0 : Math.Min(22, p.Radius * 3 / 2), TitleHeight = 38, FontName = "Segoe UI", FontSize = 9.5f, Switches = true,
+                Gradient = p.Gradient, Dens = p.Density == 0 ? 0.86f : p.Density == 2 ? 1.16f : 1f, PalScale = p.FontScale / 100f
+            };
+        }
+        /// <summary>클로드 에디션 '책상 위의 공책' (THEMES.md 2절): 색 · 글꼴 · 모양 · 배치가 모두 다른 테마</summary>
+        public static Theme ClaudeEdition(bool dark)
+        {
+            var k = ClaudeLook.Get(dark); Color win = C(k.Window), text = C(k.Text);
+            return new Theme
+            {
+                Name = dark ? "클로드 에디션 다크" : "클로드 에디션 라이트", Description = dark ? "등불" : "종이", Chrome = Chrome.Claude, Dark = dark,
+                Window = win, Surface = C(k.Surface), Surface2 = C(k.Surface2), Border = C(k.Line), Text = text, SubText = C(k.Sub),
+                Accent = C(k.Accent), AccentText = C(k.OnAccent), AccentHover = Mix(C(k.Accent), dark ? Color.White : Color.Black, 0.12f), Accent2 = C(k.Accent2), Marker = C(k.Marker), Ctl = C(k.Ctl),
+                Sidebar = win, Sidebar2 = win, SidebarText = C(k.Sub), SidebarSel = C(k.Accent), SidebarSelText = C(k.OnAccent), TitleBar = win, TitleBar2 = win, TitleText = C(k.Sub),
+                Input = C(k.Surface), InputBorder = C(k.Ctl), InputText = text, Hover = C(k.Surface2), Pressed = Mix(C(k.Surface2), text, 0.08f),
+                Good = C(k.Good), Warn = C(k.Warn), Danger = C(k.Danger), Rec = C(k.Danger),
+                Radius = ClaudeLook.ControlRadius, CardRadius = ClaudeLook.ObjectRadius, TitleHeight = 38, FontName = "Segoe UI", FontSize = 10f, Switches = true
+            };
+        }
 
         public static Theme Get(string name) { name = Canon(name); return All.FirstOrDefault(t => t.Name == name) ?? All[0]; }
 

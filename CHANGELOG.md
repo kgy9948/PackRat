@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.10.0 (2026-12-24) — 새 테마 네 가지 · Four new themes
+- **라이트 플러스 · 다크 플러스**: 미리 만든 색 묶음을 고르거나 색 · 모서리 · 간격을 바꿔 나만의 팔레트로 저장하고, 코드로 주고받을 수 있습니다 (설정 › 화면)
+- **클로드 에디션 라이트 · 다크**: 압축 파일 목록이 줄 노트처럼 정리되고, 열기 · 압축 · 풀기 버튼은 화면 아래에 모입니다
+- 비어 있던 왼쪽 메뉴 아이콘을 채웠습니다
+- 키보드로 버튼 · 목록 상자 · 슬라이더를 모두 다룰 수 있습니다
+- 기본 테마는 그대로 자동(심플 라이트 · 심플 다크)입니다
+
+---
+- **Light Plus and Dark Plus**: pick a ready-made palette, or change colours, corners and spacing, save your own and share it as a code (Settings › Display)
+- **Claude Edition light and dark**: archive lists read like ruled paper, with Open, Compress and Extract gathered at the bottom
+- The side menu now has its icons, which were missing
+- Buttons, drop-down lists and sliders all work from the keyboard
+- The default stays Auto (Simple light / Simple dark)
+
 ## 1.10.0 리눅스 (2026-12-24, 베타 · beta) — 리눅스 판 첫 공개 · First Linux version
 - AppImage · deb · rpm · pacman · tar.gz (x64 · arm64). 화면 · 명령줄 · 테마는 Windows 판과 같습니다
 - 권한 · 심볼릭 링크 · 하드 링크를 지키고, 압축 파일 밖으로 빠져나가는 경로와 링크는 막습니다
@@ -11,6 +25,26 @@
 - Keeps permissions, symlinks and hard links; paths and links that would escape the target folder are blocked
 - File manager right-click menus and default-app setting can be switched on and off in Settings
 - Opens 7z, rar and tar.* even without libarchive
+
+## 1.9.1 (2026-12-24) — Android: 다듬은 정식 버전 · refined stable version
+> Android 앱만 바뀌었습니다. · Android app only.
+
+- **더 단순한 파일 화면**: 휴대폰에서는 저장소 · 찾기 · 새 폴더 · 정렬 · 더보기만 보이고, 파일을 고르면 그 자리가 복사 · 이동 · 이름 · 압축 · 삭제로 바뀝니다. 모두 엄지가 닿는 아래쪽에 있고, 드물게 쓰는 도구는 '도구 더 보기' 안에 있습니다
+- **받는 곳 바꾸기**: 복사 · 이동 창에서 다른 폴더를 바로 고를 수 있습니다
+- **설정과 처음 설정**이 짧아졌습니다. 이름도 알기 쉽게 고쳤습니다
+- **테마**: 라이트 플러스 · 다크 플러스(색을 고르고 만들고 주고받는 팔레트)와 새 클로드 에디션 라이트 · 다크
+- **더 안전하게**: 압축을 풀다 멈추거나 압축 파일이 깨져 있어도 덮어쓰려던 원래 파일이 남습니다. 압축 파일 안으로 옮길 때는 새 압축 파일을 끝까지 확인한 뒤에만 원본을 지웁니다. tar 를 고쳐도 권한과 링크가 그대로입니다. 푼 파일은 원래 날짜를 지킵니다
+- **고침**: PC 판과 함께 나온 새 버전을 앱이 찾지 못하던 것, 정리하는 중에 앱이 멈출 수 있던 것, 고르지 않은 줄이 고른 것으로 세어지던 것
+- **실험실로 옮김** (기본 꺼짐): Shizuku · 루트로 Android/data 보기, 두 폴더를 양쪽으로 맞추기
+
+---
+- **A simpler file screen**: on phones you see Places, Search, Folder, Sort and More; pick a file and they turn into Copy, Move, Rename, Zip and Delete. All within reach of your thumb, with rarely used tools under "More tools"
+- **Change the destination** right in the copy and move windows
+- **Settings and first-run setup** are shorter, with clearer names
+- **Themes**: Light Plus and Dark Plus (palettes you can pick, make and share) and the new Claude Edition light and dark
+- **Safer**: if extraction stops or the archive is damaged, the file it was going to replace stays. Moving into an archive deletes the originals only after the new archive has been read back in full. Editing a tar keeps permissions and links. Extracted files keep their dates
+- **Fixed**: the app missing new versions released together with the PC app, a possible crash while cleaning up, and an unselected row being counted as selected
+- **Moved to Labs** (off by default): Android/data through Shizuku or root, and two-way folder sync
 
 ## 1.9.0 (2026-12-24, 베타 · beta) — Android: 두 창 커맨더와 공간 정리 · two-pane commander and storage clean-up
 > Android 앱만 바뀐 사전 릴리스입니다. PC 판은 1.8.0 이 최신입니다. · A pre-release for the Android app only; the latest PC version is still 1.8.0.

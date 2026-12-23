@@ -23,7 +23,7 @@ namespace NowKit
             {
                 T.DpiScale = T.FormScale(this);
                 var t = T.Cur;
-                Text = title ?? Kit.Meta?.Name ?? "";
+                Text = title ?? Kit.Meta?.Title ?? "";
                 ShowMinMax = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
                 MinimizeBox = MaximizeBox = false;
                 try { Icon = Icon.ExtractAssociatedIcon(Kit.ExePath); } catch { }
@@ -39,14 +39,25 @@ namespace NowKit
             }
             public TButton AddButton(string text, int result, BtnKind kind)
             {
-                var b = new TButton(text, kind) { Margin = new Padding(T.Dpi(6), 0, 0, 0) };
+                var b = new TButton(text, kind == BtnKind.Normal && T.Cur.Claude ? BtnKind.Ghost : kind) { Margin = new Padding(T.Dpi(6), 0, 0, 0) };
                 b.Click += (s, e) => { if (result >= 0 && CanClose != null && !CanClose(result)) return; Result = result; Close(); };
                 _btns.Controls.Add(b);
                 return b;
             }
+            /// <summary>클로드 에디션: 채운 버튼 하나가 맨 오른쪽. 처음 포커스는 주 버튼 (위험한 일이면 그만두는 쪽)</summary>
+            protected override void OnLoad(EventArgs e)
+            {
+                var all = _btns.Controls.OfType<TButton>().ToList(); var main = all.FirstOrDefault(x => x.Kind == BtnKind.Primary || x.Kind == BtnKind.Danger);
+                if (T.Cur.Claude && main != null) _btns.Controls.SetChildIndex(main, 0);
+                base.OnLoad(e);
+                if (main != null && (ActiveControl == null || ActiveControl is TButton)) ActiveControl = main.Kind == BtnKind.Danger ? all.FirstOrDefault(x => x != main) ?? main : main;
+            }
             public void FitHeight()
             {
                 int w = ClientSize.Width - T.Dpi(44);
+                // 스위치 · 줄이 창보다 넓으면 (큰 글자 · 영어) 창을 넓힘
+                int need = Body.Controls.Cast<Control>().Where(c => !(c is Label) && (c is TCheck || c is FlowLayoutPanel)).Select(c => c.PreferredSize.Width + c.Margin.Horizontal).DefaultIfEmpty(0).Max() + T.Dpi(6);
+                if (need > w) { ClientSize = new Size(Math.Min(need, T.Dpi(760)) + T.Dpi(44), ClientSize.Height); w = ClientSize.Width - T.Dpi(44); }
                 foreach (Control c in Body.Controls) if (c is Label l) l.MaximumSize = new Size(w, 0); else if (c.Dock == DockStyle.None && !(c is FlowLayoutPanel)) c.Width = Math.Min(c.Width, w);
                 Body.PerformLayout();
                 int h = Body.PreferredSize.Height + _btns.PreferredSize.Height + T.Dpi(70) + T.Dpi(T.Cur.TitleHeight);

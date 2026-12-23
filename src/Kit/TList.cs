@@ -52,7 +52,7 @@ namespace NowKit.UI
         {
             View = View.Details; OwnerDraw = true; VirtualMode = true; FullRowSelect = true; HideSelection = false;
             BorderStyle = BorderStyle.None; HeaderStyle = ColumnHeaderStyle.Clickable; DoubleBuffered = true;
-            var t = T.Cur; BackColor = t.Surface; ForeColor = t.Text; Font = t.Font;
+            var t = T.Cur; BackColor = t.Claude ? t.Window : t.Surface; ForeColor = t.Text; Font = t.Font;
             RetrieveVirtualItem += (s, e) =>
             {
                 var r = e.ItemIndex < _rows.Count ? _rows[e.ItemIndex] : null;
@@ -77,6 +77,22 @@ namespace NowKit.UI
                 else if (e.KeyCode == Keys.Enter && SelectedIndices.Count > 0) RowActivated?.Invoke(_rows[SelectedIndices[0]]);
                 else if (e.Control && e.KeyCode == Keys.A) { for (int i = 0; i < _rows.Count; i++) Items[i].Selected = true; e.Handled = true; }
             };
+        }
+
+        // 클로드 에디션: 마우스가 올라간 줄 (다른 테마는 예전 그대로 표시 없음)
+        int _hot = -1;
+        void Hot(int i) { if (i == _hot || !T.Cur.Claude) return; int o = _hot; _hot = i; foreach (int k in new[] { o, i }) if (k >= 0 && k < _rows.Count) RedrawItems(k, k, true); }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (T.Cur.Claude) Hot(GetItemAt(T.Dpi(12), e.Y)?.Index ?? -1); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Hot(-1); }
+
+        /// <summary>클로드 에디션: 마지막 줄 아래 빈 곳에 Windows 가 긋는 열 세로줄을 지움</summary>
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != 0x000F && m.Msg != 0x0317 && m.Msg != 0x0318 || !T.Cur.Claude) return;   // WM_PAINT · WM_PRINT · WM_PRINTCLIENT
+            int y = 0; if (_rows.Count > 0) { try { y = GetItemRect(_rows.Count - 1).Bottom; } catch { return; } } else y = Font.Height + T.Dpi(10);
+            if (y >= ClientSize.Height) return;
+            using (var g = m.Msg == 0x000F ? Graphics.FromHwnd(Handle) : Graphics.FromHdc(m.WParam)) using (var b = new SolidBrush(BackColor)) g.FillRectangle(b, 0, y, ClientSize.Width, ClientSize.Height - y);
         }
 
         bool _fitting;
@@ -148,8 +164,9 @@ namespace NowKit.UI
         void OnHeader(object s, DrawListViewColumnHeaderEventArgs e)
         {
             var t = T.Cur; var g = e.Graphics;
-            using (var b = new SolidBrush(t.Surface2)) g.FillRectangle(b, e.Bounds);
-            using (var p = new Pen(t.Border)) { g.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1); g.DrawLine(p, e.Bounds.Right - 1, e.Bounds.Top + 4, e.Bounds.Right - 1, e.Bounds.Bottom - 5); }
+            using (var b = new SolidBrush(t.Claude ? BackColor : t.Surface2)) g.FillRectangle(b, e.Bounds);
+            if (t.Claude) using (var b = new SolidBrush(t.Ctl)) g.FillRectangle(b, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Width, 1);
+            else using (var p = new Pen(t.Border)) { g.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1); g.DrawLine(p, e.Bounds.Right - 1, e.Bounds.Top + 4, e.Bounds.Right - 1, e.Bounds.Bottom - 5); }
             var r = Rectangle.Inflate(e.Bounds, -T.Dpi(8), 0);
             if (e.ColumnIndex == 0 && Checkable) r.X += T.Dpi(24);
             string txt = e.Header.Text + (e.ColumnIndex == _sortCol ? (_sortDesc ? "  ▾" : "  ▴") : "");
@@ -165,13 +182,25 @@ namespace NowKit.UI
             var row = _rows[e.ItemIndex];
             bool sel = SelectedIndices.Contains(e.ItemIndex);
             Color bg = sel ? Kit.Mix(t.Surface, t.Accent, t.Dark ? 0.30 : 0.16) : row.Header ? t.Surface2 : (e.ItemIndex % 2 == 1 ? Kit.Mix(t.Surface, t.Surface2, 0.5) : t.Surface);
+            if (t.Claude) bg = sel ? t.Marker : row.Header ? t.Surface2 : e.ItemIndex == _hot ? Theme.Mix(BackColor, t.Surface2, 0.6f) : BackColor;
             using (var b = new SolidBrush(bg)) g.FillRectangle(b, e.Bounds);
+            if (t.Claude)
+            {
+                // 줄무늬 대신 글자에 맞춰 들인 가는 줄, 고른 줄은 형광펜 + 왼쪽 점토색 막대
+                if (!sel) using (var b = new SolidBrush(t.Border)) g.FillRectangle(b, e.Bounds.X + (e.ColumnIndex == 0 ? T.Dpi(8) : 0), e.Bounds.Bottom - 1, e.Bounds.Width - (e.ColumnIndex == 0 ? T.Dpi(8) : 0), 1);
+                else if (e.ColumnIndex == 0) using (var b = new SolidBrush(t.Accent)) g.FillRectangle(b, e.Bounds.X, e.Bounds.Y, T.Dpi(3), e.Bounds.Height);
+            }
             var r = Rectangle.Inflate(e.Bounds, -T.Dpi(8), 0);
             if (e.ColumnIndex == 0 && Checkable && !row.Header)
             {
                 var cb = new Rectangle(e.Bounds.X + T.Dpi(8), e.Bounds.Y + (e.Bounds.Height - T.Dpi(14)) / 2, T.Dpi(14), T.Dpi(14));
                 Theme.HQ(g);
-                using (var p = Theme.RoundRect(cb, 3))
+                if (t.Claude)
+                {
+                    using (var p = Theme.RoundRect(cb, T.Dpi(2))) { using (var b = new SolidBrush(t.Surface)) g.FillPath(b, p); using (var pen = new Pen(row.Checked ? t.Text : t.Ctl, 1.3f * T.DpiScale)) g.DrawPath(pen, p); }
+                    if (row.Checked) TCheck.InkTick(g, cb, t.Accent);
+                }
+                else using (var p = Theme.RoundRect(cb, 3))
                 {
                     if (row.Checked) { using (var b = new SolidBrush(t.Accent)) g.FillPath(b, p); using (var pen = new Pen(t.AccentText, T.Dpi(2))) g.DrawLines(pen, new[] { new Point(cb.X + T.Dpi(3), cb.Y + T.Dpi(7)), new Point(cb.X + T.Dpi(6), cb.Y + T.Dpi(10)), new Point(cb.X + T.Dpi(11), cb.Y + T.Dpi(4)) }); }
                     else using (var pen = new Pen(t.InputBorder, 1.2f)) g.DrawPath(pen, p);
@@ -193,7 +222,7 @@ namespace NowKit.UI
             }
             string txt = e.ColumnIndex < row.Cells.Length ? row.Cells[e.ColumnIndex] : "";
             Color fc = row.Fore ?? (e.ColumnIndex == 0 ? t.Text : t.SubText);
-            if (sel && row.Fore == null) fc = t.Text;
+            if (sel && (row.Fore == null || t.Claude)) fc = t.Text;
             TextRenderer.DrawText(g, txt, row.Header ? t.Bold : t.Font, r, row.Header ? t.Text : fc, Flags(e.ColumnIndex) | TextFormatFlags.VerticalCenter);
         }
 

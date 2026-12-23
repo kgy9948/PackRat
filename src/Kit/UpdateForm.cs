@@ -11,9 +11,12 @@ using NowKit.UI;
 
 namespace NowKit
 {
+    /// <summary>업데이트 창이 메인 창에 묻는 것 (KitForm 이 아닌 창도 이것만 있으면 됨)</summary>
+    public interface IUpdateHost { string UpdateBlock { get; } void QuitForUpdate(); }
+
     public sealed class UpdateForm : ThemedForm
     {
-        readonly KitForm _main;
+        readonly ThemedForm _main;
         readonly Label _head, _sub, _note, _status;
         readonly RichTextBox _notes;
         readonly TProgress _bar;
@@ -23,17 +26,17 @@ namespace NowKit
 
         static UpdateForm _open;
         /// <summary>창 열기 (이미 열려 있으면 앞으로)</summary>
-        public static void Open(KitForm main)
+        public static void Open(ThemedForm main)
         {
             if (_open != null && !_open.IsDisposed) { _open.Activate(); return; }
             using (var f = new UpdateForm(main, null)) { _open = f; try { f.ShowDialog(main); } finally { _open = null; } }
         }
 
         /// <param name="demo">화면 확인용 (--shot --dlg): 네트워크 없이 이 릴리스를 보여 줌</param>
-        public UpdateForm(KitForm main, ReleaseInfo demo)
+        public UpdateForm(ThemedForm main, ReleaseInfo demo)
         {
             _main = main; _r = demo; _demo = demo != null;
-            var t = T.Cur; string app = Kit.Meta.Name;
+            var t = T.Cur; string app = Kit.Meta.Title;
             Text = I18n.F("{0} 업데이트", app);
             ShowMinMax = false; MinimizeBox = MaximizeBox = false; ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -49,14 +52,14 @@ namespace NowKit
             top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             var pic = new PictureBox { Size = new Size(T.Dpi(48), T.Dpi(48)), SizeMode = PictureBoxSizeMode.Zoom, BackColor = t.Window, Margin = new Padding(0, T.Dpi(2), T.Dpi(14), 0) };
             pic.Image = BigIcon(T.Dpi(48));
-            _head = new Label { AutoSize = true, Font = t.Header, ForeColor = t.Text, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, T.Dpi(2)) };
+            _head = new Label { AutoSize = true, Font = t.Claude ? t.CardTitle : t.Header, ForeColor = t.Text, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, T.Dpi(2)) };
             _sub = new Label { AutoSize = true, ForeColor = t.SubText, BackColor = Color.Transparent, Margin = Padding.Empty };
             var tx = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Dock = DockStyle.Fill, BackColor = t.Window, Margin = Padding.Empty };
             tx.Controls.Add(_head); tx.Controls.Add(_sub);
             top.Controls.Add(pic, 0, 0); top.Controls.Add(tx, 1, 0);
 
             // 이 앱만의 안내 한 줄
-            _note = new Label { AutoSize = true, Dock = DockStyle.Top, ForeColor = t.Text, BackColor = Kit.Mix(t.Window, Kit.Meta.Brand, t.Dark ? 0.20 : 0.10), Padding = new Padding(T.Dpi(12), T.Dpi(9), T.Dpi(12), T.Dpi(9)), Margin = new Padding(0, 0, 0, T.Dpi(12)), Visible = false };
+            _note = new Label { AutoSize = true, Dock = DockStyle.Top, ForeColor = t.Text, BackColor = t.Claude ? t.Surface2 : Kit.Mix(t.Window, t.Pal != null ? t.Accent : Kit.Meta.Brand, t.Dark ? 0.20 : 0.10), Padding = new Padding(T.Dpi(12), T.Dpi(9), T.Dpi(12), T.Dpi(9)), Margin = new Padding(0, 0, 0, T.Dpi(12)), Visible = false };
             _notes = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = t.Window, ForeColor = t.Text, Font = t.Font, DetectUrls = false, TabStop = false, Margin = Padding.Empty, AccessibleName = I18n.T("달라진 점") };
 
             _bar = new TProgress(200) { Dock = DockStyle.Top, Visible = false, Margin = new Padding(0, T.Dpi(12), 0, T.Dpi(2)) };
@@ -70,6 +73,7 @@ namespace NowKit
             _skip = new TButton("이 버전 건너뛰기", BtnKind.Normal) { Visible = false };
             _close = new TButton("닫기", BtnKind.Normal);
             var btns = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Dock = DockStyle.Top, BackColor = t.Window, Margin = new Padding(0, T.Dpi(12), 0, 0) };
+            if (t.Claude) _later.Kind = _skip.Kind = _close.Kind = BtnKind.Ghost;
             foreach (var b in new[] { _go, _later, _skip, _close }) { b.Margin = new Padding(T.Dpi(6), 0, 0, 0); btns.Controls.Add(b); }
 
             root.Controls.Add(top, 0, 0); root.Controls.Add(_note, 0, 1); root.Controls.Add(_notes, 0, 2); root.Controls.Add(prog, 0, 3); root.Controls.Add(btns, 0, 4);
@@ -113,20 +117,20 @@ namespace NowKit
             if (IsDisposed) return;
             if (r.Error != null || r.Ver == null)
             {
-                Head(I18n.F("{0} 의 새 버전을 확인하지 못했습니다", Kit.Meta.Name), I18n.F("지금 버전 v{0}", Kit.Version));
+                Head(I18n.F("{0} 의 새 버전을 확인하지 못했습니다", Kit.Meta.Title), I18n.F("지금 버전 v{0}", Kit.Version));
                 _status.Text = I18n.T(r.Error ?? "인터넷 연결을 확인하고 다시 해 보세요.");
                 _r = null; _go.Text = I18n.T("다시 확인"); _go.Visible = true; return;
             }
             Kit.Set("update.last", (double)DateTime.UtcNow.Ticks);
             _r = r;
             if (r.Ver > Updater.Current) { ShowNew(); return; }
-            Head(I18n.F("{0} 최신 버전을 쓰고 있습니다", Kit.Meta.Name), I18n.F("지금 버전 v{0}", Kit.Version));
+            Head(I18n.F("{0} 최신 버전을 쓰고 있습니다", Kit.Meta.Title), I18n.F("지금 버전 v{0}", Kit.Version));
             Notes(r.Ver == Updater.Current ? r.Notes : "");
         }
 
         void ShowNew()
         {
-            Head(I18n.F("{0} {1} 버전이 나왔습니다", Kit.Meta.Name, _r.VerText), I18n.F("지금 버전 v{0} → 새 버전 v{1}", Kit.Version, _r.VerText) + (Size_() > 0 ? "  ·  " + Mb(Size_()) : ""));
+            Head(I18n.F("{0} {1} 버전이 나왔습니다", Kit.Meta.Title, _r.VerText), I18n.F("지금 버전 v{0} → 새 버전 v{1}", Kit.Version, _r.VerText) + (Size_() > 0 ? "  ·  " + Mb(Size_()) : ""));
             string note = I18n.En ? Kit.Meta.UpdateEn : Kit.Meta.UpdateKo;
             _note.Text = note ?? ""; _note.Visible = !string.IsNullOrEmpty(note);
             Notes(_r.Notes);
@@ -143,7 +147,7 @@ namespace NowKit
         /// <summary>복사 · 전송처럼 끊으면 안 되는 일을 하는 중이면 이유를 보여 주고 시작하지 않음</summary>
         bool Block()
         {
-            string why = _demo ? null : _main?.UpdateBlock;
+            string why = _demo ? null : (_main as IUpdateHost)?.UpdateBlock;
             _status.ForeColor = why != null ? T.Cur.Accent : T.Cur.SubText;
             if (why != null) _status.Text = I18n.T(why);
             return why != null;
@@ -153,20 +157,20 @@ namespace NowKit
         {
             if (_working || _demo || Block()) return;
             _working = true; _go.Enabled = _later.Enabled = _skip.Enabled = false; _close.Text = I18n.T("취소");
-            _bar.Value = 0; _bar.Visible = true; _status.Text = I18n.F("{0} {1} 받는 중…", Kit.Meta.Name, _r.VerText);
+            _bar.Value = 0; _bar.Visible = true; _status.Text = I18n.F("{0} {1} 받는 중…", Kit.Meta.Title, _r.VerText);
             try
             {
                 long size = Size_();
                 await Updater.FetchAsync(_r, new Progress<double>(p =>
                 {
                     if (IsDisposed || !_working) return;
-                    _bar.Value = p; _status.Text = I18n.F("{0} {1} 받는 중… {2}%", Kit.Meta.Name, _r.VerText, (int)(p * 100)) + (size > 0 ? "  (" + Mb((long)(size * p)) + " / " + Mb(size) + ")" : "");
+                    _bar.Value = p; _status.Text = I18n.F("{0} {1} 받는 중… {2}%", Kit.Meta.Title, _r.VerText, (int)(p * 100)) + (size > 0 ? "  (" + Mb((long)(size * p)) + " / " + Mb(size) + ")" : "");
                 }), _cts.Token);
                 if (IsDisposed) return;
                 if (Block()) { Reset(false); return; }   // 받는 사이에 새 작업이 시작됐으면
                 _bar.Value = 1; _close.Enabled = false;
-                _status.Text = I18n.F("{0} 새 버전을 설치하는 중… 끝나면 다시 열립니다.", Kit.Meta.Name);
-                string err = await Updater.InstallAsync(() => _main?.QuitForUpdate());
+                _status.Text = I18n.F("{0} 새 버전을 설치하는 중… 끝나면 다시 열립니다.", Kit.Meta.Title);
+                string err = await Updater.InstallAsync(() => (_main as IUpdateHost)?.QuitForUpdate());
                 if (err == null || IsDisposed) return;
                 _status.Text = I18n.T(err); Reset(true);
             }
