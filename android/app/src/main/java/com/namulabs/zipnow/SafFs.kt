@@ -14,6 +14,7 @@ import com.namulabs.zipnow.core.Fs
 import com.namulabs.zipnow.core.Guard
 import com.namulabs.zipnow.core.Paths2
 import com.namulabs.zipnow.core.Space
+import com.namulabs.zipnow.core.VPath
 import com.namulabs.zipnow.core.w
 import java.io.FileInputStream
 import java.io.FileNotFoundException

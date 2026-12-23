@@ -102,7 +102,26 @@ class NetDest(private val root: VPath) : Dest {
             val c = always ?: Work.askClash(path).let { (c, all) -> if (all) always = c; c }
             when (c) { Clash.SKIP -> { skipped++; return null }; Clash.OVERWRITE -> if (e.dir) f = up / Paths2.uniqueIn(up, f.name); Clash.RENAME -> f = up / Paths2.uniqueIn(up, f.name) }
         }
-        written++
-        return f.fs.write(f.path, -1, 0)
+        val tmp = File.createTempFile("zn-x", ".tmp", Net.tmp()); cur = tmp to f
+        return tmp.outputStream()
+    }
+    private var cur: Pair<File, VPath>? = null
+    override fun end(ok: Boolean, time: Long) {
+        val (tmp, f) = cur ?: return; cur = null
+        try {
+            if (!ok) return
+            if (time > 0) tmp.setLastModified(time)
+            var tries = 0
+            while (true) try { put(tmp, f, if (time > 0) time else System.currentTimeMillis()); break } catch (e: Lost) { if (++tries > 3) throw IOException(f.name + " — " + Net.friendly(e), e); Thread.sleep(2000L * tries) }
+            written++
+        } finally { tmp.delete() }
+    }
+    /** 다 올라간 뒤에만 제 이름으로 → 도중에 끊겨도 있던 파일이 남는다 */
+    private fun put(tmp: File, f: VPath, time: Long) {
+        val src = VPath(LocalFs, tmp.path); val n = tmp.length()
+        if (f.fs.direct(src, f, Ent(f.name, false, n, time), Ctl())) return
+        val part = f.parent!! / (Guard.PART + "x-" + System.nanoTime().toString(36))
+        try { f.fs.write(part.path, n, time).use { o -> tmp.inputStream().use { it.copyTo(o, 1 shl 17) } }; f.fs.setTime(part.path, time); f.fs.move(part.path, f.path, replace = true) }
+        catch (e: Throwable) { runCatching { f.fs.delete(part.path) }; throw e }
     }
 }

@@ -2,6 +2,7 @@
 package com.namulabs.zipnow.net
 
 import com.namulabs.zipnow.core.*
+import com.namulabs.zipnow.core.w as t
 import java.io.EOFException
 import java.io.File
 import java.io.IOException

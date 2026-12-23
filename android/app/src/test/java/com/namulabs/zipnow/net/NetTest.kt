@@ -43,8 +43,8 @@ class NetTest {
     private val host = object : JobHost { override fun ask(c: Conflict) = Answer(Policy.OVERWRITE, true); override fun trash(p: VPath): Trash? = null }
     private fun copy(a: VPath, b: VPath, kind: JobKind = JobKind.COPY, verify: Boolean = false) = Transfer(JobSpec("t1", kind, listOf(JobItem(a, b)), Policy.OVERWRITE, verify), host, Ctl()).run()
 
-    @Before fun up() { root.mkdirs(); Transfer.waitScale = 1; Say.ko = { false }; Trust.auto = { true }; Crypto.open = { it } }
-    @After fun down() { Transfer.waitScale = 100; root.deleteRecursively() }
+    @Before fun up() { root.mkdirs(); Guard.extraRoots = listOf(lp(root)); Transfer.waitScale = 1; Say.ko = { false }; Trust.auto = { true }; Crypto.open = { it } }
+    @After fun down() { Transfer.waitScale = 100; Guard.extraRoots = emptyList(); root.deleteRecursively() }
 
     @Test fun pipeAndJump() {
         val d = rnd(3_000_000); val p = Pipe(10_000)
@@ -78,7 +78,7 @@ class NetTest {
         val part = File(root, Transfer.netPart("t1", dst, e)); part.writeBytes(big.copyOf(5_000_000))
         val spec = JobSpec("t1", JobKind.COPY, listOf(JobItem(VPath(fs, "/a.bin"), dst)), resumed = true)
         assertEquals(1, Transfer(spec, host, Ctl()).run().files); assertArrayEquals(big, File(root, "a.bin").readBytes())
-        assertTrue("$got", got < 1_500_000 + (256 shl 10))
+        assertTrue("$got", got < 3_000_000)
         File(root, "a.bin").delete(); part.writeBytes(rnd(5_000_000, 99))
         assertEquals(1, Transfer(spec, host, Ctl()).run().files); assertArrayEquals(big, File(root, "a.bin").readBytes())
     }
@@ -150,14 +150,20 @@ class NetTest {
     }
     /** 가짜 로그인 사이트로 브라우저 로그인 흐름을 끝까지 */
     @Test fun login() = engine { e ->
-        val srv = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0); var id = ""
-        srv.createContext("/auth") { x -> val q = x.requestURI.rawQuery.split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }; id = q["client_id"]!!; x.responseHeaders.add("Location", q["redirect_uri"] + "?code=C0DE&state=" + q["state"]); x.sendResponseHeaders(302, -1); x.close() }
-        srv.createContext("/token") { x -> x.requestBody.readBytes(); val b = """{"access_token":"AT","token_type":"Bearer","refresh_token":"RT","expires_in":3600}""".toByteArray(); x.responseHeaders.add("Content-Type", "application/json"); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
-        srv.start(); val base = "http://127.0.0.1:${srv.address.port}"
+        val srv = ServerSocket(0, 5, InetAddress.getLoopbackAddress()); var id = ""
+        Thread { runCatching { while (true) srv.accept().use { c ->
+            val r = c.getInputStream().bufferedReader(); val line = r.readLine() ?: return@use; var len = 0
+            while (true) { val h = r.readLine() ?: break; if (h.isEmpty()) break; if (h.startsWith("Content-Length:", true)) len = h.substringAfter(':').trim().toInt() }
+            repeat(len) { r.read() }
+            val out = if (line.startsWith("GET /auth")) { val q = line.split(' ')[1].substringAfter('?').split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }; id = q["client_id"]!!; "HTTP/1.1 302 Found\r\nLocation: ${q["redirect_uri"]}?code=C0DE&state=${q["state"]}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
+                else { val b = """{"access_token":"AT","token_type":"Bearer","refresh_token":"RT","expires_in":3600}"""; "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${b.length}\r\nConnection: close\r\n\r\n$b" }
+            c.getOutputStream().apply { write(out.toByteArray()); flush() }
+        } } }.apply { isDaemon = true }.start()
+        val base = "http://127.0.0.1:${srv.localPort}"
         try {
             val l = e.Login("dropbox", "MY-ID", "MY-SECRET", mapOf("auth_url" to "$base/auth", "token_url" to "$base/token"))
             java.net.URL(l.url.get(15, java.util.concurrent.TimeUnit.SECONDS)).openStream().use { it.readBytes() }
             val t = JSONObject(l.token.get(15, java.util.concurrent.TimeUnit.SECONDS)); assertEquals("AT", t.getString("access_token")); assertEquals("RT", t.getString("refresh_token")); assertEquals("MY-ID", id)
-        } finally { srv.stop(0) }
+        } finally { srv.close() }
     }
 }

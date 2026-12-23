@@ -87,9 +87,9 @@ class PlacesProvider : DocumentsProvider() {
             if (!p.fs.writable) throw FileNotFoundException(w("읽기 전용으로 둔 곳입니다", "This place is read-only"))
             val f = File(Net.outbox(), System.nanoTime().toString(36)).apply { mkdirs() }.let { File(it, p.name) }
             // 통째로 새로 쓰는 것이 아니면 지금 내용을 먼저 받아 온다
-            if ('t' !in mode && mode != "w" && documentId !in fresh) (if (p.exists()) p.fs.read(p.path) else null)?.use { i -> f.outputStream().use { i.copyTo(it, 1 shl 18) } }
+            if ('t' !in mode && mode != "w" && !fresh.containsKey(documentId)) (if (p.exists()) p.fs.read(p.path) else null)?.use { i -> f.outputStream().use { i.copyTo(it, 1 shl 18) } }
             if (!f.exists()) f.createNewFile()
-            val before = f.lastModified() to f.length(); val was = documentId in fresh
+            val before = f.lastModified() to f.length(); val was = fresh.containsKey(documentId)
             ParcelFileDescriptor.open(f, ParcelFileDescriptor.parseMode(mode), Handler(context!!.mainLooper)) { e ->
                 if (e != null && e !is ParcelFileDescriptor.FileDescriptorDetachedException) { Log.e("다른 앱이 쓰다 멈춤", e); f.parentFile?.deleteRecursively() }
                 else if (mode.startsWith("rw") && 't' !in mode && !was && f.length() == before.second && f.lastModified() == before.first) f.parentFile?.deleteRecursively()    // 읽기만 하고 닫음
@@ -121,7 +121,7 @@ class PlacesProvider : DocumentsProvider() {
         val dir = mimeType == Document.MIME_TYPE_DIR
         // 이름에 확장자가 없으면 종류에 맞춰 붙인다 (시스템 저장소와 같은 방식)
         val ext = if (dir || Paths2.ext(clean).isNotEmpty()) null else android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
-        val p = d / Paths2.unique(if (ext != null) "$clean.$ext" else clean) { n -> (d / n).let { it.key in fresh || it.exists() } }
+        val p = d / Paths2.unique(if (ext != null) "$clean.$ext" else clean) { n -> (d / n).let { fresh.containsKey(it.key) || it.exists() } }
         if (dir) p.fs.mkdir(p.path) else {
             if (!p.fs.writable) throw FileNotFoundException(w("읽기 전용으로 둔 곳입니다", "This place is read-only"))
             fresh[p.key] = Ent(p.name, false, 0, System.currentTimeMillis())    // 실제 파일은 내용을 쓴 다음에 올린다
