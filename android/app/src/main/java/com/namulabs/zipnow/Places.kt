@@ -6,6 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import com.namulabs.zipnow.core.Fs
 import com.namulabs.zipnow.core.Guard
 import com.namulabs.zipnow.core.LocalFs
@@ -29,7 +32,7 @@ object Places {
     private val safs = ConcurrentHashMap<String, SafFs>()
     private val arcs = ConcurrentHashMap<String, ArchiveFs>()
     private val safNames = ConcurrentHashMap<String, String>()
-    val extras = mutableStateListOf<Extra>()
+    var extras by mutableStateOf<List<Extra>>(emptyList()); private set
     val marks = mutableStateListOf<Mark>()
     val history = mutableStateListOf<String>()
 
@@ -128,10 +131,10 @@ object Places {
         val rw = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { app.contentResolver.takePersistableUriPermission(tree, rw) }.onFailure { runCatching { app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         val p = VPath(saf(tree), "/")
-        extras.removeAll { it.tree == tree }; extras += Extra(tree, title(p)); saveExtras()
+        extras = extras.filterNot { it.tree == tree } + Extra(tree, title(p)); saveExtras()
         return p
     }
-    fun removeExtra(e: Extra) { extras.remove(e); runCatching { app.contentResolver.releasePersistableUriPermission(e.tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }; saveExtras() }
+    fun removeExtra(e: Extra) { extras = extras - e; runCatching { app.contentResolver.releasePersistableUriPermission(e.tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }; saveExtras() }
     private fun saveExtras() { val a = JSONArray(); extras.forEach { a.put(JSONObject().put("u", it.tree.toString()).put("n", it.name)) }; sp.edit().putString("places.extra", a.toString()).apply() }
 
     fun marked(p: VPath) = marks.any { it.key == p.key }

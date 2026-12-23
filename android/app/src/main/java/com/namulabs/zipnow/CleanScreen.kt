@@ -265,7 +265,7 @@ private fun HistoryView() {
     val p = LocalPal.current; var pick by remember { mutableStateOf(false) }; val freed = Clean.history.filter { it.freed }.sumOf { it.bytes }
     Page(catTitle(Cat.HISTORY), if (freed > 0) t("휴지통까지 비워 생긴 공간은 모두 ${sizeText(freed)} 입니다.", "Emptying the bin has freed ${sizeText(freed)} in all.") else t("아직 비운 공간이 없습니다.", "Nothing freed yet."), back) {
         Section(t("검사에서 뺄 폴더", "Excluded folders"), t("찾기와 정리에서 이 폴더 안은 보지 않습니다.", "Scans and clean-ups skip these.")) {
-            Clean.exclude.toList().forEach { e -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.FolderOff, null, tint = p.sub); Spacer(Modifier.width(10.dp)); Text(e.substringAfter("/emulated/0/"), Modifier.weight(1f), color = p.text, fontSize = 14.sp); IconBtn(Icons.Filled.Close, t("빼기", "Remove"), tint = p.sub) { Clean.exclude.remove(e); Clean.resift() } } }
+            Clean.exclude.toList().forEach { e -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.FolderOff, null, tint = p.sub); Spacer(Modifier.width(10.dp)); Text(e.substringAfter("/emulated/0/"), Modifier.weight(1f), color = p.text, fontSize = 14.sp); IconBtn(Icons.Filled.Close, t("빼기", "Remove"), tint = p.sub) { Clean.exclude -= e; Clean.resift() } } }
             val r = Clean.root ?: Storage.vols.firstNotNullOfOrNull { Places.ofVol(it) }
             if (r != null) SubButton(t("폴더 더하기", "Add a folder"), icon = Icons.Outlined.CreateNewFolder) { Clean.root = r; pick = true }
         }

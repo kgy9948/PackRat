@@ -32,7 +32,8 @@ class Vol(val key: String, val name: String, val kind: VolKind, val dir: File?, 
 class VolEvent(val vol: Vol?, val name: String, val added: Boolean, val id: Long = System.nanoTime())
 
 object Storage {
-    val vols = mutableStateListOf<Vol>()
+    /** 통째로 바꿔 끼움: 뒤에서 도는 검사 · 휴지통 정리가 읽는 중에 바뀌어도 안전하게 */
+    var vols by mutableStateOf<List<Vol>>(emptyList()); private set
     /** 진짜 파일 경로로 볼 수 있는지 (Android 11+: 모든 파일 접근, 그 아래: 저장소 권한) */
     var allAccess by mutableStateOf(false); private set
     var event by mutableStateOf<VolEvent?>(null)
@@ -80,7 +81,7 @@ object Storage {
             val st = dir?.let { d -> runCatching { StatFs(d.path) }.getOrNull() }
             Vol(sv.uuid ?: "primary", name, kind, dir, st?.availableBytes ?: -1, st?.totalBytes ?: -1, sv.state == Environment.MEDIA_MOUNTED_READ_ONLY, sv)
         }.sortedBy { it.kind.ordinal }
-        vols.clear(); vols.addAll(now)
+        vols = now
         if (seeded) {
             now.filter { it.key !in old }.forEach { event = VolEvent(it, it.name, true) }
             (old.keys - now.map { it.key }.toSet()).forEach { k -> event = VolEvent(null, old[k] ?: k, false) }

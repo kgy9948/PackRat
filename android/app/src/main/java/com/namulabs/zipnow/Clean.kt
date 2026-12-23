@@ -62,7 +62,7 @@ object Clean {
     var busy by mutableStateOf<String?>(null); var busyPart by mutableStateOf<Float?>(null)
     private var busyCtl: Ctl? = null
 
-    val exclude = mutableStateListOf<String>()
+    var exclude by mutableStateOf<List<String>>(emptyList())
     var largeMin by mutableLongStateOf(100L shl 20); var days by mutableIntStateOf(365); var unusedMin by mutableLongStateOf(10L shl 20); var dupMin by mutableLongStateOf(1L shl 20)
     var keep by mutableStateOf(Keep.OLDEST); var keepDir by mutableStateOf("")
     val history = mutableStateListOf<Hist>()
