@@ -227,7 +227,7 @@ private fun AddSheet(act: MainActivity, close: () -> Unit) {
                     Pickable(if (f.isAndroid) Icons.Outlined.PhoneAndroid else Icons.Outlined.Computer, f.name, f.address + " · " + f.options().joinToString(" · ") { Site.short(it.first) }) { NetUi.sheet = NetUi.S.Server(Site(name = f.name, proto = o.first, host = f.address, port = if (o.second == Site.defaultPort(o.first)) 0 else o.second), true) } }
             }
             SectionTitle(t("내 서버 · PC · NAS", "Your server, PC or NAS"))
-            Pickable(Icons.Outlined.Computer, t("PC · NAS 공유 폴더 (SMB)", "PC or NAS share (SMB)"), t("Windows 공유 폴더 · Synology · 공유기 저장소", "Windows shares, Synology, router storage")) { server("smb") }
+            Pickable(Icons.Outlined.Computer, t("PC · NAS 공유 폴더 (SMB)", "PC or NAS share (SMB)"), t("시험 중 · Windows 공유 폴더 · Synology · 공유기 저장소", "In testing · Windows shares, Synology, router storage")) { server("smb") }
             Pickable(Icons.Outlined.Dns, "SFTP", t("리눅스 서버 · SSH 가 되는 기기", "Linux servers and anything with SSH")) { server("sftp") }
             Pickable(Icons.Outlined.Dns, "FTP · FTPS", null) { server("ftp") }
             Pickable(Icons.Outlined.Language, "WebDAV · Nextcloud", null) { server("davs") }

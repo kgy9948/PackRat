@@ -35,7 +35,7 @@
 ## 1.9.1 (2026-12-24) — Android: 서버 · 클라우드를 저장소처럼, 더 단순한 화면 · servers and clouds as storage, a simpler app
 > Android 앱만 바뀌었습니다. · Android app only.
 
-- **서버**: SFTP · FTP(S) · WebDAV(Nextcloud) · SMB(PC · NAS 공유)를 폴더처럼 엽니다. 처음 잇는 서버는 키 지문을 보여 주고, 바뀌면 경고합니다. SNCNow 의 서버 목록도 가져옵니다
+- **서버**: SFTP · FTP(S) · WebDAV(Nextcloud) · SMB(PC · NAS 공유, 시험 중)를 폴더처럼 엽니다. 처음 잇는 서버는 키 지문을 보여 주고, 바뀌면 경고합니다. SNCNow 의 서버 목록도 가져옵니다
 - **클라우드** (시험 중): Google 드라이브 · OneDrive · Dropbox 를 비롯해 rclone 이 아는 60여 가지. 로그인은 사용자의 브라우저에서만 하고, 받은 허용 표는 기기 안에 암호화해 둡니다
 - 기기 · 서버 · 클라우드 사이의 복사 · 이동, 그 자리에서 압축 · 풀기. 연결이 끊기면 이어서 합니다. 더해 둔 곳은 다른 앱의 파일 고르기 화면에도 나옵니다 (설정에서 끄기). 하나도 더하지 않으면 아무것도 켜지지 않습니다
 - **더 단순한 파일 화면**: 휴대폰에서는 저장소 · 찾기 · 새 폴더 · 정렬 · 더보기만 보이고, 파일을 고르면 그 자리가 복사 · 이동 · 이름 · 압축 · 삭제로 바뀝니다. 모두 엄지가 닿는 아래쪽에 있고, 드물게 쓰는 도구는 '도구 더 보기' 안에 있습니다
@@ -48,7 +48,7 @@
 - **실험실로 옮김** (기본 꺼짐): Shizuku · 루트로 Android/data 보기, 두 폴더를 양쪽으로 맞추기. 새로 들어온 것: SNCNow 찾기 · NOW 연결
 
 ---
-- **Servers**: SFTP, FTP(S), WebDAV (Nextcloud) and SMB (PC and NAS shares) open like folders. New servers show their key fingerprint, and a changed key raises a warning. SNCNow's server list can be imported
+- **Servers**: SFTP, FTP(S), WebDAV (Nextcloud) and SMB (PC and NAS shares, being tested) open like folders. New servers show their key fingerprint, and a changed key raises a warning. SNCNow's server list can be imported
 - **Clouds** (being tested): Google Drive, OneDrive, Dropbox and about 60 more that rclone knows. You sign in only in your own browser, and the token is stored encrypted on the device
 - Copy and move between device, servers and clouds, and compress or extract right there. Lost connections are picked up again. Your places also show up in other apps' file pickers (can be turned off). Until you add one, nothing of this runs
 - **A simpler file screen**: on phones you see Places, Search, Folder, Sort and More; pick a file and they turn into Copy, Move, Rename, Zip and Delete. All within reach of your thumb, with rarely used tools under "More tools"
