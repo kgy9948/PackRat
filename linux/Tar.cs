@@ -100,6 +100,7 @@ namespace ZipNow
         public static OpResult Create(string output, IList<string> inputs, string ext, int level, string password, Prog prog, CancellationToken ct, int fileCount, long totalBytes, Excl excl = null) => OnThread(() =>
         {
             var sw = Stopwatch.StartNew(); var res = new OpResult { Output = output }; string part = output + ".part"; bool pw = !string.IsNullOrEmpty(password); if (pw && !CanLock(ext)) throw new NotSupportedException(ext == ".7z" ? "암호 걸린 7z 를 만들려면 7-Zip 이 필요합니다 (7zip 또는 p7zip 꾸러미). ZIP 은 그대로 암호를 걸 수 있습니다." : "이 형식은 암호를 걸 수 없습니다. ZIP 을 쓰세요.");
+            if (ext == ".7z" && !Lzma) throw new NotSupportedException("7z 를 만들려면 libarchive 나 7-Zip 이 필요합니다 (libarchive13 또는 7zip 꾸러미).");
             if (ext is not (".7z" or ".tar" or ".tar.gz" or ".tar.bz2" or ".tar.xz" or ".tar.zst")) throw new NotSupportedException("만들 수 없는 형식입니다: " + ext);
             var items = Zip.Walk(inputs, res.Errors, ct, excl); long total = Math.Max(1, items.Where(i => i.St.IsReg).Sum(i => i.St.Size)), done = 0; void Step(long n, string name) { done += n; prog?.Invoke(done, total, name); }
             try

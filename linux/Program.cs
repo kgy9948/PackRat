@@ -25,6 +25,7 @@ namespace ZipNow
                 Categories = "Utility;Archiving;Compression;", Mime = string.Join(";", Shell.Mimes) + ";", Boot = () => (BootScene.Light, BootScene.Dark, BootScene.Ms, BootScene.Parts),
             };
             if (args.Length > 1 && Own.Contains(args[0]) && (File.Exists(args[0]) || Directory.Exists(args[0]))) { Kit.Meta = meta; I18n.Init(Kit.Get("lang", "auto")); return CliMain(args); }   // 'a' · 'x' 라는 파일이 옆에 있어도 명령으로
+            if (args.Length > 1 && args[0] is ("a" or "add" or "c" or "create" or "cv" or "convert") && Array.IndexOf(args, "-p") is > 0 and var pi && pi + 1 < args.Length && args[pi + 1].Any(ch => ch > 126)) { Kit.Meta = meta; I18n.Init(Kit.Get("lang", "auto")); Cli.Err(Zip.PwNote); }
             return NowApp.Run(args, meta, () => verb && !Shot.On ? new JobWindow(args[0], args.Skip(1).ToList()) : new MainWindow(), (cmd, a) => Own.Contains(cmd) ? CliMain(a.Prepend(cmd).ToArray()) : null, Help);
         }
         static readonly HashSet<string> Own = new() { "a", "add", "c", "create", "x", "extract", "e", "t", "test", "l", "list", "cv", "convert", "u", "update", "d", "delete", "formats", "shell", "assoc" };

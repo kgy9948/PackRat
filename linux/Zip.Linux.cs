@@ -163,12 +163,12 @@ namespace ZipNow
             }
             public void Dispose() => _a.Dispose();
         }
-        static (byte[] key, byte[] mac, byte[] check) Keys(string pw, byte[] salt, int klen) { var k = Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(pw), salt, 1000, HashAlgorithmName.SHA1, klen * 2 + 2); return (k[..klen], k[klen..(klen * 2)], k[(klen * 2)..]); }
+        static (byte[] key, byte[] mac, byte[] check) Keys(byte[] pw, byte[] salt, int klen) { var k = Rfc2898DeriveBytes.Pbkdf2(pw, salt, 1000, HashAlgorithmName.SHA1, klen * 2 + 2); return (k[..klen], k[klen..(klen * 2)], k[(klen * 2)..]); }
 
         sealed class AesOut : Stream
         {
             readonly Stream _s; readonly Ctr _c; readonly IncrementalHash _h; byte[] _b = new byte[1 << 16]; bool _end;
-            public AesOut(Stream s, string pw) { _s = s; var salt = RandomNumberGenerator.GetBytes(16); var (k, m, v) = Keys(pw, salt, 32); s.Write(salt); s.Write(v); _c = new Ctr(k); _h = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA1, m); }
+            public AesOut(Stream s, string pw) { _s = s; var salt = RandomNumberGenerator.GetBytes(16); var (k, m, v) = Keys(Encoding.UTF8.GetBytes(pw), salt, 32); s.Write(salt); s.Write(v); _c = new Ctr(k); _h = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA1, m); }
             public override void Write(byte[] b, int o, int c) { while (c > 0) { int n = Math.Min(c, _b.Length); Buffer.BlockCopy(b, o, _b, 0, n); _c.Xor(_b, 0, n); _h.AppendData(_b, 0, n); _s.Write(_b, 0, n); o += n; c -= n; } }
             protected override void Dispose(bool d) { if (d && !_end) { _end = true; _s.Write(_h.GetHashAndReset(), 0, 10); _c.Dispose(); _h.Dispose(); } }
             public override bool CanRead => false; public override bool CanSeek => false; public override bool CanWrite => true; public override long Length => throw new NotSupportedException(); public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
@@ -182,16 +182,19 @@ namespace ZipNow
         sealed class AesIn : In
         {
             readonly Stream _s; readonly Ctr _c; readonly IncrementalHash _h; long _left;
-            public AesIn(Stream s, string pw, int strength, long csize) { _s = s; int k = 8 + strength * 8; var salt = Exact(s, k / 2); var (key, mac, v) = Keys(pw, salt, k); if (!Exact(s, 2).AsSpan().SequenceEqual(v)) throw new CryptographicException(Wrong); _left = csize - salt.Length - 12; _c = new Ctr(key); _h = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA1, mac); }
+            public AesIn(Stream s, string pw, int strength, long csize) { _s = s; int k = 8 + strength * 8; var salt = Exact(s, k / 2); var (key, mac, v) = Keys(Encoding.UTF8.GetBytes(pw), salt, k); var want = Exact(s, 2); if (!want.AsSpan().SequenceEqual(v)) { if (Kr(pw) is not { } kr) throw new CryptographicException(Wrong); (key, mac, v) = Keys(kr, salt, k); if (!want.AsSpan().SequenceEqual(v)) throw new CryptographicException(Wrong); } _left = csize - salt.Length - 12; _c = new Ctr(key); _h = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA1, mac); }
             public override int Read(byte[] b, int o, int c) { if (_left <= 0) return 0; int n = _s.Read(b, o, (int)Math.Min(c, _left)); if (n <= 0) return 0; _left -= n; _h.AppendData(b, o, n); _c.Xor(b, o, n); return n; }
             /// <summary>끝까지 읽고 서명 확인</summary>
             public bool Verify() { var t = new byte[4096]; while (Read(t, 0, t.Length) > 0) { } return CryptographicOperations.FixedTimeEquals(_h.GetHashAndReset().AsSpan(0, 10), Exact(_s, 10)); }
         }
+        /// <summary>한글 Windows 프로그램(7-Zip · tar.exe)은 한글 암호를 CP949 로 씀. 영문 암호거나 CP949 에 없는 글자면 null</summary>
+        internal const string PwNote = "한글이 든 암호는 Windows 프로그램에서 열리지 않을 수 있습니다. 함께 쓸 파일이면 영문 · 숫자 암호를 권합니다.";
+        static byte[] Kr(string pw) { if (pw.All(c => c < 128)) return null; try { return Encoding.GetEncoding(949, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback).GetBytes(pw); } catch (EncoderFallbackException) { return null; } }
         /// <summary>옛 ZIP 암호 (읽기만)</summary>
         sealed class OldCrypt : In
         {
             readonly Stream _s; uint _a = 0x12345678, _b = 0x23456789, _c = 0x34567890; static readonly uint[] T = Table(); static uint[] Table() { var t = new uint[256]; for (uint i = 0; i < 256; i++) { uint c = i; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1; t[i] = c; } return t; }
-            public OldCrypt(Stream s, string pw, byte check) { _s = s; byte[] p; try { p = pw.All(ch => ch < 128) ? Encoding.ASCII.GetBytes(pw) : Encoding.GetEncoding(949).GetBytes(pw); } catch (ArgumentException) { p = Encoding.UTF8.GetBytes(pw); } foreach (var x in p) Up(x); var h = Exact(s, 12); for (int i = 0; i < 12; i++) h[i] = Dec(h[i]); if (h[11] != check) throw new CryptographicException(Wrong); }
+            public OldCrypt(Stream s, string pw, byte check) { _s = s; var h = Exact(s, 12); foreach (var p in new[] { Kr(pw), Encoding.UTF8.GetBytes(pw) }) { if (p == null) continue; (_a, _b, _c) = (0x12345678, 0x23456789, 0x34567890); foreach (var x in p) Up(x); byte last = 0; foreach (var x in h) last = Dec(x); if (last == check) return; } throw new CryptographicException(Wrong); }
             void Up(byte x) { _a = T[(_a ^ x) & 0xFF] ^ (_a >> 8); _b = (_b + (_a & 0xFF)) * 134775813 + 1; _c = T[(_c ^ (_b >> 24)) & 0xFF] ^ (_c >> 8); }
             byte Dec(byte x) { uint t = (_c | 2) & 0xFFFF; byte r = (byte)(x ^ (byte)((t * (t ^ 1)) >> 8)); Up(r); return r; }
             public override int Read(byte[] b, int o, int c) { int n = _s.Read(b, o, c); for (int i = 0; i < n; i++) b[o + i] = Dec(b[o + i]); return n; }
