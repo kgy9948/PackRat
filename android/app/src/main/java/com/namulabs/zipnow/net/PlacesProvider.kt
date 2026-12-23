@@ -78,7 +78,7 @@ class PlacesProvider : DocumentsProvider() {
         c.setNotificationUri(context!!.contentResolver, DocumentsContract.buildChildDocumentsUri(Net.auth, parentDocumentId))
         return c
     }
-    override fun isChildDocument(parentDocumentId: String, documentId: String) = runCatching { at(documentId).isIn(at(parentDocumentId)) }.getOrDefault(false)
+    override fun isChildDocument(parentDocumentId: String, documentId: String) = runCatching { val c = at(documentId); val p = at(parentDocumentId); c.fs.key == p.fs.key && (p.isRoot || c.path == p.path || c.path.startsWith(p.path + "/")) }.getOrDefault(false)   // 허락받은 폴더 밖을 열지 않게 대소문자까지 똑같이 본다
     override fun getDocumentType(documentId: String): String = net { val p = at(documentId); val e = fresh[documentId] ?: p.stat() ?: throw FileNotFoundException(p.name); if (e.dir) Document.MIME_TYPE_DIR else mimeOf(p.name) }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor = net {
