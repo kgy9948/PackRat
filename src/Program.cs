@@ -214,6 +214,7 @@ namespace ZipNow
         static int Create(List<string> a, CancellationToken ct)
         {
             string pw = Cli.Opt(a, "-p"), th = Cli.Opt(a, "-t"), lv = Cli.Opt(a, "-l");
+            if (!Archive.PasswordOk(pw)) { Cli.Err(I18n.T(Archive.PasswordRule)); return 2; }
             int level = Cli.Flag(a, "--store") ? 0 : Cli.Flag(a, "--fast") ? 1 : Cli.Flag(a, "--max") ? 9 : lv != null ? Math.Max(0, Math.Min(9, int.Parse(lv))) : 5;
             bool verify = Cli.Flag(a, "--verify");
             var pats = new List<string>(); for (string x; (x = Cli.Opt(a, "-x")) != null;) pats.Add(x);
@@ -250,6 +251,7 @@ namespace ZipNow
             if (arc.Encrypted && pw == null) { Cli.Err(I18n.T("암호가 걸린 압축 파일입니다. -p 암호 로 알려 주세요.")); return 2; }
             if (File.Exists(output) && !Cli.Confirm(I18n.F("{0} 이(가) 이미 있습니다. 덮어쓸까요?", output))) return 1;
             string outPw = output.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? pw : null;
+            if (!Archive.PasswordOk(outPw)) { Cli.Err(I18n.T(Archive.PasswordRule)); return 2; }
             if (pw != null && outPw == null) Cli.Err(I18n.T("이 형식은 암호를 걸 수 없어 암호 없이 만듭니다."));
             var r = Archive.Convert(arc, output, level, outPw, Cli.Quiet ? null : CliProg("변환"), ct);
             if (verify && File.Exists(output)) Archive.Verify(r, outPw, Cli.Quiet ? null : CliProg("검사"), ct);

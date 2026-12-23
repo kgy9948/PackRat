@@ -202,6 +202,12 @@ namespace ZipNow
         public static OpResult ConvertUi(IWin32Window owner, Arc arc, string ext, int level)
         {
             string pw = ext == ".zip" ? arc.Password : null;
+            while (!Archive.PasswordOk(pw))   // 옛 암호에 한글 등이 있으면 새 파일의 암호를 새로 정함
+            {
+                pw = Dialogs.Input(owner, I18n.T("새 파일에 걸 암호를 정해 주세요.") + "\n" + I18n.T(Archive.PasswordRule), "", Path.GetFileName(arc.Path), true);
+                if (pw == null) return null;
+            }
+            if (pw == "") pw = null;
             if (arc.Encrypted && pw == null && !Dialogs.Confirm(owner, I18n.T("암호가 걸린 압축 파일입니다. 고른 형식은 ZipNow 가 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?"), "계속", "취소", true)) return null;
             string dir = Path.GetDirectoryName(arc.Path);
             if (!CanWrite(dir)) { Dialogs.Error(owner, I18n.F("{0} 에 쓸 수 없습니다.", dir)); return null; }

@@ -209,9 +209,16 @@ namespace ZipNow
             return Zip.Unique(Path.Combine(dir, name + ext));
         }
 
+        /// <summary>새로 거는 암호에 쓸 수 있는 글자: 영어 · 숫자 · 특수문자 (띄어쓰기 · " · \ 와 한글 등은 빼서, 어느 프로그램 · 어느 기기에서나 같은 암호로 열리게).
+        /// 이미 있는 파일을 열 때는 아무 글자나 됨</summary>
+        public static bool PasswordChar(char c) => c > ' ' && c < 127 && c != '"' && c != '\\';
+        public static bool PasswordOk(string p) => string.IsNullOrEmpty(p) || p.All(PasswordChar);
+        public const string PasswordRule = "암호에는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (한글 · 띄어쓰기 · \" · \\ 는 안 됨).";
+
         /// <summary>level: 0 저장 · 1 빠르게 · 5 보통 · 9 최대</summary>
         public static OpResult Create(string output, IList<string> inputs, int level, string password, Prog prog, CancellationToken ct, Excl excl = null)
         {
+            if (!PasswordOk(password)) throw new ArgumentException(PasswordRule);
             string ext = output.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) || output.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase) ? ".tar.gz"
                 : output.EndsWith(".tar.xz", StringComparison.OrdinalIgnoreCase) ? ".tar.xz" : output.EndsWith(".tar.bz2", StringComparison.OrdinalIgnoreCase) ? ".tar.bz2"
                 : output.EndsWith(".tar.zst", StringComparison.OrdinalIgnoreCase) ? ".tar.zst" : Path.GetExtension(output).ToLowerInvariant();

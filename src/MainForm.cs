@@ -187,8 +187,16 @@ namespace ZipNow
             var fc = new TCombo(T.Dpi(200), fmts.Select(x => x.name).ToArray());
             fc.SelectedIndex = Math.Max(0, fmts.FindIndex(x => x.ext == Fmt));
             var lv = new TSegment(LevelNames.Select(I18n.T).ToArray()); lv.SelectedIndex = Math.Max(0, Array.IndexOf(LevelVals, Lv) is int i && i >= 0 ? i : 2);
-            var pw = new TInput(T.Dpi(200)); pw.Box.UseSystemPasswordChar = true;
+            var pw = new TInput(T.Dpi(200)); pw.Box.UseSystemPasswordChar = true; pw.Box.ImeMode = ImeMode.Disable;
             var note = Sub("");
+            // 쓸 수 없는 글자는 치거나 붙여 넣어도 들어가지 않음
+            pw.Box.TextChanged += (s, e) =>
+            {
+                if (Archive.PasswordOk(pw.Box.Text)) return;
+                int at = pw.Box.SelectionStart, before = pw.Box.Text.Take(at).Count(ch => !Archive.PasswordChar(ch));
+                pw.Box.Text = new string(pw.Box.Text.Where(Archive.PasswordChar).ToArray()); pw.Box.SelectionStart = Math.Max(0, at - before);
+                note.Text = I18n.T(Archive.PasswordRule); System.Media.SystemSounds.Beep.Play();
+            };
             void Note()
             {
                 string e = fmts[Math.Max(0, fc.SelectedIndex)].ext;

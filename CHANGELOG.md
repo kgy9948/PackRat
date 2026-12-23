@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.1 (2026-12-24) — 압축 파일 암호 · Archive passwords
+- **새로 거는 암호는 영어 · 숫자 · 특수문자만**: 한글이 든 암호는 프로그램과 기기마다 다르게 저장되어 다른 곳에서 열리지 않을 수 있었습니다. 이제 압축할 때 그런 글자는 들어가지 않습니다 (띄어쓰기 · " · \ 도). 이미 있는 압축 파일을 열 때는 전처럼 아무 글자나 쓸 수 있습니다
+
+---
+- **New passwords use English letters, digits and symbols only**: passwords with other characters are stored differently by each program and device, so some files could not be opened elsewhere. Spaces, " and \ are left out too. Opening existing archives still accepts any password
+
 ## 1.10.0 (2026-12-24) — 새 테마 네 가지 · Four new themes
 - **라이트 플러스 · 다크 플러스**: 미리 만든 색 묶음을 고르거나 색 · 모서리 · 간격을 바꿔 나만의 팔레트로 저장하고, 코드로 주고받을 수 있습니다 (설정 › 화면)
 - **클로드 에디션 라이트 · 다크**: 압축 파일 목록이 줄 노트처럼 정리되고, 열기 · 압축 · 풀기 버튼은 화면 아래에 모입니다
@@ -34,6 +40,7 @@
 - **설정과 처음 설정**이 짧아졌습니다. 이름도 알기 쉽게 고쳤습니다
 - **테마**: 라이트 플러스 · 다크 플러스(색을 고르고 만들고 주고받는 팔레트)와 새 클로드 에디션 라이트 · 다크
 - **더 안전하게**: 압축을 풀다 멈추거나 압축 파일이 깨져 있어도 덮어쓰려던 원래 파일이 남습니다. 압축 파일 안으로 옮길 때는 새 압축 파일을 끝까지 확인한 뒤에만 원본을 지웁니다. tar 를 고쳐도 권한과 링크가 그대로입니다. 푼 파일은 원래 날짜를 지킵니다
+- **ZIP 암호**: 새로 만들 때는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (어디서나 열리도록). 이미 있는 압축 파일은 한글 암호도 그대로 열리고, 어느 프로그램에서 만들었는지 알아서 맞춥니다
 - **고침**: PC 판과 함께 나온 새 버전을 앱이 찾지 못하던 것, 정리하는 중에 앱이 멈출 수 있던 것, 고르지 않은 줄이 고른 것으로 세어지던 것
 - **실험실로 옮김** (기본 꺼짐): Shizuku · 루트로 Android/data 보기, 두 폴더를 양쪽으로 맞추기
 
@@ -43,6 +50,7 @@
 - **Settings and first-run setup** are shorter, with clearer names
 - **Themes**: Light Plus and Dark Plus (palettes you can pick, make and share) and the new Claude Edition light and dark
 - **Safer**: if extraction stops or the archive is damaged, the file it was going to replace stays. Moving into an archive deletes the originals only after the new archive has been read back in full. Editing a tar keeps permissions and links. Extracted files keep their dates
+- **ZIP passwords**: new ones take English letters, digits and symbols only, so they open anywhere. Existing archives still open with Korean and other passwords, whichever program made them
 - **Fixed**: the app missing new versions released together with the PC app, a possible crash while cleaning up, and an unselected row being counted as selected
 - **Moved to Labs** (off by default): Android/data through Shizuku or root, and two-way folder sync
 
