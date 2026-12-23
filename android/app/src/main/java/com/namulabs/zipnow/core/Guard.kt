@@ -19,7 +19,7 @@ object Guard {
     /** 지우기 · 옮기기를 막는 이유. null = 괜찮음 */
     fun blocked(p: VPath): String? {
         if (p.isRoot) return w("저장소 전체는 지우거나 옮길 수 없습니다", "A whole storage can't be deleted or moved")
-        if (p.fs.key.startsWith("arc:")) return null
+        if (p.fs.key.startsWith("arc:") || p.fs.remote) return null
         val rel = if (p.fs.key.startsWith("saf:")) p.path.trim('/') else rel(p.path)
             ?: return w("시스템 폴더는 건드리지 않습니다", "System folders are off limits")
         if (rel.isEmpty()) return w("저장소 전체는 지우거나 옮길 수 없습니다", "A whole storage can't be deleted or moved")

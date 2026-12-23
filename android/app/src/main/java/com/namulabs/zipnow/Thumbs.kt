@@ -40,12 +40,13 @@ object Thumbs {
     private val io = Dispatchers.IO.limitedParallelism(3)
     fun key(p: VPath, e: Ent) = p.key + "|" + e.size + "|" + e.time
     fun hit(k: String): ImageBitmap? = cache.get(k)
-    fun wants(p: VPath, e: Ent) = !e.dir && e.size in 1..(500L shl 20) && (p.fs === LocalFs || p.fs is SafFs) && Kind.of(e.name).let { it == Kind.IMAGE || it == Kind.VIDEO } && key(p, e) !in bad
+    fun wants(p: VPath, e: Ent) = !e.dir && e.size in 1..(500L shl 20) && (p.fs === LocalFs || p.fs is SafFs || p.fs.remote && e.size < (12L shl 20) && Kind.of(e.name) == Kind.IMAGE && com.namulabs.zipnow.net.Net.free()) && Kind.of(e.name).let { it == Kind.IMAGE || it == Kind.VIDEO } && key(p, e) !in bad
     suspend fun load(ctx: Context, p: VPath, e: Ent, px: Int): ImageBitmap? = withContext(io) {
         val k = key(p, e)
         cache.get(k) ?: runCatching { make(ctx, p, Kind.of(e.name) == Kind.VIDEO, px) }.getOrNull()?.asImageBitmap()?.also { cache.put(k, it) } ?: run { bad += k; null }
     }
     private fun make(ctx: Context, p: VPath, video: Boolean, px: Int): Bitmap? {
+        if (p.fs.remote) { val b = p.fs.read(p.path).use { it.readBytes() }; return decode(px) { b.inputStream() } }
         val f = if (p.fs === LocalFs) File(p.path) else null
         if (Build.VERSION.SDK_INT >= 29) return if (f != null) { if (video) ThumbnailUtils.createVideoThumbnail(f, Size(px, px), null) else ThumbnailUtils.createImageThumbnail(f, Size(px, px), null) } else ctx.contentResolver.loadThumbnail(Places.uriOf(p), Size(px, px), null)
         if (video) { val r = MediaMetadataRetriever(); return try { r.setDataSource(ctx, Places.uriOf(p)); r.frameAtTime?.let { ThumbnailUtils.extractThumbnail(it, px, px) } } finally { r.release() } }

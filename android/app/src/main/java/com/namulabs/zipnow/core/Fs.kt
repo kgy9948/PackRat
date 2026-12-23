@@ -31,6 +31,8 @@ fun w(ko: String, en: String) = if (Say.ko()) ko else en
 class Cancelled : IOException("cancelled")
 /** 더 해 봐야 소용없는 문제 (공간 부족 · 저장소가 빠짐): 작업 전체를 멈춘다 */
 class Fatal(msg: String, cause: Throwable? = null) : IOException(msg, cause)
+/** 연결이 끊김: 잠시 뒤 다시 하면 될 수 있는 문제 (서버 · 클라우드) */
+class Lost(msg: String, cause: Throwable? = null) : IOException(msg, cause)
 class Exists(val path: String) : IOException(w("같은 이름이 이미 있습니다: ", "Already exists: ") + path.substringAfterLast('/'))
 
 /** 파일 · 폴더 하나. link = 심볼릭 링크 (따라가지 않는다). size -1 = 모름 */
@@ -64,6 +66,21 @@ interface Fs {
     fun space(path: String): Space? = null
     /** 앞뒤로 오가며 읽기 (안 되면 null) */
     fun seek(path: String): SeekableByteChannel? = null
+
+    /* 네트워크 너머 (서버 · 클라우드) 를 위한 것. 기기 안의 저장소는 기본값 그대로 */
+    val remote: Boolean get() = false
+    /** 다 올라간 뒤에야 나타나는 곳 (클라우드): 임시 이름을 거치지 않고 바로 쓴다 */
+    val atomic: Boolean get() = false
+    /** from 바이트부터 읽기 */
+    fun read(path: String, from: Long): InputStream = read(path).also { i -> var n = from; while (n > 0) { val k = i.skip(n); if (k <= 0) { i.close(); throw IOException("skip") }; n -= k } }
+    /** 크기 · 시각을 미리 알 때 (-1 · 0 = 모름). 적힌 크기만큼 오지 않으면 실패해야 한다 */
+    fun write(path: String, size: Long, time: Long): OutputStream = write(path)
+    /** 쓰다 만 파일의 at 부터 이어 쓰기. 할 수 없으면 null */
+    fun append(path: String, at: Long, size: Long, time: Long): OutputStream? = null
+    /** 이 저장소가 직접 옮길 수 있으면 (클라우드 엔진 · 서버 안 복사) 하고 true. 진행은 ctl 에 */
+    fun direct(src: VPath, dst: VPath, e: Ent, ctl: Ctl): Boolean = false
+    /** 폴더를 안의 것까지 한 번에 지울 수 있으면 하고 true (클라우드는 폴더째 그쪽 휴지통으로 간다) */
+    fun purge(path: String): Boolean = false
 }
 
 /** 한 번에 앞에서부터 읽어야 빠른 것 (압축 파일) */
@@ -158,6 +175,7 @@ object LocalFs : Fs {
 
     override fun read(path: String): InputStream = FileInputStream(path)
     override fun write(path: String): OutputStream = FileOutputStream(path)
+    override fun append(path: String, at: Long, size: Long, time: Long): OutputStream? = if (File(path).length() == at) FileOutputStream(path, true) else null
     override fun sync(out: OutputStream) { out.flush(); (out as? FileOutputStream)?.fd?.sync() }
     override fun mkdir(path: String) {
         val f = File(path)

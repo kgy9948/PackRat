@@ -277,6 +277,9 @@ private fun PlacesDialog(act: MainActivity, close: () -> Unit) {
             Storage.vols.forEach { v -> Go(volIcon(v.kind), v.name, Storage.label(v)) { close(); val x = Places.ofVol(v); if (x != null) pn.go(x) else Ui.volAsk = v } }
             Places.extras.forEach { e -> Go(Icons.Outlined.FolderShared, e.name, t("더한 폴더", "Added folder")) { close(); pn.go(VPath(Places.saf(e.tree), "/")) } }
             Go(Icons.Outlined.CreateNewFolder, t("다른 앱 · 클라우드 폴더 더하기", "Add a folder from another app or cloud"), null) { close(); act.pickExtra() }
+            SectionTitle(t("서버 · 클라우드", "Servers · Clouds"))
+            com.namulabs.zipnow.net.NetUi.places().forEach { n -> Go(n.icon, n.title, n.sub) { close(); com.namulabs.zipnow.net.NetUi.open(n.key) } }
+            Go(Icons.Outlined.AddLink, t("서버 · 클라우드 더하기", "Add a server or cloud"), null) { close(); com.namulabs.zipnow.net.NetUi.add() }
             if (Priv.shizuku(ctx) != Priv.St.NONE) Go(Icons.Outlined.Android, "Android/data", "Shizuku") { close(); Priv.withShizuku(ctx) { pn.go(VPath(Places.shizuku, "/storage/emulated/0/Android/data")) } }
             val prim = Storage.byKey("primary")?.let { Places.ofVol(it) }?.takeIf { it.fs === LocalFs }
             if (prim != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Download" to t("다운로드", "Download"), "DCIM" to t("카메라", "Camera"), "Pictures" to t("사진", "Pictures"), "Movies" to t("동영상", "Movies"), "Music" to t("음악", "Music"), "Documents" to t("문서", "Documents")).forEach { (d, l) -> Chip(l, false) { close(); pn.go(prim / d) } } }

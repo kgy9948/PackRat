@@ -17,6 +17,13 @@ class DebugReceiver : BroadcastReceiver() {
             "setup" -> Setup.start(); "step" -> Setup.step = a!!.toInt()
             "scr" -> { Ui.home(); if (a == "FILES") Cmd.ensure(); Ui.go(Scr.valueOf(a!!)) }
             "open" -> Cmd.open(at(a), pane = b?.toInt() ?: 0)
+            // 서버 · 클라우드: a = JSON (site 는 Site.toJson 모양, 비밀번호는 "pw")
+            "site" -> { val o = org.json.JSONObject(a!!); com.namulabs.zipnow.net.Sites.save(com.namulabs.zipnow.net.Site.fromJson(o).copy(passEnc = com.namulabs.zipnow.net.Crypto.encrypt(o.optString("pw")))); com.namulabs.zipnow.net.Net.roots() }
+            "cloud" -> thread { runCatching { val o = org.json.JSONObject(a!!); com.namulabs.zipnow.net.Cloud.create(b!!, o.optString("name"), o.keys().asSequence().filter { it != "name" }.associateWith { o.getString(it) }, false, null) { f, e -> say("ask ${f.name} $e"); f.def } }.fold({ say("cloud ok " + it.id) }, { say("cloud fail $it") }) }
+            "net" -> { val l = com.namulabs.zipnow.net.NetUi.places(); val n = l.firstOrNull { it.title == a }; if (n != null) { Cmd.active = b?.toInt() ?: 0; com.namulabs.zipnow.net.NetUi.open(n.key) } else say("places " + l.joinToString { it.title }) }
+            "sheet" -> com.namulabs.zipnow.net.NetUi.sheet = when (a) { "add" -> com.namulabs.zipnow.net.NetUi.S.Add; "more" -> com.namulabs.zipnow.net.NetUi.S.More; "server" -> com.namulabs.zipnow.net.NetUi.S.Server(com.namulabs.zipnow.net.Site(proto = b!!), true); "cloud" -> com.namulabs.zipnow.net.NetUi.S.CloudForm(b!!, null); "manage" -> com.namulabs.zipnow.net.NetUi.places().firstOrNull { it.title == b }?.let { com.namulabs.zipnow.net.NetUi.S.Manage(it.key) }; else -> null }
+            "trust" -> com.namulabs.zipnow.net.Trust.pending?.answer(a == "1")
+            "into" -> Cmd.transfer(Cmd.pane.chosen().map { Cmd.pane.path(it) }, Cmd.other.at!!, b == "move", Policy.OVERWRITE, false)
             "active" -> Cmd.active = a!!.toInt()
             "sel" -> { val p = Cmd.pane; val m = NameMatch(a!!); p.sel = p.rows.orEmpty().filter { m.ok(it.ent.name) }.mapTo(HashSet()) { it.key }; say("sel ${p.sel.size}") }
             "act" -> when (a) { "copy" -> Do.copy(false); "move" -> Do.copy(true); "delete" -> Do.delete(); "multi" -> Do.multi(); "props" -> Do.props(); "places" -> Cmd.dlg = Dlg.Places; "queue" -> Cmd.dlg = Dlg.Queue; "sync" -> SyncState.start(Cmd.panes[0].at!!, Cmd.panes[1].at!!); "select" -> Cmd.dlg = Dlg.Select(true); "sums" -> Cmd.dlg = Dlg.Sums(Do.paths()[0]); "drop" -> Cmd.dlg = Dlg.Drop(Do.paths(), Cmd.other.at!!) }

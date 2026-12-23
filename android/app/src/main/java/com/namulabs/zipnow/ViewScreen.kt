@@ -62,7 +62,7 @@ internal object View {
             try {
                 val r = withContext(Dispatchers.IO) {
                     val e = p.stat() ?: throw java.io.FileNotFoundException(t("파일이 없습니다", "The file is gone")); size = e.size
-                    val s = if (p.fs === LocalFs || p.fs is SafFs && (k == Kind.IMAGE || k == Kind.VIDEO || k == Kind.AUDIO)) p else if (p.fs is SafFs && runCatching { p.fs.seek(p.path)?.close() != null }.getOrDefault(false)) p else VPath(LocalFs, Places.cacheCopy(p).path)
+                    val s = if (p.fs === LocalFs || p.fs.remote && (k == Kind.VIDEO || k == Kind.AUDIO) || p.fs is SafFs && (k == Kind.IMAGE || k == Kind.VIDEO || k == Kind.AUDIO)) p else if (p.fs is SafFs && runCatching { p.fs.seek(p.path)?.close() != null }.getOrDefault(false)) p else VPath(LocalFs, Places.cacheCopy(p).path)
                     val i = if (mode == Mode.TEXT || mode == Mode.EDIT) s.fs.read(s.path).use { x -> val b = ByteArray(65536); var n = 0; while (n < b.size) { val c = x.read(b, n, b.size - n); if (c < 0) break; n += c }; TextFile.detect(b.copyOf(n), n < b.size) } else null
                     s to i
                 }

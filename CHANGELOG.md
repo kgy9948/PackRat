@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.0.0 (베타 · beta) — Android: 서버와 클라우드가 커맨더 안으로 · servers and clouds inside the commander
+> Android 앱만 바뀐 사전 릴리스입니다. · A pre-release for the Android app only.
+
+- **서버**: SFTP · FTP(S) · WebDAV(Nextcloud) · SMB(PC · NAS 공유) · SNCNow 의 NOW 고속 연결을 커맨더의 창에 그대로 엽니다. 처음 잇는 서버는 키 지문을 보여 주고, 바뀌면 경고합니다. 가까이 있는 SNCNow 를 찾아 주고, SNCNow 의 서버 목록도 가져옵니다
+- **클라우드**: Google 드라이브 · OneDrive · Dropbox · Box · pCloud · MEGA · S3 호환 · B2, 그리고 rclone 이 아는 60여 가지. 로그인은 사용자의 브라우저에서만 하고, 받은 허용 표는 기기 안에 암호화해 둡니다. 암호화 폴더와 여러 곳을 하나로 묶기도 됩니다
+- **같은 작업 줄**: 기기 · 서버 · 클라우드 사이 복사 · 이동. 연결이 끊기면 다시 이어서 하고, 앱이 꺼졌다 켜져도 쓰다 만 데부터 이어 갑니다 (클라우드로 올리던 파일은 처음부터)
+- **압축**: 서버 · 클라우드의 압축 파일을 다 받지 않고 열고, 그 자리에 압축하거나 풉니다
+- **모든 앱에서**: 더해 둔 곳이 다른 앱의 파일 고르기 화면에 저장소로 나옵니다. 읽기 · 저장 · 동영상 넘겨 보기까지 (설정에서 끌 수 있음)
+- 곳마다 **읽기 전용** 스위치, 데이터 요금이 드는 연결에서는 미리 보기 끄기
+
+---
+- **Servers**: SFTP, FTP(S), WebDAV (Nextcloud), SMB (PC and NAS shares) and SNCNow's NOW fast link open right in the commander's panes. New servers show their key fingerprint and a changed key raises a warning. Finds SNCNow nearby and imports its server list
+- **Clouds**: Google Drive, OneDrive, Dropbox, Box, pCloud, MEGA, S3-compatible, B2 and about 60 more that rclone knows. You sign in only in your own browser, and the token is stored encrypted on the device. Encrypted folders and unions work too
+- **Same job queue**: copy and move between device, servers and clouds. Lost connections are picked up again, and jobs continue where they stopped even after the app was closed (a file being uploaded to a cloud starts over)
+- **Archives**: open archives on a server or cloud without downloading them whole, and compress or extract right there
+- **In every app**: your places appear as storage in other apps' file pickers, with reading, saving and seeking in videos (can be turned off)
+- A **read-only** switch per place; previews pause on metered connections
+
 ## 1.9.0 (2026-12-24, 베타 · beta) — Android: 두 창 커맨더와 공간 정리 · two-pane commander and storage clean-up
 > Android 앱만 바뀐 사전 릴리스입니다. PC 판은 1.8.0 이 최신입니다. · A pre-release for the Android app only; the latest PC version is still 1.8.0.
 

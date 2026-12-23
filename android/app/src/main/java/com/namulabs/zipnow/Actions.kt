@@ -70,11 +70,11 @@ object Ui {
 fun destOf(ctx: Context, p: VPath): Dest = when (val f = p.fs) {
     LocalFs -> FileDest(java.io.File(p.path))
     is SafFs -> SafDest(ctx, f.tree, android.provider.DocumentsContract.getDocumentId(f.uri(p.path)))
-    else -> throw java.io.IOException(t("여기에는 바로 풀 수 없습니다. 복사로 꺼내 주세요", "Can't extract here. Copy the files out instead"))
+    else -> if (f.remote) com.namulabs.zipnow.net.NetDest(p) else throw java.io.IOException(t("여기에는 바로 풀 수 없습니다. 복사로 꺼내 주세요", "Can't extract here. Copy the files out instead"))
 }
 fun pickOf(p: VPath, e: Ent) = Pick(Places.uriOf(p), e.name, e.dir, if (e.dir) -1 else e.size)
 /** 폴더 안에 새 파일 (같은 이름이 있으면 "이름 (2)") → 쓸 주소 */
-fun createIn(p: VPath, name: String): Uri { val f = p / Paths2.uniqueIn(p, name); f.fs.write(f.path).close(); return Places.uriOf(f) }
+fun createIn(p: VPath, name: String): Uri { val f = p / Paths2.uniqueIn(p, name); if (f.fs.remote) return com.namulabs.zipnow.net.PlacesProvider.create(f); f.fs.write(f.path).close(); return Places.uriOf(f) }
 
 internal fun pwOutcome(e: NeedPassword, retry: (String) -> Unit) = Outcome(
     false, if (e.wrong) t("암호가 맞지 않습니다", "Wrong password") else t("암호가 필요합니다", "Password required"),
@@ -186,7 +186,7 @@ fun convert(ctx: Context, box: VPath, fmt: Fmt, password: String? = null) {
 /** 다른 앱에 건넬 주소 (압축 파일 안 · 셸로 보는 것은 임시 파일로 꺼내서). 작업 스레드에서 */
 fun shareUri(ctx: Context, p: VPath): Uri = when (val f = p.fs) {
     is SafFs -> f.uri(p.path)
-    else -> androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", if (f === LocalFs) java.io.File(p.path) else Places.cacheCopy(p))
+    else -> if (f.remote) com.namulabs.zipnow.net.Net.share(p) else androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", if (f === LocalFs) java.io.File(p.path) else Places.cacheCopy(p))
 }
 private fun away(ctx: Context, ps: List<VPath>, go: (List<Uri>) -> android.content.Intent) {
     Queue.scope.launch {

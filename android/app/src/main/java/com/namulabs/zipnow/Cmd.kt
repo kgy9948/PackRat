@@ -242,7 +242,7 @@ object Cmd {
         }
         active = sp.getInt("tabs.active", 0).coerceIn(0, 1)
     }
-    private fun usable(p: VPath) = when (p.fs) { LocalFs -> Storage.allAccess; is SafFs -> app.contentResolver.persistedUriPermissions.any { it.uri == p.fs.tree }; else -> false }
+    private fun usable(p: VPath) = when (p.fs) { LocalFs -> Storage.allAccess; is SafFs -> app.contentResolver.persistedUriPermissions.any { it.uri == p.fs.tree }; else -> p.fs.remote }
 
     /** 어느 화면에서든 이 폴더를 커맨더로 */
     fun open(p: VPath, focus: String? = null, pane: Int = active) { ensure(); active = pane; panes[pane].go(p, focus = focus); if (Ui.screen != Scr.FILES) Ui.go(Scr.FILES) }

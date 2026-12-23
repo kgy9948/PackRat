@@ -151,6 +151,7 @@ private fun AccessSettings(act: MainActivity) {
         Places.extras.forEach { e -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.FolderShared, null, tint = p.accent); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Body(e.name); Hint(e.tree.authority ?: "") }; IconBtn(Icons.Filled.Close, t("빼기", "Remove"), tint = p.sub) { Places.removeExtra(e) } } }
         SubButton(t("폴더 더하기", "Add a folder"), icon = Icons.Outlined.CreateNewFolder) { act.pickExtra() }
     }
+    com.namulabs.zipnow.net.NetSettings()
     @Suppress("UNUSED_VARIABLE") val tick = Priv.tick
     val st = Priv.shizuku(ctx)
     Section(t("Android/data 보기", "Seeing Android/data"), t("Android 11부터 앱 전용 폴더(Android/data · obb)는 앱이 볼 수 없습니다. 폰에 Shizuku 가 켜져 있으면 그 권한으로 봅니다.", "Since Android 11 apps can't see Android/data and obb. If Shizuku runs on this phone, ZipNow can use it.")) {
@@ -211,7 +212,8 @@ private fun AboutSettings() {
             SubButton(t("웹사이트", "Website")) { open(SITE) }
             SubButton("GitHub") { open(GITHUB) }
         }
-        Hint(t("오픈 소스: ", "Open source: ") + "Apache Commons Compress · XZ for Java · zip4j · junrar · Shizuku API · AndroidX")
+        Hint(t("오픈 소스: ", "Open source: ") + "Apache Commons Compress · XZ for Java · zip4j · junrar · Shizuku API · AndroidX · rclone · JSch · Commons Net · OkHttp · smbj · Bouncy Castle")
+        QuietButton(t("클라우드 엔진(rclone)의 라이선스", "Licences of the cloud engine (rclone)")) { runCatching { val f = java.io.File(ctx.cacheDir, "open/engine-licenses.txt"); f.parentFile!!.mkdirs(); ctx.assets.open("engine-licenses.txt").use { i -> f.outputStream().use { i.copyTo(it) } }; View.open(ctx, com.namulabs.zipnow.core.VPath(com.namulabs.zipnow.core.LocalFs, f.path)) } }
     }
     if (report) {
         var what by remember { mutableStateOf("") }
