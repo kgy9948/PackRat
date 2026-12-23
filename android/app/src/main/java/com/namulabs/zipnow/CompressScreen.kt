@@ -63,11 +63,11 @@ internal fun CompressScreen(act: MainActivity) {
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> Ui.addPicks(l.map { pickOf(ctx, it, false) }) }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> if (u != null) Ui.addPicks(listOf(pickOf(ctx, u, true))) }
     val save = rememberLauncherForActivityResult(CreateDoc()) { u -> if (u != null) startCompress(ctx, u) }
-    var showPw by remember { mutableStateOf(false) }; var badPw by remember { mutableStateOf(false) }
+    var showPw by remember { mutableStateOf(false) }; var badPw by remember { mutableStateOf(false) }; var more by remember { mutableStateOf(Ui.password.isNotEmpty()) }
     val scope = rememberCoroutineScope()
     val n = Ui.picks.size; val sum = Ui.picks.sumOf { it.size.coerceAtLeast(0) }
-    Page(t("압축하기", "Compress"), if (n == 0) t("넣을 파일이나 폴더를 고르세요.", "Pick files or a folder to put in.") else t("${n}개를 ${Ui.fmt.label} 로 묶습니다.", "$n items into ${Ui.fmt.label}."), { Ui.back() }, dock = {
-        Dock(if (n == 0) null else t("${n}개", "$n items") + if (sum > 0) " · " + sizeText(sum) else "") {
+    Page(t("압축하기", "Compress"), if (n == 0) t("넣을 파일이나 폴더를 고르세요.", "Pick files or a folder to put in.") else t("${n}개를 ${Ui.fmt.label} 로 묶습니다.", "${if (n == 1) "1 item" else "$n items"} into ${Ui.fmt.label}."), { Ui.back() }, dock = {
+        Dock(if (sum > 0) sizeText(sum) else null) {
             MainButton(t("압축하기", "Compress"), icon = Icons.Outlined.FolderZip, enabled = n > 0 && !Work.running) {
                 act.askNotif()
                 val name = (cleanPath(Ui.outName.trim())?.replace('/', '_') ?: defaultArchiveName(Ui.picks)) + "." + Ui.fmt.ext
@@ -78,7 +78,7 @@ internal fun CompressScreen(act: MainActivity) {
             }
         }
     }) {
-        Section(t("넣을 것", "Items") + if (n > 0) " $n" else "") {
+        Section(t("넣을 것", "Items")) {
             Ui.picks.take(200).forEach { k ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(if (k.tree) Icons.Filled.Folder else fileIcon(k.name), null, tint = if (k.tree) p.accent else p.sub, modifier = Modifier.size(22.dp))
@@ -95,18 +95,19 @@ internal fun CompressScreen(act: MainActivity) {
                 SubButton(t("폴더 추가", "Add folder"), icon = Icons.Outlined.CreateNewFolder) { folder.launch(null) }
             }
         }
-        Section(t("형식", "Format")) { Chips(Fmt.creatable.map { it.name to it.label }, Ui.fmt.name) { k -> Ui.fmt = Fmt.valueOf(k) }; Hint(fmtHint(Ui.fmt)) }
-        if (Ui.fmt != Fmt.TAR) Section(t("압축 수준", "Level")) { Chips(levelNames().mapIndexed { i, s -> i.toString() to s }, Ui.level.toString()) { Ui.level = it.toInt() } }
-        if (Ui.fmt == Fmt.ZIP) Section(t("암호 (선택)", "Password (optional)")) {
-            Input(Ui.password, { x -> val y = ZipPass.typable(x); badPw = y != x; Ui.password = y }, hint = t("비워 두면 암호 없음", "Leave empty for none"), error = if (badPw) t("암호에는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (한글 · 띄어쓰기 · \" · \\ 는 안 됨).", "Passwords can use English letters, digits and symbols only (no spaces, \" or \\).") else null, visual = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
-                keys = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), trailing = { IconBtn(if (showPw) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, t("암호 보기", "Show password"), tint = p.sub) { showPw = !showPw } })
-            Hint(t("AES-256 으로 암호화합니다. 암호를 잊으면 풀 수 없습니다.", "Encrypted with AES-256. A forgotten password can't be recovered."))
-        }
         Section(t("파일 이름 · 저장할 곳", "Name · where to save")) {
             Input(Ui.outName, { Ui.outName = it }, suffix = "." + Ui.fmt.ext)
             val here = Ui.saveHere; val there = Ui.saveThere
             if (here != null) Chips(listOfNotNull("here" to t("이 폴더: ", "Here: ") + Places.title(here), there?.let { "there" to t("받는 창: ", "Other pane: ") + Places.title(it) }, "pick" to t("다른 곳 고르기", "Choose elsewhere")), Ui.saveTo) { Ui.saveTo = it }
             Hint(if (Ui.saveTo == "pick" || here == null) t("다음 화면에서 저장할 곳을 고릅니다.", "You'll choose where to save next.") else t("같은 이름이 있으면 \"이름 (2)\" 로 만듭니다.", "If the name exists, \"name (2)\" is used."))
         }
+        Section(t("형식", "Format")) { Chips(Fmt.creatable.map { it.name to it.label }, Ui.fmt.name) { k -> Ui.fmt = Fmt.valueOf(k) }; Hint(fmtHint(Ui.fmt)) }
+        if (!more) QuietButton(if (Ui.fmt == Fmt.ZIP) t("암호 · 압축 수준", "Password · level") else t("압축 수준", "Level"), enabled = Ui.fmt != Fmt.TAR) { more = true }
+        if (more && Ui.fmt == Fmt.ZIP) Section(t("암호 (선택)", "Password (optional)")) {
+            Input(Ui.password, { x -> val y = ZipPass.typable(x); badPw = y != x; Ui.password = y }, hint = t("비워 두면 암호 없음", "Leave empty for none"), error = if (badPw) t("암호에는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (한글 · 띄어쓰기 · \" · \\ 는 안 됨).", "Passwords can use English letters, digits and symbols only (no spaces, \" or \\).") else null, visual = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
+                keys = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), trailing = { IconBtn(if (showPw) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, t("암호 보기", "Show password"), tint = p.sub) { showPw = !showPw } })
+            Hint(t("AES-256 으로 암호화합니다. 암호를 잊으면 풀 수 없습니다.", "Encrypted with AES-256. A forgotten password can't be recovered."))
+        }
+        if (more && Ui.fmt != Fmt.TAR) Section(t("압축 수준", "Level")) { Chips(levelNames().mapIndexed { i, s -> i.toString() to s }, Ui.level.toString()) { Ui.level = it.toInt() } }
     }
 }

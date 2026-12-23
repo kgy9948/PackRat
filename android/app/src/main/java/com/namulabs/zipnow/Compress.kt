@@ -176,7 +176,7 @@ suspend fun compress(ctx: Context, picks: List<Pick>, fmt: Fmt, level: Int, pass
         throw if (e is ExecutionException) (e.cause ?: e) else e
     }
     val (_, size) = displayName(ctx, out)
-    val ratio = if (prog.total > 0 && size > 0) " · " + (size * 100 / prog.total) + "%" else ""
+    val ratio = if (size in 1 until prog.total) " · " + (size * 100 / prog.total) + "%" else ""
     return Outcome(true, t("압축 완료", "Compressed"),
         "$outName\n" + t("파일 ${files}개 · ", "$files files · ") + sizeText(prog.total) + " → " + sizeText(size) + ratio)
 }
