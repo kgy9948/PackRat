@@ -76,6 +76,9 @@ internal fun Home(act: MainActivity) {
             items(Storage.vols.toList(), key = { "v" + it.key }) { v -> VolCard(v) { act.askNotif(); if (!Cmd.openVol(v)) Ui.volAsk = v } }
             item(span = all) { Hint(if (!Storage.allAccess) t("저장소를 누르면 접근 방법을 고를 수 있습니다 (모든 파일 접근 · 폴더 하나만).", "Tap a storage to choose how ZipNow may access it (All files · one folder).")
                 else if (Storage.vols.none { it.kind != VolKind.INTERNAL }) t("SD 카드나 USB 저장소(OTG)를 연결하면 여기에 나옵니다.", "SD cards and USB drives (OTG) show up here when connected.") else t("누르면 파일 화면에서 열립니다.", "Tap to open it in Files.")) }
+            if (com.namulabs.zipnow.net.NetUi.places().isNotEmpty()) item(span = all) { SectionTitle(t("서버 · 클라우드", "Servers · Clouds"), Modifier.padding(top = 8.dp)) }
+            items(com.namulabs.zipnow.net.NetUi.places(), key = { it.key }) { n -> com.namulabs.zipnow.net.PlaceCard(n) { act.askNotif(); com.namulabs.zipnow.net.NetUi.open(n.key) } }
+            item { com.namulabs.zipnow.net.AddCard() }
             item(span = all) {
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle(t("최근 압축 파일", "Recent archives"), Modifier.weight(1f))

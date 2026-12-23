@@ -25,6 +25,8 @@ object Labs {
             t("폰에 Shizuku 가 켜져 있거나 루팅돼 있을 때, 다른 앱의 전용 폴더(Android/data · obb)를 봅니다. 켜면 설정 › 저장소 접근에 나옵니다. 잘못 지우면 그 앱의 데이터가 사라집니다.", "On phones with Shizuku or root, opens other apps' private folders (Android/data, obb). Shows up in Settings › Storage access. Deleting the wrong thing there loses that app's data.")),
         Lab("syncBoth", t("두 폴더를 양쪽으로 맞추기", "Two-way folder sync"),
             t("두 폴더 비교에 '양쪽을 서로' 가 생깁니다. 한쪽에만 있는 것은 서로 채우고, 다르면 새것을 보냅니다. 지난번 상태를 기억하지 않아서, 한쪽에서 지운 파일이 다시 생길 수 있습니다.", "Adds 'Both ways' to folder compare: fills in what's missing on each side and sends the newer version. It doesn't remember last time, so a file deleted on one side comes back.")),
+        Lab("now", t("SNCNow 찾기 · NOW 연결", "Find SNCNow · NOW link"),
+            t("서버를 더할 때 같은 네트워크의 SNCNow 를 찾아 보여 주고, SNCNow 의 NOW 고속 연결을 고를 수 있습니다.", "When adding a server, shows SNCNow devices on your network and offers SNCNow's fast NOW link.")),
         Lab("fastAnim", t("화면 전환 빠르게 (시스템 설정)", "Faster transitions (system setting)"),
             t("폰 전체의 애니메이션 배율 3개를 0.5배로 줄여 파일 탐색 · 화면 전환이 빨라집니다. 원래 값을 저장해 두고, 끄면 정확히 되돌립니다.",
               "Halves the phone's three animation scales so browsing and screen changes feel faster. The original values are saved and restored exactly when turned off."), system = true),

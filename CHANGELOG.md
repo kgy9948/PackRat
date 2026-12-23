@@ -32,9 +32,12 @@
 - File manager right-click menus and default-app setting can be switched on and off in Settings
 - Opens 7z, rar and tar.* even without libarchive
 
-## 1.9.1 (2026-12-24) — Android: 다듬은 정식 버전 · refined stable version
+## 1.9.1 (2026-12-24) — Android: 서버 · 클라우드를 저장소처럼, 더 단순한 화면 · servers and clouds as storage, a simpler app
 > Android 앱만 바뀌었습니다. · Android app only.
 
+- **서버**: SFTP · FTP(S) · WebDAV(Nextcloud) · SMB(PC · NAS 공유)를 폴더처럼 엽니다. 처음 잇는 서버는 키 지문을 보여 주고, 바뀌면 경고합니다. SNCNow 의 서버 목록도 가져옵니다
+- **클라우드** (시험 중): Google 드라이브 · OneDrive · Dropbox 를 비롯해 rclone 이 아는 60여 가지. 로그인은 사용자의 브라우저에서만 하고, 받은 허용 표는 기기 안에 암호화해 둡니다
+- 기기 · 서버 · 클라우드 사이의 복사 · 이동, 그 자리에서 압축 · 풀기. 연결이 끊기면 이어서 합니다. 더해 둔 곳은 다른 앱의 파일 고르기 화면에도 나옵니다 (설정에서 끄기). 하나도 더하지 않으면 아무것도 켜지지 않습니다
 - **더 단순한 파일 화면**: 휴대폰에서는 저장소 · 찾기 · 새 폴더 · 정렬 · 더보기만 보이고, 파일을 고르면 그 자리가 복사 · 이동 · 이름 · 압축 · 삭제로 바뀝니다. 모두 엄지가 닿는 아래쪽에 있고, 드물게 쓰는 도구는 '도구 더 보기' 안에 있습니다
 - **받는 곳 바꾸기**: 복사 · 이동 창에서 다른 폴더를 바로 고를 수 있습니다
 - **설정과 처음 설정**이 짧아졌습니다. 이름도 알기 쉽게 고쳤습니다
@@ -42,9 +45,12 @@
 - **더 안전하게**: 압축을 풀다 멈추거나 압축 파일이 깨져 있어도 덮어쓰려던 원래 파일이 남습니다. 압축 파일 안으로 옮길 때는 새 압축 파일을 끝까지 확인한 뒤에만 원본을 지웁니다. tar 를 고쳐도 권한과 링크가 그대로입니다. 푼 파일은 원래 날짜를 지킵니다
 - **ZIP 암호**: 새로 만들 때는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (어디서나 열리도록). 이미 있는 압축 파일은 한글 암호도 그대로 열리고, 어느 프로그램에서 만들었는지 알아서 맞춥니다
 - **고침**: PC 판과 함께 나온 새 버전을 앱이 찾지 못하던 것, 정리하는 중에 앱이 멈출 수 있던 것, 고르지 않은 줄이 고른 것으로 세어지던 것
-- **실험실로 옮김** (기본 꺼짐): Shizuku · 루트로 Android/data 보기, 두 폴더를 양쪽으로 맞추기
+- **실험실로 옮김** (기본 꺼짐): Shizuku · 루트로 Android/data 보기, 두 폴더를 양쪽으로 맞추기. 새로 들어온 것: SNCNow 찾기 · NOW 연결
 
 ---
+- **Servers**: SFTP, FTP(S), WebDAV (Nextcloud) and SMB (PC and NAS shares) open like folders. New servers show their key fingerprint, and a changed key raises a warning. SNCNow's server list can be imported
+- **Clouds** (being tested): Google Drive, OneDrive, Dropbox and about 60 more that rclone knows. You sign in only in your own browser, and the token is stored encrypted on the device
+- Copy and move between device, servers and clouds, and compress or extract right there. Lost connections are picked up again. Your places also show up in other apps' file pickers (can be turned off). Until you add one, nothing of this runs
 - **A simpler file screen**: on phones you see Places, Search, Folder, Sort and More; pick a file and they turn into Copy, Move, Rename, Zip and Delete. All within reach of your thumb, with rarely used tools under "More tools"
 - **Change the destination** right in the copy and move windows
 - **Settings and first-run setup** are shorter, with clearer names
@@ -52,7 +58,7 @@
 - **Safer**: if extraction stops or the archive is damaged, the file it was going to replace stays. Moving into an archive deletes the originals only after the new archive has been read back in full. Editing a tar keeps permissions and links. Extracted files keep their dates
 - **ZIP passwords**: new ones take English letters, digits and symbols only, so they open anywhere. Existing archives still open with Korean and other passwords, whichever program made them
 - **Fixed**: the app missing new versions released together with the PC app, a possible crash while cleaning up, and an unselected row being counted as selected
-- **Moved to Labs** (off by default): Android/data through Shizuku or root, and two-way folder sync
+- **Moved to Labs** (off by default): Android/data through Shizuku or root, and two-way folder sync. New there: finding SNCNow and its NOW link
 
 ## 1.9.0 (2026-12-24, 베타 · beta) — Android: 두 창 커맨더와 공간 정리 · two-pane commander and storage clean-up
 > Android 앱만 바뀐 사전 릴리스입니다. PC 판은 1.8.0 이 최신입니다. · A pre-release for the Android app only; the latest PC version is still 1.8.0.

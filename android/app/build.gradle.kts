@@ -50,7 +50,11 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isReturnDefaultValues = true }
-    packaging { resources { excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES", "META-INF/versions/9/module-info.class") } }
+    // 클라우드 엔진(engine/build.sh, 80MB)은 64비트 ARM 에만 넣는다. 다른 기기(32비트 · 크롬북)에도 앱은 깔리고, 클라우드만 '이 기기에서는 안 됨' 이 된다. 에뮬레이터 시험: -Pabis=x86_64
+    val engine = ((findProperty("abis") as String?) ?: "arm64-v8a").split(",")
+    listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").filter { it !in engine }.forEach { packaging.jniLibs.excludes += "lib/$it/librclone.so" }
+    // 엔진은 실행 파일이라 설치할 때 풀려 있어야 한다
+    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/librclone.so" }; resources { excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES", "META-INF/versions/9/module-info.class") } }
 }
 
 dependencies {
@@ -73,6 +77,11 @@ dependencies {
     // Android/data 를 보기 위한 Shizuku (폰에 깔려 있을 때만 씀)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // 서버: SFTP · FTP(S) · WebDAV · SMB 2/3
+    implementation("com.github.mwiede:jsch:0.2.21")
+    implementation("commons-net:commons-net:3.11.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.hierynomus:smbj:0.13.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")               // 단위 시험에서 진짜 org.json (Android 스텁 대신)
     androidTestImplementation("androidx.test:runner:1.6.2")

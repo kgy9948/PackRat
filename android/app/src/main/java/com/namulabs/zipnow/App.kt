@@ -24,6 +24,7 @@ class App : Application() {
         Say.ko = ::isKo
         Prefs.init(this)
         Labs.init(this)
+        com.namulabs.zipnow.net.Net.init(this)
         Places.init(this)
         Cmd.init(this)
         Clean.init(this)

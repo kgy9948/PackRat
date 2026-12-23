@@ -62,7 +62,7 @@ object Queue {
             val l = withContext(Dispatchers.IO) {
                 Swap.recover()
                 Journal.pending(dir) { Places.find(it) }.mapNotNull { (id, s) ->
-                    Journal(dir, id).parts().forEach { k -> runCatching { Places.find(k)?.let { p -> if (p.name.startsWith(Guard.PART) && p.exists()) p.fs.delete(p.path) } } }
+                    Journal(dir, id).parts().forEach { k -> runCatching { Places.find(k)?.let { p -> if (p.name.startsWith(Guard.PART) && !Transfer.isNetPart(p.name) && p.exists()) p.fs.delete(p.path) } } }
                     if (s == null) { Journal.forget(dir, id); null } else s
                 }
             }
@@ -77,7 +77,13 @@ object Queue {
         jobs += j; Log.i("줄에 넣음: $kind ${items.size}개"); pump(); return j
     }
     fun resume(j: QJob) { val i = jobs.indexOf(j); if (i >= 0) { jobs[i] = QJob(j.spec); pump() } }
-    fun forget(j: QJob) { jobs.remove(j); scope.launch(Dispatchers.IO) { Journal.forget(dir, j.spec.id) } }
+    fun forget(j: QJob) {
+        jobs.remove(j)
+        scope.launch(Dispatchers.IO) {
+            Journal(dir, j.spec.id).parts().forEach { k -> runCatching { Places.find(k)?.let { p -> if (p.name.startsWith(Guard.PART) && p.exists()) p.fs.delete(p.path) } } }
+            Journal.forget(dir, j.spec.id)
+        }
+    }
     fun pause(j: QJob, v: Boolean) { j.paused = v; j.ctl.pause(v) }
     fun pauseAll(v: Boolean) = jobs.filter { it.live }.forEach { pause(it, v) }
     val allPaused get() = jobs.any { it.live } && jobs.filter { it.live }.all { it.paused }

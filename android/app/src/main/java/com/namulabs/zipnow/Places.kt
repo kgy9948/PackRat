@@ -14,6 +14,7 @@ import com.namulabs.zipnow.core.Guard
 import com.namulabs.zipnow.core.LocalFs
 import com.namulabs.zipnow.core.Trash
 import com.namulabs.zipnow.core.VPath
+import com.namulabs.zipnow.net.Net
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -54,7 +55,7 @@ object Places {
         key.startsWith("arc:") -> arcs[key] ?: find(Uri.decode(key.removePrefix("arc:")))?.let { b -> runCatching { openArc(b, null) }.getOrNull() }
         key == "sh:shizuku" -> shizuku.takeIf { Labs.on("shell") }
         key == "sh:root" -> root.takeIf { Labs.on("shell") }
-        else -> null
+        else -> Net.fs(key)
     }
     fun find(k: String): VPath? = runCatching { val i = k.indexOf('|'); if (i < 0) null else fs(k.substring(0, i))?.let { VPath(it, k.substring(i + 1)) } }.getOrNull()
 
@@ -68,7 +69,7 @@ object Places {
         return ArchiveFs(app, box, uri, info, nested).also { archive(it) }
     }
 
-    fun uriOf(p: VPath): Uri = when (val f = p.fs) { LocalFs -> Uri.fromFile(File(p.path)); is SafFs -> f.uri(p.path); else -> throw java.io.IOException(p.name) }
+    fun uriOf(p: VPath): Uri = when (val f = p.fs) { LocalFs -> Uri.fromFile(File(p.path)); is SafFs -> f.uri(p.path); else -> if (f.remote) Net.uri(p) else throw java.io.IOException(p.name) }
     /** 다른 앱 · 뷰어에 줄 수 있도록 앱 임시 폴더에 복사 */
     fun cacheCopy(p: VPath): File {
         val e = p.stat() ?: throw java.io.FileNotFoundException(p.name)
@@ -77,7 +78,7 @@ object Places {
         if (!f.exists() || f.length() != e.size) p.fs.read(p.path).use { i -> f.outputStream().use { i.copyTo(it, 1 shl 18) } }
         return f
     }
-    fun canAsk(p: VPath) = p.fs === LocalFs || p.fs is SafFs
+    fun canAsk(p: VPath) = p.fs === LocalFs || p.fs is SafFs || p.fs.remote
 
     /** 진짜 경로 (모든 파일 접근) 또는 골라 둔 폴더로. 둘 다 없으면 null */
     fun ofVol(v: Vol): VPath? {
@@ -87,7 +88,7 @@ object Places {
     fun vol(p: VPath): Vol? = when (val f = p.fs) {
         is SafFs -> Storage.byKey(f.volKey)
         is ArchiveFs -> f.box?.let { vol(it) }
-        else -> Storage.vols.firstOrNull { v -> v.dir != null && VPath(p.fs, p.path).isIn(VPath(p.fs, v.dir.path)) }
+        else -> if (f.remote) null else Storage.vols.firstOrNull { v -> v.dir != null && VPath(p.fs, p.path).isIn(VPath(p.fs, v.dir.path)) }
     }
     /** 이 위치가 속한 맨 위 */
     fun top(p: VPath): VPath = if (p.fs !== LocalFs) VPath(p.fs, "/") else VPath(p.fs, Guard.volRoot(p.path) ?: "/")
@@ -108,7 +109,7 @@ object Places {
             is ArchiveFs -> f.info.name
             is SafFs -> safNames.getOrPut(f.key) { f.volKey?.takeIf { f.rootId.endsWith(":") }?.let { Storage.byKey(it)?.name } ?: runCatching { displayName(app, DocumentsContract.buildDocumentUriUsingTree(f.tree, f.rootId)).first }.getOrNull() ?: "SAF" }
             is ShellFs -> t("기기 전체", "Whole device")
-            else -> vol(p)?.name ?: p.path
+            else -> if (f.remote) Net.title(f.key) else vol(p)?.name ?: p.path
         }
         return p.name
     }

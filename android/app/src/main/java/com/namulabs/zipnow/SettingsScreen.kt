@@ -55,6 +55,7 @@ private fun groups() = listOf(
     Group1("bin", t("지우기 · 휴지통", "Deleting · bin"), Icons.Outlined.DeleteOutline) { BinSettings() },
     Group1("zip", t("압축", "Compression"), Icons.Outlined.FolderZip) { ZipSettings() },
     Group1("access", t("저장소 접근", "Storage access"), Icons.Outlined.Folder) { AccessSettings(it) },
+    Group1("net", t("서버 · 클라우드", "Servers · clouds"), Icons.Outlined.Cloud) { com.namulabs.zipnow.net.NetSettings() },
     Group1("update", t("새 버전 받기", "New versions"), Icons.Outlined.SystemUpdate) { UpdateSection() },
     Group1("labs", t("실험실", "Labs"), Icons.Outlined.Science) { LabSettings() },
     Group1("about", t("정보 · 문의", "About · contact"), Icons.Outlined.Info) { AboutSettings() },
@@ -68,6 +69,7 @@ private fun brief(id: String): String = when (id) {
     "bin" -> if (!Cmd.useBin) t("바로 완전히 지움", "Deletes for good") else if (Cmd.binDays > 0) t("휴지통으로, ${Cmd.binDays}일 뒤 비움", "To the bin, emptied after ${Cmd.binDays} days") else t("휴지통으로", "To the bin")
     "zip" -> Prefs.format.label + " · " + levelNames()[Prefs.level]
     "access" -> if (Storage.allAccess) t("모든 파일 접근 허용됨", "All files access allowed") else t("고른 폴더만", "Picked folders only")
+    "net" -> com.namulabs.zipnow.net.NetUi.places().size.let { if (it == 0) t("SFTP, NAS, Google 드라이브 …", "SFTP, NAS, Google Drive…") else t("${it}곳", "$it places") }
     "update" -> BuildConfig.VERSION_NAME + if (BuildConfig.BETA) t(" 베타", " beta") else ""
     "labs" -> Labs.all().count { Labs.on(it.id) }.let { if (it == 0) t("모두 꺼짐", "All off") else t("${it}개 켜짐", "$it on") }
     else -> t("버그 리포트, 이메일, X, 후원", "Bug report, email, X, support")
@@ -217,7 +219,8 @@ private fun AboutSettings() {
             SubButton(t("웹사이트", "Website")) { open(SITE) }
             SubButton("GitHub") { open(GITHUB) }
         }
-        Hint(t("오픈 소스: ", "Open source: ") + "Apache Commons Compress · XZ for Java · zip4j · junrar · Shizuku API · AndroidX")
+        Hint(t("오픈 소스: ", "Open source: ") + "Apache Commons Compress · XZ for Java · zip4j · junrar · Shizuku API · AndroidX · rclone · JSch · Commons Net · OkHttp · smbj · Bouncy Castle")
+        QuietButton(t("클라우드 엔진(rclone)의 라이선스", "Licences of the cloud engine (rclone)")) { runCatching { val f = java.io.File(ctx.cacheDir, "open/engine-licenses.txt"); f.parentFile!!.mkdirs(); ctx.assets.open("engine-licenses.txt").use { i -> f.outputStream().use { i.copyTo(it) } }; View.open(ctx, com.namulabs.zipnow.core.VPath(com.namulabs.zipnow.core.LocalFs, f.path)) } }
     }
     if (report) {
         var what by remember { mutableStateOf("") }

@@ -204,7 +204,7 @@ class WorkService : Service() {
         } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
         loop?.cancel()
         loop = ui.launch {
-            while (Work.running || Queue.running) { runCatching { notif()?.notify(ID, build()) }; delay(1000) }
+            while (Work.running || Queue.running || com.namulabs.zipnow.net.Cloud.loggingIn) { runCatching { notif()?.notify(ID, build()) }; delay(1000) }
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
         }
         return START_NOT_STICKY
@@ -225,7 +225,7 @@ class WorkService : Service() {
         val more = Queue.jobs.count { it.live } - 1
         return NotificationCompat.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_launcher_fg)
-            .setContentTitle((if (j == null) Work.title else j.spec.title).ifEmpty { "ZipNow" })
+            .setContentTitle((if (j == null && !Work.running && com.namulabs.zipnow.net.Cloud.loggingIn) t("브라우저에서 로그인하는 중", "Signing in with your browser") else if (j == null) Work.title else j.spec.title).ifEmpty { "ZipNow" })
             .setContentText(text)
             .setSubText(if (j != null && more > 0) t("뒤에 ${more}개 더", "$more more waiting") else null)
             .setProgress(100, ((f ?: 0f) * 100).toInt(), f == null)

@@ -197,7 +197,7 @@ class Transfer(private val spec: JobSpec, private val host: JobHost, private val
         }
         if (move && src.fs.key == dst.fs.key && src.fs.move(src.path, dst.path, replace)) { ctl.bytes.addAndGet(e.size.coerceAtLeast(0)); files++; ctl.files.incrementAndGet(); host.done(src, dst); return true }
         host.plan(src, dst)
-        copyFile(src, e, dst, replace)
+        if (src.fs.remote || dst.fs.remote) copyNet(src, e, dst, replace) else copyFile(src, e, dst, replace)
         files++; ctl.files.incrementAndGet()
         if (!move) { host.done(src, dst); return true }
         val now = src.stat()
@@ -218,11 +218,72 @@ class Transfer(private val spec: JobSpec, private val host: JobHost, private val
             if (e.size >= 0 && n < e.size) throw IOException(w("원본을 끝까지 읽지 못했습니다", "Couldn't read the whole file"))
         }
 
+    /* ── 서버 · 클라우드: 끊기면 다시 연결해 이어서, 앱이 꺼졌다 켜져도 쓰다 만 데부터 ── */
+
+    private fun copyNet(src: VPath, e: Ent, dst: VPath, replace: Boolean) {
+        val whole = dst.fs.atomic && e.size >= 0       // 다 올라가야 보이는 곳은 제 이름으로 바로
+        val part = if (whole) dst else dst.parent!! / netPart(spec.id, dst, e)
+        if (!whole) host.part(part)
+        var keep = false
+        try {
+            val base = ctl.bytes.get()
+            if (!dst.fs.direct(src, part, e, ctl) && !src.fs.direct(src, part, e, ctl)) {
+                var at = if (whole || !spec.resumed) 0L else resumeAt(src, part, e)
+                var tries = 0; val label = ctl.phase
+                while (true) {
+                    ctl.bytes.set(base + at)
+                    val from = at
+                    try { stream(src, e, part, at); break }
+                    catch (x: IOException) {
+                        if (x is Cancelled || x is Fatal || full(x) || !lost(x)) throw x
+                        if (ctl.bytes.get() - base > from + (1 shl 20)) tries = 0      // 그사이 나아갔으면 처음부터 다시 센다
+                        if (++tries > WAITS.size) { keep = !whole; throw x }
+                        ctl.phase = w("연결이 끊겨 다시 잇는 중", "Connection lost, reconnecting")
+                        val until = System.nanoTime() + WAITS[tries - 1] * 1_000_000_000L * waitScale / 100
+                        while (System.nanoTime() < until) { ctl.check(); Thread.sleep(50) }
+                        ctl.phase = label
+                        at = if (whole) 0 else runCatching { part.stat()?.size }.getOrNull()?.takeIf { it in 1..maxOf(0, e.size) } ?: 0
+                    }
+                }
+            }
+            if (e.size >= 0) part.stat().let { if (it == null || it.size >= 0 && it.size != e.size) throw IOException(w("옮긴 크기가 원본과 다릅니다. 다시 해 주세요", "The copy has a different size. Please try again")) }
+            if (spec.verify) {
+                ctl.phase = w("같은지 확인하는 중", "Verifying")
+                val same = sameContent(src, part)
+                ctl.phase = if (move) w("옮기는 중", "Moving") else w("복사하는 중", "Copying")
+                if (!same) throw IOException(w("복사한 내용이 원본과 다릅니다. 다시 해 주세요", "The copy doesn't match the original. Please try again"))
+            }
+            part.fs.setTime(part.path, e.time)
+            if (!whole && !dst.fs.move(part.path, dst.path, replace)) throw IOException(w("이름을 바꾸지 못했습니다", "Couldn't rename the finished copy"))
+        } catch (x: Throwable) { if (!keep && !whole) runCatching { if (part.exists()) dst.fs.delete(part.path) }; throw x }
+        finally { host.part(null) }
+    }
+
+    private fun stream(src: VPath, e: Ent, part: VPath, at: Long) {
+        val out = if (at > 0) part.fs.append(part.path, at, e.size, e.time) else part.fs.write(part.path, e.size, e.time)
+        if (out == null) { ctl.bytes.addAndGet(-at); return stream(src, e, part, 0) }
+        out.use { o ->
+            var n = at
+            (if (at > 0) src.fs.read(src.path, at) else src.fs.read(src.path)).use { i -> while (true) { val k = i.read(buf); if (k < 0) break; o.write(buf, 0, k); n += k; ctl.add(k.toLong()) } }
+            if (e.size >= 0 && n < e.size) throw Lost(w("원본을 끝까지 읽지 못했습니다", "Couldn't read the whole file"))
+            if (move) part.fs.sync(o)
+        }
+    }
+
+    /** 지난번에 쓰다 만 것이 이 원본의 앞부분이 맞으면 그 크기. 끝 256KB 를 서로 견주어 본다 */
+    private fun resumeAt(src: VPath, part: VPath, e: Ent): Long = runCatching {
+        val n = part.stat()?.size ?: return 0
+        if (n < (1 shl 20) || n > e.size) return 0
+        val from = n - (256 shl 10); val a = ByteArray(256 shl 10); val b = ByteArray(256 shl 10)
+        val x = part.fs.read(part.path, from).use { full(it, a) }; val y = src.fs.read(src.path, from).use { full(it, b) }
+        if (x == a.size && y == b.size && a.contentEquals(b)) n else 0
+    }.getOrElse { if (it is Cancelled) throw it; 0L }
+
     /** 임시 이름으로 쓰고 → (확인) → 제 이름으로 */
     private fun put(dst: VPath, replace: Boolean, time: Long, pump: (OutputStream) -> Unit) {
         val md = if (spec.verify) MessageDigest.getInstance("SHA-256") else null
         fun write(at: VPath) {
-            val out = dst.fs.write(at.path)
+            val out = dst.fs.write(at.path, -1, time)
             out.use { o ->
                 pump(if (md == null) o else object : OutputStream() {
                     override fun write(b: Int) { md.update(b.toByte()); o.write(b) }
@@ -373,6 +434,7 @@ class Transfer(private val spec: JobSpec, private val host: JobHost, private val
     /** 하나가 안 지워져도 나머지는 계속 */
     private fun eraseTree(p: VPath, e: Ent): Boolean {
         ctl.check(); ctl.cur = p.path
+        if (e.dir && !e.link && p.fs.remote && p.fs.purge(p.path)) { files++; ctl.files.incrementAndGet(); return true }
         var ok = true
         if (e.dir && !e.link) for (c in p.fs.list(p.path)) ok = guard(c.name) { eraseTree(p / c.name, c) } && ok
         if (!ok) return false
@@ -383,6 +445,15 @@ class Transfer(private val spec: JobSpec, private val host: JobHost, private val
 
     companion object {
         fun partName(id: String, dst: VPath) = Guard.PART + id + "-" + java.lang.Long.toHexString(CRC32().apply { update(dst.path.toByteArray()) }.value)
+        /** 끊겼을 때 다시 잇기까지 기다리는 초. 시험에서는 waitScale(%) 로 줄인다 */
+        private val WAITS = longArrayOf(1, 3, 8, 15, 30)
+        @Volatile var waitScale = 100L
+        private fun crc(s: String) = java.lang.Long.toHexString(CRC32().apply { update(s.toByteArray()) }.value)
+        /** 이어 받을 수 있는 임시 파일: 원본의 크기 · 시각이 이름에 들어 있어, 원본이 바뀌면 다른 파일이 된다 */
+        fun netPart(id: String, dst: VPath, e: Ent) = partName(id, dst) + "-n" + crc("${e.size}/${e.time}")
+        private val NET = Regex(""".*-n[0-9a-f]{1,8}$""")
+        fun isNetPart(name: String) = name.startsWith(Guard.PART) && NET.matches(name)
+        fun lost(e: Throwable) = generateSequence(e) { it.cause }.any { it is Lost }
         fun full(e: Throwable) = generateSequence(e) { it.cause }.any { x -> x.message?.let { "ENOSPC" in it || "No space left" in it || "EDQUOT" in it } == true }
         fun reason(e: Throwable): String {
             val m = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")

@@ -106,8 +106,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) { Clean.autoEmpty(); if (Prefs.setupDone && Ui.screen != Scr.SETUP) Updater.quiet() }
     }
 
-    override fun onStart() { super.onStart(); Storage.watch(this) }
-    override fun onStop() { Storage.unwatch(this); super.onStop() }
+    override fun onStart() { super.onStart(); com.namulabs.zipnow.net.Trust.visible = true; Storage.watch(this) }
+    override fun onStop() { com.namulabs.zipnow.net.Trust.visible = false; Storage.unwatch(this); super.onStop() }
     // 권한 화면에서 돌아왔을 수 있다 · 다른 앱이 파일을 바꿨을 수 있다
     override fun onResume() { super.onResume(); Storage.refresh(this); openPending(); if (Ui.screen == Scr.SETUP) Setup.tick++; Priv.tick++; Cmd.tick++; Updater.resumed(this) }
 
@@ -248,6 +248,7 @@ private fun Root(act: MainActivity) {
     }
     Ui.pwAsk?.let { a -> PasswordDialog(a.wrong, onCancel = { Ui.pwAsk = null }) { pw -> Ui.pwAsk = null; a.onOk(pw) } }
     Queue.asking?.let { ConflictDialog(it) }
+    com.namulabs.zipnow.net.NetSheets(act)
     if (Ui.screen != Scr.SETUP) BrokenJobsDialog()
     UpdateDialog()
 }

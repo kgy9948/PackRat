@@ -56,6 +56,7 @@ class KillFs(val inner: MemFs, val life: java.util.concurrent.atomic.AtomicInteg
         override fun write(b: ByteArray, off: Int, len: Int) { if (life.get() <= 0) { o.write(b, off, len / 2); o.flush() }; op(); o.write(b, off, len) }
         override fun close() { if (life.get() >= 0) o.close() }
     } }
+    override fun write(path: String, size: Long, time: Long) = write(path)
     override fun mkdir(path: String) { op(); inner.mkdir(path) }
     override fun delete(path: String) { op(); inner.delete(path) }
     override fun move(from: String, to: String, replace: Boolean): Boolean { op(); return inner.move(from, to, replace) }
