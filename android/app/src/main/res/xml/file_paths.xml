@@ -3,4 +3,8 @@
 <paths>
     <external-path name="ext" path="." />
     <root-path name="storage" path="storage/" />
+    <!-- 압축 파일 안에서 꺼낸 임시 파일 · 버그 리포트 · 받은 업데이트 -->
+    <cache-path name="open" path="open/" />
+    <cache-path name="report" path="report/" />
+    <cache-path name="update" path="update/" />
 </paths>

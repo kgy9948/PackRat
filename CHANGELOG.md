@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.9.0 (2026-12-24, 베타 · beta) — Android: 두 창 커맨더와 공간 정리 · two-pane commander and storage clean-up
+> Android 앱만 바뀐 사전 릴리스입니다. PC 판은 1.8.0 이 최신입니다. · A pre-release for the Android app only; the latest PC version is still 1.8.0.
+
+- **커맨더**: 두 창(넓은 화면은 나란히, 폰은 옆으로 밀기 + 받는 창 표시줄), 창마다 탭, 아래 기능 단추(보기 · 편집 · 복사 · 이동 · 새 폴더 · 삭제 · 압축), 끌어다 놓기, 키보드(F3~F9 · Tab · Ctrl+A …)
+- **작업 줄**: 화면을 벗어나도 이어지는 복사 · 이동. 잠시 멈춤 · 이어 하기 · 취소 · 속도, 같은 이름은 건너뛰기 · 덮어쓰기 · 더 새것만 · 둘 다 두기(모두 같게), 복사한 뒤 내용 확인. 앱이 꺼져도 원본이나 완성본이 반드시 남고, 다시 열면 이어 합니다
+- **압축 파일을 폴더처럼**: 들어가 보고, 꺼내고, 넣고, 지우고, 이름을 바꿉니다 (ZIP · 암호 ZIP · 7z · tar 계열)
+- **도구**: 여러 개 이름 바꾸기(번호 · 날짜 · 정규식 · 미리 보기 · 되돌리기), 찾기(이름 · 내용 · 크기 · 날짜), 두 폴더 비교와 맞추기, 확인 값, 조각 나누기 · 합치기, 글 · 16진수 보기, 글 편집, 사진 · 동영상 · 소리 보기, 즐겨찾기 · 다녀온 곳, 홈 화면 바로 가기
+- **공간 정리**: 저장 공간 지도, 정크, 중복 파일, 큰 파일, 안 쓰는 파일, 빈 폴더, 앱 크기, (실험실) 비슷한 사진. 지우는 것은 모두 먼저 휴지통으로 갑니다
+- **휴지통**: 저장소마다 하나. 되돌리기, 정한 날이 지나면 저절로 비우기
+- **저장소**: 내부 · SD · USB, 다른 앱과 클라우드가 내주는 폴더, 폰에 Shizuku 나 루트가 있으면 Android/data
+- **앱 안에서 새 판 받기**(베타 받기 스위치), 버그 리포트, 태블릿 화면, 클로드 에디션 테마(종이 · 등불)
+- 홈의 파일 탐색기는 커맨더로 바뀌었고 정렬 · 숨김 파일 · 고른 폴더 설정은 이어집니다
+
+---
+- **Commander**: two panes (side by side on wide screens; swipe on phones, with a strip showing the target pane), tabs per pane, a function bar (view, edit, copy, move, new folder, delete, zip), drag and drop, keyboard shortcuts (F3–F9, Tab, Ctrl+A …)
+- **Job queue** that keeps going off screen: pause, resume, cancel, speed; name clashes can be skipped, overwritten, kept if newer or both kept, for all at once; optional verified copies. If the app dies, either the original or the finished copy always remains, and the job can continue next time
+- **Archives as folders**: go in, copy out, add, delete and rename (ZIP, encrypted ZIP, 7z, tar family)
+- **Tools**: multi-rename (counter, date, regex, preview, undo), search (name, content, size, date), folder compare and sync, checksums, split and join, text/hex viewer, text editor, picture/video/audio viewer, bookmarks and history, home screen shortcuts
+- **Clean up**: storage map, junk, duplicates, large and unused files, empty folders, app sizes and (Labs) similar photos. Everything goes to the bin first
+- **Bin** on every storage, with restore and automatic emptying
+- **Storages**: internal, SD, USB, folders offered by cloud and other apps, and Android/data if the phone has Shizuku or root
+- **In-app updates** with a "get betas" switch, bug report, tablet layout, Claude Edition themes
+- The old file browser is now the commander; sorting, hidden files and picked folders carry over
+
 ## 1.8.0 (2026-12-22) — 부팅 애니메이션 · Startup animation
 - **앱을 켤 때 짧은 부팅 애니메이션**: 상자가 그려지고 지퍼가 끝까지 내려옵니다. 이어서 로고 자리에서 원이 열리며 바로 앱 화면이 나옵니다 (약 1.5초)
 - **끄기**: 설정 › 화면 의 부팅 애니메이션 항목. 클릭하거나 키를 누르면 그때만 건너뜁니다. Windows 의 애니메이션 효과를 꺼 두었으면 나오지 않습니다

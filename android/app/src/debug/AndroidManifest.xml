@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 시험 빌드에만 있음: adb 로 화면 열기 · 작업 넣기 (배포판에는 들어가지 않음) -->
+    <application>
+        <receiver android:name="com.namulabs.zipnow.DebugReceiver" android:exported="true" />
+    </application>
+</manifest>

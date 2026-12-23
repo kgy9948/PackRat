@@ -18,3 +18,7 @@
 -keep class com.github.junrar.** { *; }
 -dontwarn org.slf4j.**
 -dontwarn com.github.junrar.**
+
+# Shizuku: newProcess is private API, called by reflection (Priv.shizukuProcess)
+-keep class rikka.shizuku.Shizuku { *; }
+-keep class rikka.shizuku.ShizukuRemoteProcess { *; }

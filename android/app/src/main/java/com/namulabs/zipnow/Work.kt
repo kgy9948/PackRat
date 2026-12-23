@@ -35,8 +35,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicLong
 
-/** 사용자가 '취소'를 눌렀음 (라이브러리 안에서도 흘러나가도록 IOException) */
-class CancelledIO : IOException("cancelled")
+/** 사용자가 '취소'를 눌렀음 (core 의 것과 같은 것) */
+typealias CancelledIO = com.namulabs.zipnow.core.Cancelled
 /** 항목 하나의 문제 (CRC 등) — 기록하고 다음 항목으로 */
 class EntryError(msg: String) : IOException(msg)
 /** 암호가 필요하거나 틀림 */
@@ -180,7 +180,7 @@ fun sizeText(b: Long): String {
     return if (v >= 100) "%.0f %s".format(v, u[i]) else if (v >= 10) "%.1f %s".format(v, u[i]) else "%.2f %s".format(v, u[i])
 }
 
-/** 작업 중에는 앱이 뒤로 가도 멈추지 않도록 하는 진행 알림 서비스 */
+/** 작업 중에는 앱이 뒤로 가도 멈추지 않도록 하는 진행 알림 서비스 (압축 · 풀기 + 복사 줄) */
 class WorkService : Service() {
     private var loop: Job? = null
     private val ui = MainScope()
@@ -188,37 +188,46 @@ class WorkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_CANCEL) { Work.cancel(); return START_NOT_STICKY }
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, t("압축 · 풀기 진행", "Archive progress"), NotificationManager.IMPORTANCE_LOW))
+        when (intent?.action) {
+            ACTION_CANCEL -> { Work.cancel(); Queue.cancelAll(); return START_NOT_STICKY }
+            ACTION_PAUSE -> { Queue.pauseAll(!Queue.allPaused); notif()?.notify(ID, build()); return START_NOT_STICKY }
+        }
+        notif()?.createNotificationChannel(NotificationChannel(CH, t("파일 작업 진행", "File job progress"), NotificationManager.IMPORTANCE_LOW))
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(ID, build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             else startForeground(ID, build())
         } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
         loop?.cancel()
         loop = ui.launch {
-            while (Work.running) { runCatching { nm.notify(ID, build()) }; delay(1000) }
+            while (Work.running || Queue.running) { runCatching { notif()?.notify(ID, build()) }; delay(1000) }
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
         }
         return START_NOT_STICKY
     }
+    private fun notif() = getSystemService(NotificationManager::class.java)
 
-    override fun onTimeout(startId: Int, fgsType: Int) { Work.cancel(); stopSelf() }
+    /** Android 15+: 하루 6시간이 넘으면 멈추라고 한다 → 줄은 잠시 멈춰 두고 (앱을 열면 이어 할 수 있음) */
+    override fun onTimeout(startId: Int, fgsType: Int) { Work.cancel(); Queue.pauseAll(true); loop?.cancel(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
 
     override fun onDestroy() { ui.cancel(); super.onDestroy() }
 
     private fun build(): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
-        val cancel = PendingIntent.getService(this, 1, Intent(this, WorkService::class.java).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE)
-        val f = Work.fraction
+        fun act(n: Int, a: String) = PendingIntent.getService(this, n, Intent(this, WorkService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)
+        val j = if (Work.running) null else Queue.jobs.firstOrNull { it.st == QJob.St.ASKING } ?: Queue.jobs.firstOrNull { it.st == QJob.St.RUNNING }
+        val f = if (j == null) Work.fraction else j.fraction
+        val text = if (j == null) Work.cur.ifEmpty { Work.phase } else if (j.st == QJob.St.ASKING) t("같은 이름이 있습니다. 눌러서 정해 주세요", "A name is taken. Tap to decide") else if (j.paused) t("잠시 멈춤", "Paused") else j.phase + " · " + j.cur.substringAfterLast('/')
+        val more = Queue.jobs.count { it.live } - 1
         return NotificationCompat.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_launcher_fg)
-            .setContentTitle(Work.title.ifEmpty { "ZipNow" })
-            .setContentText(Work.cur.ifEmpty { Work.phase })
+            .setContentTitle((if (j == null) Work.title else j.spec.title).ifEmpty { "ZipNow" })
+            .setContentText(text)
+            .setSubText(if (j != null && more > 0) t("뒤에 ${more}개 더", "$more more waiting") else null)
             .setProgress(100, ((f ?: 0f) * 100).toInt(), f == null)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setContentIntent(open)
-            .addAction(0, t("취소", "Cancel"), cancel)
+            .apply { if (j != null) addAction(0, if (Queue.allPaused) t("이어 하기", "Resume") else t("잠시 멈춤", "Pause"), act(2, ACTION_PAUSE)) }
+            .addAction(0, t("취소", "Cancel"), act(1, ACTION_CANCEL))
             .build()
     }
 
@@ -226,5 +235,6 @@ class WorkService : Service() {
         const val CH = "work"
         const val ID = 7
         const val ACTION_CANCEL = "com.namulabs.zipnow.CANCEL"
+        const val ACTION_PAUSE = "com.namulabs.zipnow.PAUSE"
     }
 }

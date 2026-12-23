@@ -1,7 +1,7 @@
 # ZipNow for Android
 
-**가볍고 빠른 압축 · 풀기 — 폰용 ZipNow.**
-**A light, fast archiver — ZipNow for phones.**
+**압축 · 풀기, 두 창 커맨더, 공간 정리 — 폰과 태블릿용 ZipNow.**
+**Archiver, two-pane file commander and storage cleaner — ZipNow for phones and tablets.**
 
 패키지 · Package: `com.namulabs.zipnow` · Android 8.0 (API 26) 이상
 
@@ -15,10 +15,14 @@
 - 암호 걸린 ZIP · 7z · RAR 풀기, 옛 한국어(CP949) ZIP 이름 자동 인식, 검사(CRC)
 - 다른 앱에서 **공유 › ZipNow** 로 보내면 바로 압축 화면, 압축 파일을 **연결 프로그램**으로 열기
 - 긴 작업은 진행 알림과 함께 계속됨 (화면 회전 · 다른 앱으로 가도 유지): 진행률 · 지금 파일 · 속도 · 취소
-- **파일 탐색기**: 내부 저장소 · SD 카드 · USB 저장소(OTG)를 이름 · 남은 공간과 함께 보여 주고, 폴더를 둘러보며 그 자리에서 압축 · 여기에 풀기 · 열기 (USB 를 꽂고 뽑으면 바로 반영). '모든 파일 접근' 또는 저장소마다 폴더 하나(SAF)
+- **커맨더**: 두 창 · 탭 · 기능 단추 · 끌어다 놓기 · 키보드. 작업 줄(잠시 멈춤 · 이어 하기 · 같은 이름 정하기 · 내용 확인), 압축 파일을 폴더처럼, 여러 개 이름 바꾸기, 찾기, 두 폴더 맞추기, 확인 값, 나누기 · 합치기, 글 · 16진수 · 그림 · 동영상 · 소리 보기, 글 편집
+- **공간 정리**: 저장 공간 지도 · 정크 · 중복 · 큰 파일 · 안 쓰는 파일 · 빈 폴더 · 앱 크기 · 🧪 비슷한 사진. 모두 먼저 휴지통으로, 휴지통은 되돌리기와 자동 비우기
+- **저장소**: 내부 · SD · USB(OTG)를 꽂고 뽑으면 바로 반영. '모든 파일 접근' 또는 저장소마다 폴더 하나(SAF), 다른 앱 · 클라우드 폴더 더하기, Shizuku · 루트가 있으면 Android/data
+- 도중에 꺼져도 안전: 받는 쪽에 임시 이름으로 다 쓴 뒤 제 이름으로 바꾸고, 이동은 그다음에만 원본을 지웁니다. 끊긴 작업은 다음에 이어 할 수 있습니다
+- 앱 안에서 새 판 받기 (하루 한 번 확인, 베타 받기 스위치, 크기 · SHA-256 · 서명 확인)
 - 최근 압축 파일 목록, 설정: 테마(자동 · 라이트 · 다크), 기본 형식 · 수준, 정보
 - 한국어 / English (자동 = 폰 언어, 설정에서 고르기)
-- 처음 설정: 모양 · 파일 접근(모든 파일 접근 / 저장소마다 폴더 하나) · 압축 · 파일 탐색기 · 실험실을 한 단계씩 (건너뛰기 가능, 설정 › 처음 설정 다시)
+- 처음 설정: 모양 · 파일 접근(모든 파일 접근 / 저장소마다 폴더 하나) · 압축 · 커맨더 · 지우기 · 실험실을 한 단계씩 (건너뛰기 가능, 설정 › 처음 설정 다시)
 
 아직 안 되는 것: RAR5 · zstd(.zst) 풀기, 7z 암호 만들기, 여러 조각(분할) 압축 파일.
 
@@ -28,6 +32,7 @@ JDK 17+ 와 Android SDK (compileSdk 35) 가 필요합니다. `local.properties` 
 ```
 cd android
 ./gradlew assembleRelease      # → app/build/outputs/apk/release/app-release.apk
+./gradlew testDebugUnitTest    # 복사 · 이름 바꾸기 · 맞추기 · 중복 찾기 같은 판단 부분 (src/main/…/core)
 ```
 
 ### 서명 키 (중요)
@@ -35,14 +40,14 @@ cd android
 - **이 두 파일은 절대 커밋하지 마세요** (`.gitignore` 에 들어 있음). **반드시 안전한 곳에 따로 백업하세요** — 잃어버리면 같은 앱으로 업데이트할 수 없습니다.
 
 ## 쓰는 오픈 소스
-Apache Commons Compress (Apache-2.0) · XZ for Java (0BSD) · zip4j (Apache-2.0) · junrar (UnRAR 라이선스) · AndroidX · Jetpack Compose
+Apache Commons Compress (Apache-2.0) · XZ for Java (0BSD) · zip4j (Apache-2.0) · junrar (UnRAR 라이선스) · Shizuku API (MIT) · AndroidX · Jetpack Compose
 
 ---
 
 ## English
 ZipNow for Android compresses files and folders into ZIP (default), 7z, tar.gz, tar.xz, tar.bz2 or tar, with Fast / Normal / Small levels. ZIP without a password is compressed on every core in parallel (ZIP64, UTF-8 names), already-compressed files are stored, and ZIP can be encrypted with AES-256.
 It opens ZIP, 7z, RAR (v4), tar, tar.gz, tar.xz, tar.bz2, gz, xz and bz2: browse the folder tree, extract everything (smart: a single top item goes in place, several go into a new folder) or just the selected items, choose overwrite / skip / rename on name clashes, enter passwords for encrypted archives, auto-detect legacy Korean CP949 ZIP names and test archives for CRC errors.
-A built-in **file browser** shows internal storage, SD cards and USB drives (OTG) with their name and free space (updates when a drive is plugged in or removed); browse folders and compress, extract here or open files in place, with All files access or one folder per storage (SAF). Share files to ZipNow to compress them, or open archives with it from any file manager. Long jobs run with a progress notification, current file, speed and Cancel, and survive rotation. Theme: Auto / Light / Dark; language: Auto (follows the phone) / Korean / English. A short, skippable first-run setup (also in Settings › Run setup again) covers look, file access (All files access or one folder per storage), compression, the file browser and Labs.
+The **commander** shows two panes with tabs, a function bar, drag and drop and keyboard shortcuts. Copies and moves run in a queue that survives leaving the app (pause, resume, clash rules, verified copies), archives open like folders in either pane, and there are multi-rename, search, folder sync, checksums, split/join, viewers and a text editor. **Clean up** maps the storage and finds junk, duplicates, large and unused files, empty folders and app sizes; everything goes to a bin first. It works with All files access or one folder per storage (SAF), folders from other apps, and Android/data through Shizuku or root if the phone has them. Share files to ZipNow to compress them, or open archives with it from any file manager. Long jobs run with a progress notification, current file, speed and Cancel, and survive rotation. Theme: Auto / Light / Dark; language: Auto (follows the phone) / Korean / English. A short, skippable first-run setup (also in Settings › Run setup again) covers look, file access (All files access or one folder per storage), compression, the commander, deleting and Labs.
 
 Not yet supported: RAR5 and zstd extraction, creating encrypted 7z, multi-volume archives.
 

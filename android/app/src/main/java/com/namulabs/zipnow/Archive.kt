@@ -221,13 +221,13 @@ internal fun openRar(seek: Seek, password: String?): Archive {
 
 /* ───────────── 목록 ───────────── */
 
-private fun zipEntryOf(ze: ZipArchiveEntry): Pair<Entry?, Boolean> {
+internal fun zipEntryOf(ze: ZipArchiveEntry): Pair<Entry?, Boolean> {
     val (name, cp) = if (ze.nameSource == ZipArchiveEntry.NameSource.NAME) decodeName(ze.rawName ?: ze.name.toByteArray()) else ze.name to false
     val p = cleanPath(name) ?: return null to cp
     return Entry(p, ze.isDirectory, ze.size, ze.compressedSize, ze.time, ze.generalPurposeBit.usesEncryption()) to cp
 }
 
-private fun openZip(seek: Seek): ZipFile = ZipFile.builder().setSeekableByteChannel(seek.ch).setUseUnicodeExtraFields(true).get()
+internal fun openZip(seek: Seek): ZipFile = ZipFile.builder().setSeekableByteChannel(seek.ch).setUseUnicodeExtraFields(true).get()
 
 private fun open7z(seek: Seek, name: String, pw: String?): SevenZFile {
     val b = SevenZFile.builder().setSeekableByteChannel(seek.ch).setDefaultName(baseName(name)).setUseDefaultNameForUnnamedEntries(true)
