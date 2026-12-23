@@ -154,7 +154,7 @@ object Cloud {
         cancelSignIn(); loggingIn = true
         val l = rc.Login(type, id, key, extra); login = l
         try {
-            open(try { l.url.get(20, TimeUnit.SECONDS) } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e })
+            open(try { l.url.get(60, TimeUnit.SECONDS) } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e })
             return try { l.token.get(5, TimeUnit.MINUTES) } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e } catch (e: java.util.concurrent.TimeoutException) { throw IOException(w("5분 동안 로그인이 끝나지 않아 멈췄습니다", "Stopped: sign-in wasn't finished within 5 minutes")) }
         } finally { l.cancel(); login = null; loggingIn = false }
     }

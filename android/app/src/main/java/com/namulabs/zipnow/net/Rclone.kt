@@ -65,7 +65,7 @@ class RcEngine(private val exe: File, private val home: File, private val tmp: F
             ready.completeExceptionally(IOException("engine ended"))
         }, "rclone-log").apply { isDaemon = true }.start()
         Thread({ runCatching { p.inputStream.use { i -> val b = ByteArray(4096); while (i.read(b) >= 0) Unit } } }, "rclone-out").apply { isDaemon = true }.start()
-        base = try { ready.get(20, TimeUnit.SECONDS) } catch (e: Exception) { p.destroy(); throw IOException(t("클라우드 엔진이 켜지지 않습니다", "The cloud engine didn't start"), e) }
+        base = try { ready.get(60, TimeUnit.SECONDS) } catch (e: Exception) { p.destroy(); throw IOException(t("클라우드 엔진이 켜지지 않습니다", "The cloud engine didn't start"), e) }
         auth = Credentials.basic(user, pw); proc = p
         runCatching { pidOf(p)?.let { pid.writeText(it.toString()) } }
         try { send("config/unlock", JSONObject().put("configPassword", pass()), 20, base to auth); send("config/listremotes", JSONObject(), 20, base to auth) }
