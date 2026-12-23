@@ -30,6 +30,13 @@
 | Windows tar (zip) | 6.3초 | 1.2초 |
 | PowerShell Compress/Expand-Archive | 26.5초 | 18.5초 |
 
+## 리눅스 (베타)
+x64 · arm64, X11 (Wayland 는 XWayland). 받아서 실행 권한만 주면 되는 **AppImage** 와 deb · rpm · pacman(pkg.tar.zst) · tar.gz 가 있습니다.
+
+- Windows 판과 같은 ZIP 엔진 · 명령줄. 파일 권한 · 심볼릭 링크 · 하드 링크까지 그대로 묶고 풉니다
+- 7z · rar · iso · cab · lzh 는 배포판의 libarchive 로 열고, 없으면 앱에 든 코드로 7z · rar · tar.* 를 엽니다. 7z 만들기는 libarchive 나 7-Zip, 암호 걸린 7z 만들기는 7-Zip 이 필요합니다
+- 설정에서 켜는 오른쪽 클릭 메뉴: GNOME 파일 · Nemo · Caja · Dolphin · Thunar · PCManFM. 기본 압축 프로그램으로 지정하고 되돌리기
+
 ## CLI
 ```
 zipnow a 백업.zip 문서 사진            # 형식은 확장자로: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar
@@ -64,5 +71,7 @@ zipnow formats
 
 ## English
 ZipNow is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It can convert between formats, leave out names by pattern, verify right after compressing and optionally move originals to the Recycle Bin, plus opt-in Labs features (auto-extract downloads, store-by-content, nested extraction, Ctrl+V to compress). It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. A short, skippable first-run setup wizard (also in Settings › Run setup again) walks through look, Explorer integration, updates, compression, extraction and Labs. Windows 10/11.
+
+**Linux (beta)**: x64 and arm64 as AppImage, deb, rpm, pacman package and tar.gz. Same ZIP engine and CLI, keeps permissions, symlinks and hard links, right-click menus for GNOME Files, Nemo, Caja, Dolphin, Thunar and PCManFM (Settings). Other formats use the system libarchive, with a built-in fallback for 7z, rar and tar.*.
 
 MIT License · NAMU.LABS

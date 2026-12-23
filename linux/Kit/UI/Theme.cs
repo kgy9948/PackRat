@@ -31,30 +31,30 @@ namespace NowKit.UI
         /// <summary>고정 테마. 플러스 · 클로드 에디션은 Provider 가 줌</summary>
         public static readonly List<Theme> All = new()
         {
-            New("simple-light", "심플 라이트", false, true, 0xF5F6FA, 0xFFFFFF, 0xF0F1F6, 0xE3E5EC, 0x15171C, 0x646A79, 0x5B5BF0, 0xFFFFFF, 0x6D6DF4, 0xFFFFFF, 0x4B5060, 0xEEEEFD, 0x3F3FD8, 0xFFFFFF, 0xCFD3DE, 0xF0F1F6, 0xE6E8EF, 0xDC3545, 0x1F8F45, 0xA86A00),
-            New("simple-dark", "심플 다크", true, true, 0x111215, 0x1B1C21, 0x24262D, 0x2E3038, 0xECECF1, 0xA0A2B0, 0x7C5CFF, 0xFFFFFF, 0x8F74FF, 0x0C0D10, 0xA9ABB8, 0x1F2027, 0xFFFFFF, 0x24262D, 0x3E414E, 0x2A2C34, 0x32343D, 0xFF5D6C, 0x46D17E, 0xFFC14D),
+            New("light", "심플 라이트", false, true, 0xF5F6FA, 0xFFFFFF, 0xF0F1F6, 0xE3E5EC, 0x15171C, 0x646A79, 0x5B5BF0, 0xFFFFFF, 0x6D6DF4, 0xFFFFFF, 0x4B5060, 0xEEEEFD, 0x3F3FD8, 0xFFFFFF, 0xCFD3DE, 0xF0F1F6, 0xE6E8EF, 0xDC3545, 0x1F8F45, 0xA86A00),
+            New("dark", "심플 다크", true, true, 0x111215, 0x1B1C21, 0x24262D, 0x2E3038, 0xECECF1, 0xA0A2B0, 0x7C5CFF, 0xFFFFFF, 0x8F74FF, 0x0C0D10, 0xA9ABB8, 0x1F2027, 0xFFFFFF, 0x24262D, 0x3E414E, 0x2A2C34, 0x32343D, 0xFF5D6C, 0x46D17E, 0xFFC14D),
         };
         /// <summary>더 있는 테마 (id, 이름, 만드는 법). 만들 때마다 부르므로 사용자가 고친 팔레트가 바로 반영됨</summary>
         public static readonly List<(string id, string name, bool dark, Func<Theme> make)> More = new();
-        public static string Canon(string id) => id is "light" or "라이트" ? "simple-light" : id is "dark" or "다크" ? "simple-dark" : string.IsNullOrEmpty(id) ? "auto" : id;
+        public static string Canon(string id) => id == "simple-light" ? "light" : id == "simple-dark" ? "dark" : string.IsNullOrEmpty(id) ? "auto" : id;
         public static Theme Find(string id) { id = Canon(id); var f = All.FirstOrDefault(t => t.Id == id); if (f != null) return f; var m = More.FirstOrDefault(t => t.id == id); try { return m.make?.Invoke(); } catch (Exception ex) { Kit.Log("테마 만들기 실패 " + id + ": " + ex.Message); return null; } }
         public static string NameOf(string id) { id = Canon(id); return id == "auto" ? "자동 (시스템 따라감)" : All.FirstOrDefault(t => t.Id == id)?.Name ?? More.FirstOrDefault(t => t.id == id).name ?? id; }
         public static bool? IsDark(string id) { id = Canon(id); return All.FirstOrDefault(t => t.Id == id)?.Dark ?? (More.Any(t => t.id == id) ? More.First(t => t.id == id).dark : null); }
     }
 
     /// <summary>모양과 배치. Notebook = 클로드 에디션 배치 (여백 메뉴 · 상자 없는 묶음 · 아래쪽 동작 막대)</summary>
-    public sealed class Shape { public bool Notebook, Gradient; public double Radius = 8, CardRadius = 12, ButtonHeight = 34, Gap = 12, FontScale = 1; }
+    public sealed class Shape { public bool Notebook, Gradient; public double Radius = 8, CardRadius = 12, ButtonHeight = 34, Gap = 12, FontScale = 1, Density = 1; }
 
     /// <summary>지금 테마의 붓 · 크기 · 글꼴</summary>
     public static class T
     {
         public static readonly SolidColorBrush Window = new(), Surface = new(), Surface2 = new(), Border = new(), Text = new(), SubText = new(), Accent = new(), AccentText = new(), AccentHover = new(), Accent2 = new(), Marker = new(), Sidebar = new(), SidebarText = new(), SidebarSel = new(), SidebarSelText = new(),
-            Input = new(), InputBorder = new(), Hover = new(), Pressed = new(), Danger = new(), Good = new(), Warn = new(), AccentSoft = new(), Clear = new(Colors.Transparent), Shade = new();
+            Input = new(), InputBorder = new(), Hover = new(), Pressed = new(), Danger = new(), Good = new(), Warn = new(), AccentSoft = new(), BtnLine = new(), Clear = new(Colors.Transparent), Shade = new();
         /// <summary>주 단추 · 켜진 항목의 바탕. 보통은 Accent 와 같고, 그러데이션 테마면 accent → accent2</summary>
-        public static readonly LinearGradientBrush AccentFill = new() { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative), GradientStops = { new GradientStop(Colors.Gray, 0), new GradientStop(Colors.Gray, 1) } };
+        public static readonly LinearGradientBrush AccentFill = new() { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, .21, RelativeUnit.Relative), GradientStops = { new GradientStop(Colors.Gray, 0), new GradientStop(Colors.Gray, 1) } };
         public static Theme Cur = Theme.All[0]; public static bool Dark => Cur.Dark; public static Shape Shape => Cur.Shape; public static bool Notebook => Cur.Shape.Notebook;
         public static double Radius => Shape.Radius; public static double CardRadius => Shape.CardRadius; public static double Gap => Shape.Gap;
-        public static double FontSize => Math.Round(14 * Shape.FontScale, 1); public static double Small => Math.Round(13 * Shape.FontScale, 1); public static double CardTitle => Math.Round((Notebook ? 17 : 15.5) * Shape.FontScale, 1); public static double Header => Math.Round((Notebook ? 28 : 23) * Shape.FontScale, 1);
+        public static double FontSize => Math.Round((Notebook ? 15 : 14) * Shape.FontScale, 1); public static double Small => Math.Round(13 * Shape.FontScale, 1); public static double CardTitle => Math.Round((Notebook ? 20 : 15.5) * Shape.FontScale, 1); public static double Header => Math.Round((Notebook ? 28 : 23) * Shape.FontScale, 1);
         /// <summary>제목 글꼴 (클로드 에디션은 명조, 없으면 보통 글꼴)</summary>
         public static FontFamily HeadFont => Notebook ? NowApp.Serif ?? NowApp.Font : NowApp.Font;
         /// <summary>색이 바뀐 뒤 (직접 그리는 컨트롤이 다시 그리게)</summary>
@@ -68,7 +68,7 @@ namespace NowKit.UI
         /// <summary>고를 수 있는 테마 id (자동 먼저)</summary>
         public static List<string> Choices => new[] { "auto" }.Concat(Theme.All.Select(t => t.Id)).Concat(Theme.More.Select(t => t.id)).ToList();
         /// <summary>고른 테마 id. 자동이면 밝을 때 · 어두울 때 각각 무엇을 쓸지</summary>
-        public static string Chosen => Theme.Canon(Kit.Get("theme", "auto")); public static string AutoOf(bool dark) => Theme.Canon(Kit.Get(dark ? "theme.dark" : "theme.light", dark ? "simple-dark" : "simple-light"));
+        public static string Chosen => Theme.Canon(Kit.Get("theme", "auto")); public static string AutoOf(bool dark) => Sides(dark).Contains(Theme.Canon(Kit.Get(SideKey(dark), ""))) ? Theme.Canon(Kit.Get(SideKey(dark))) : dark ? "dark" : "light"; public static string SideKey(bool dark) => dark ? "theme.auto.dark" : "theme.auto.light"; public static List<string> Sides(bool dark) => Choices.Where(id => Theme.IsDark(id) == dark).ToList();
         /// <summary>테마를 바꾸고 바로 적용 (배치까지 다르면 화면을 다시 만듦)</summary>
         public static void Pick(string id) { Kit.Set("theme", id); Apply(); }
 
@@ -84,9 +84,9 @@ namespace NowKit.UI
             }
             Cur = b; void S(SolidColorBrush q, Color c) { if (q.Color != c) q.Color = c; } var acc2 = b.Simple ? accent : b.Accent2;
             S(Window, b.Window); S(Surface, b.Surface); S(Surface2, b.Surface2); S(Border, b.Border); S(Text, b.Text); S(SubText, b.SubText); S(Accent, accent); S(AccentText, at); S(AccentHover, hover); S(Accent2, acc2); S(Marker, mark); S(Sidebar, b.Sidebar); S(SidebarText, b.SidebarText); S(SidebarSel, sel); S(SidebarSelText, selText);
-            S(Input, b.Input); S(InputBorder, b.InputBorder); S(Hover, b.Hover); S(Pressed, b.Pressed); S(Danger, b.Danger); S(Good, b.Good); S(Warn, b.Warn); S(AccentSoft, Mix(b.Window, accent, b.Dark ? 0.22 : 0.12)); S(Shade, Color.FromArgb(b.Dark ? (byte)150 : (byte)90, 0, 0, 0));
+            S(Input, b.Input); S(InputBorder, b.InputBorder); S(Hover, b.Hover); S(Pressed, b.Pressed); S(Danger, b.Danger); S(Good, b.Good); S(Warn, b.Warn); S(AccentSoft, Mix(b.Window, accent, b.Dark ? 0.22 : 0.12)); S(BtnLine, b.Shape.Notebook ? Mix(b.Border, b.InputBorder, .45) : b.InputBorder); S(Shade, Color.FromArgb(b.Dark ? (byte)150 : (byte)90, 0, 0, 0));
             AccentFill.GradientStops[0].Color = accent; AccentFill.GradientStops[1].Color = b.Shape.Gradient ? acc2 : accent;
-            if (Application.Current != null) { Application.Current.RequestedThemeVariant = b.Dark ? ThemeVariant.Dark : ThemeVariant.Light; Application.Current.Resources["ControlCornerRadius"] = new CornerRadius(b.Shape.Radius); } Changed?.Invoke(); if (layout) Kit.RequestRebuild();
+            if (Application.Current != null) { Application.Current.RequestedThemeVariant = b.Dark ? ThemeVariant.Dark : ThemeVariant.Light; var rs = Application.Current.Resources; rs["ControlCornerRadius"] = new CornerRadius(b.Shape.Radius); rs["TextControlBorderThemeThickness"] = b.Shape.Notebook ? new Thickness(0, 0, 0, 1) : new Thickness(1); rs["TextControlBorderThemeThicknessFocused"] = b.Shape.Notebook ? new Thickness(0, 0, 0, 2) : new Thickness(2); } Changed?.Invoke(); if (layout) Kit.RequestRebuild();
         }
         static bool Equals2(Shape a, Shape b) => a.Notebook == b.Notebook && a.Radius == b.Radius && a.CardRadius == b.CardRadius && a.ButtonHeight == b.ButtonHeight && a.Gap == b.Gap && a.FontScale == b.FontScale;
 
@@ -95,7 +95,7 @@ namespace NowKit.UI
         {
             void B(IBrush b, params string[] keys) { foreach (var k in keys) r[k] = b; }
             foreach (var s in new[] { "", "PointerOver", "Focused" }) { r["TextControlBackground" + s] = Input; r["TextControlForeground" + s] = Text; r["TextControlPlaceholderForeground" + s] = SubText; }
-            B(InputBorder, "TextControlBorderBrush"); B(SubText, "TextControlBorderBrushPointerOver"); B(Accent, "TextControlBorderBrushFocused", "TextControlSelectionHighlightColor"); B(Surface2, "TextControlBackgroundDisabled"); B(Border, "TextControlBorderBrushDisabled"); B(SubText, "TextControlForegroundDisabled");
+            B(Accent2, "SystemControlFocusVisualPrimaryBrush"); B(Clear, "SystemControlFocusVisualSecondaryBrush"); B(InputBorder, "TextControlBorderBrush"); B(SubText, "TextControlBorderBrushPointerOver"); B(Accent, "TextControlBorderBrushFocused", "TextControlSelectionHighlightColor"); B(Surface2, "TextControlBackgroundDisabled"); B(Border, "TextControlBorderBrushDisabled"); B(SubText, "TextControlForegroundDisabled");
             foreach (var s in new[] { "", "PointerOver", "Pressed", "Unfocused" }) { r["ComboBoxBackground" + s] = s == "PointerOver" ? Hover : Input; r["ComboBoxForeground" + s] = Text; r["ComboBoxBorderBrush" + s] = s == "PointerOver" ? SubText : InputBorder; r["ComboBoxPlaceHolderForeground" + s] = SubText; }
             B(Surface2, "ComboBoxBackgroundDisabled"); B(SubText, "ComboBoxForegroundDisabled", "ComboBoxDropDownGlyphForeground", "ComboBoxDropDownGlyphForegroundDisabled"); B(Border, "ComboBoxBorderBrushDisabled");
             B(Surface, "ComboBoxDropDownBackground", "MenuFlyoutPresenterBackground", "ToolTipBackground", "FlyoutPresenterBackground"); B(Border, "ComboBoxDropDownBorderBrush", "MenuFlyoutPresenterBorderBrush", "ToolTipBorderBrush", "FlyoutBorderThemeBrush", "SystemControlForegroundBaseMediumLowBrush");

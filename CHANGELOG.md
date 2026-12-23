@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.10.0 리눅스 (2026-12-24, 베타 · beta) — 리눅스 판 첫 공개 · First Linux version
+- AppImage · deb · rpm · pacman · tar.gz (x64 · arm64). 화면 · 명령줄 · 테마는 Windows 판과 같습니다
+- 권한 · 심볼릭 링크 · 하드 링크를 지키고, 압축 파일 밖으로 빠져나가는 경로와 링크는 막습니다
+- 파일 관리자 오른쪽 클릭 메뉴와 기본 앱 지정을 설정에서 켜고 끕니다
+- libarchive 가 없는 배포판에서도 7z · rar · tar.* 를 엽니다
+
+---
+- AppImage, deb, rpm, pacman and tar.gz (x64, arm64) with the same screens, CLI and themes as on Windows
+- Keeps permissions, symlinks and hard links; paths and links that would escape the target folder are blocked
+- File manager right-click menus and default-app setting can be switched on and off in Settings
+- Opens 7z, rar and tar.* even without libarchive
+
 ## 1.9.0 (2026-12-24, 베타 · beta) — Android: 두 창 커맨더와 공간 정리 · two-pane commander and storage clean-up
 > Android 앱만 바뀐 사전 릴리스입니다. PC 판은 1.8.0 이 최신입니다. · A pre-release for the Android app only; the latest PC version is still 1.8.0.
 

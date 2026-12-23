@@ -34,7 +34,8 @@ namespace NowKit
             return def;
         }
         public static bool Flag(List<string> a, string name) { int i = a.FindIndex(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase)); if (i < 0) return false; a.RemoveAt(i); return true; }
-        public static void Out(string s) { if (!Quiet) Console.WriteLine(I18n.T(s)); }
+        /// <summary>사람이 읽는 글 (--quiet · --json 이면 내보내지 않음). JSON 은 JsonOut</summary>
+        public static void Out(string s) { if (!Quiet && !Json) Console.WriteLine(I18n.T(s)); }
         public static void Err(string s) => Console.Error.WriteLine(I18n.T(s));
         public static void JsonOut(object o) => Console.WriteLine(MiniJson.Write(o));
 
@@ -108,7 +109,7 @@ namespace NowKit
                 if (Json) JsonOut(MiniJson.O("version", r.VerText, "updated", true)); else Out(I18n.F("{0} 를 v{1} 로 업데이트했습니다.", Kit.Meta.Title, r.VerText)); return 0;
             }
             catch (OperationCanceledException) { ProgressEnd(); Err("취소했습니다"); return 130; }
-            catch (Exception ex) { ProgressEnd(); Err(ex.GetBaseException().Message); return 1; }
+            catch (Exception ex) { ProgressEnd(); Err(Kit.Why(ex)); return 1; }
         }
         /// <summary>같은 스레드에서 바로 알리는 진행률 (명령줄용)</summary>
         public sealed class Direct : IProgress<double> { readonly Action<double> _a; public Direct(Action<double> a) { _a = a; } public void Report(double v) => _a(v); }

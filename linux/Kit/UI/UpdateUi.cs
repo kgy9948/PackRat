@@ -44,7 +44,7 @@ namespace NowKit.UI
                             if (Updater.PackageCommand is { } cmd && !Updater.CanElevate) { working = false; b.Close(0); await Dialogs.Command(w, "이 앱은 시스템 꾸러미로 설치되어 있습니다. 새 버전을 받아 두었으니 터미널에서 아래 명령을 실행한 뒤 앱을 다시 켜세요.", cmd, I18n.F("{0} 업데이트", Kit.Meta.Title)); return; }
                             working = false; later.IsEnabled = false; bar.Value = -1; Text(I18n.F("{0} 새 버전을 설치하는 중… 끝나면 다시 열립니다.", Kit.Meta.Title)); string e = await Updater.InstallAsync(() => w.QuitForUpdate()); if (e != null) { Text(I18n.F("업데이트하지 못했습니다: {0}", I18n.T(e)), true); Reset(true); }
                         }
-                        catch (OperationCanceledException) { } catch (Exception ex) { Text(I18n.F("받지 못했습니다: {0}", ex.GetBaseException().Message), true); Reset(true); }
+                        catch (OperationCanceledException) { } catch (Exception ex) { Text(I18n.F("받지 못했습니다: {0}", Kit.Why(ex)), true); Reset(true); }
                     }
                     void Reset(bool retry) { working = false; bar.IsVisible = false; go.IsEnabled = later.IsEnabled = true; later.Text = "나중에"; if (retry) go.Text = "다시 시도"; }
                     skip = b.AddButton("이 버전 건너뛰기", -3, BtnKind.Ghost); skip.IsVisible = false; skip.Click += (s, e) => Updater.Skip(r); later = b.AddButton("닫기", -1); go = b.AddButton("지금 업데이트", 0, BtnKind.Primary); go.IsVisible = false; b.CanClose = x => { if (r?.Ver == null) _ = Check(); else _ = Go(); return false; }; b.FirstFocus = later; if (r != null) New(); else _ = Check();

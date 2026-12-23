@@ -20,7 +20,7 @@ namespace NowKit.UI
 
     public class TButton : Button
     {
-        BtnKind _kind; readonly TextBlock _text; TIcon _icon;
+        BtnKind _kind; internal bool Filled; readonly TextBlock _text; TIcon _icon;
         public BtnKind Kind { get => _kind; set { _kind = value; Paint(); } }
         public string Text { get => _text.Text; set { _text.Text = I18n.T(value); _text.IsVisible = !string.IsNullOrEmpty(value); if (Tip == null) AutomationProperties.SetName(this, _text.Text); } }
         public string Icon { get => _icon?.Icon; set { if (_icon != null) _icon.Icon = value; } }
@@ -45,9 +45,10 @@ namespace NowKit.UI
             switch (_kind)
             {
                 case BtnKind.Primary: Background = over || down ? T.AccentHover : T.AccentFill; Foreground = T.AccentText; BorderBrush = T.Clear; break;
-                case BtnKind.Danger: Background = over || down ? T.Danger : T.Surface; Foreground = over || down ? White : T.Danger; BorderBrush = T.Danger; break;
+                case BtnKind.Danger: Background = over || down || Filled ? T.Danger : T.Surface; Foreground = over || down || Filled ? T.Dark && !T.Cur.Simple ? T.Window : White : T.Danger; BorderBrush = T.Danger; break;
+                case BtnKind.Ghost when T.Notebook: Background = T.Clear; Foreground = down ? T.SubText : T.Text; BorderBrush = T.Clear; _text.TextDecorations = over ? TextDecorations.Underline : null; break;
                 case BtnKind.Ghost: Background = down ? T.Pressed : over ? T.Hover : T.Clear; Foreground = T.Text; BorderBrush = T.Clear; break;
-                default: Background = down ? T.Pressed : over ? T.Hover : T.Surface; Foreground = T.Text; BorderBrush = T.InputBorder; break;
+                default: Background = down ? T.Pressed : over ? T.Hover : T.Surface; Foreground = T.Text; BorderBrush = T.BtnLine; break;
             }
         }
         internal static readonly IBrush White = Brushes.White;
@@ -79,8 +80,10 @@ namespace NowKit.UI
             public override void Render(DrawingContext c)
             {
                 bool on = _o.Checked, over = _o.IsPointerOver; double h = Bounds.Height, w = Bounds.Width; var r = new Rect(1, 1, w - 2, h - 2);
+                if (_o.Radio && T.Notebook) { c.DrawEllipse(T.Input, new Pen(on ? T.Accent : T.InputBorder, 1.5), r.Center, r.Width / 2 - 0.5, r.Height / 2 - 0.5); if (on) c.DrawEllipse(T.Accent, null, r.Center, 4.5, 4.5); return; }
                 if (_o.Radio) { c.DrawEllipse(on ? T.Accent : T.Input, new Pen(on ? T.Accent : over ? T.SubText : T.InputBorder, 1.5), r.Center, r.Width / 2 - 0.5, r.Height / 2 - 0.5); if (on) c.DrawEllipse(T.AccentText, null, r.Center, 4, 4); return; }
-                c.DrawRectangle(on ? (over ? T.AccentHover : T.Accent) : over ? T.Hover : T.Input, new Pen(on ? T.Accent : over ? T.SubText : T.InputBorder, 1.5), r, r.Height / 2, r.Height / 2); double k = 5.6; c.DrawEllipse(on ? T.AccentText : T.SubText, null, new Point(on ? r.Right - h / 2 + 1 : r.Left + h / 2 - 1, r.Center.Y), k, k);
+                c.DrawRectangle(on ? (over ? T.AccentHover : T.Accent) : over ? T.Hover : T.Input, new Pen(on ? T.Accent : over ? T.SubText : T.InputBorder, 1.5), r, r.Height / 2, r.Height / 2); double k = 5.6; var kc = new Point(on ? r.Right - h / 2 + 1 : r.Left + h / 2 - 1, r.Center.Y); c.DrawEllipse(on ? T.AccentText : T.Notebook ? T.InputBorder : T.SubText, null, kc, k, k);
+                if (on && T.Notebook) c.DrawGeometry(null, new Pen(T.Accent, 1.6, null, PenLineCap.Round, PenLineJoin.Round), StreamGeometry.Parse(FormattableString.Invariant($"M{kc.X - 2.4},{kc.Y + 0.2}L{kc.X - 0.6},{kc.Y + 2}L{kc.X + 2.6},{kc.Y - 2}")));   // 색만으로 알리지 않게 손잡이에 표시
             }
         }
     }
@@ -94,7 +97,7 @@ namespace NowKit.UI
         public event Action Enter;
         public TInput(double width = 260, string hint = null, string value = "", int lines = 1, bool password = false)
         {
-            if (width > 0) { MinWidth = Math.Min(width, 160); MaxWidth = width; Width = double.NaN; HorizontalAlignment = HorizontalAlignment.Stretch; } PlaceholderText = I18n.T(hint); Text = value; MinHeight = 34; Padding = new Thickness(10, 6); FontSize = T.FontSize; VerticalContentAlignment = VerticalAlignment.Center; CornerRadius = new CornerRadius(T.Radius);
+            if (width > 0) { MinWidth = Math.Min(width, 160); MaxWidth = width; Width = double.NaN; HorizontalAlignment = HorizontalAlignment.Left; } PlaceholderText = I18n.T(hint); Text = value; MinHeight = 34; Padding = new Thickness(10, 6); FontSize = T.FontSize; VerticalContentAlignment = VerticalAlignment.Center; CornerRadius = T.Notebook ? new CornerRadius(6, 6, 0, 0) : new CornerRadius(T.Radius);
             if (lines > 1) { AcceptsReturn = true; TextWrapping = TextWrapping.Wrap; Height = 20 * lines + 16; VerticalContentAlignment = VerticalAlignment.Top; } if (password) { PasswordChar = '•'; RevealPassword = false; }
         }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.Key == Key.Enter && !AcceptsReturn && Enter != null) { e.Handled = true; Enter(); return; } base.OnKeyDown(e); }
@@ -131,16 +134,16 @@ namespace NowKit.UI
         public int SelectedIndex { get => _i; set { if (value < 0 || value >= _b.Count) return; bool ch = _i != value; _i = value; Paint(); if (ch) SelectedIndexChanged?.Invoke(this, EventArgs.Empty); } }
         public TSegment(params string[] items)
         {
-            var w = new WrapPanel(); Background = T.Surface2; BorderBrush = T.Border; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(T.Radius + 1); Padding = new Thickness(2); HorizontalAlignment = HorizontalAlignment.Left; Child = w;
+            var w = new WrapPanel(); Background = T.Notebook ? T.Surface : T.Surface2; BorderBrush = T.Notebook ? T.BtnLine : T.Border; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(T.Radius + 1); Padding = new Thickness(T.Notebook ? 0 : 2); ClipToBounds = T.Notebook; HorizontalAlignment = HorizontalAlignment.Left; Child = w;
             for (int k = 0; k < items.Length; k++)
             {
                 int i = k; var t = new TextBlock { Text = I18n.T(items[k]), FontSize = 13.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                var b = new ToggleButton { Content = t, MinHeight = 30, Padding = new Thickness(13, 0), Cursor = new Cursor(StandardCursorType.Hand), Template = new FuncControlTemplate<ToggleButton>((o, s) => new ContentPresenter { Name = "PART_ContentPresenter", [!ContentPresenter.BackgroundProperty] = o[!BackgroundProperty], [!ContentPresenter.ForegroundProperty] = o[!TemplatedControl.ForegroundProperty], [!ContentPresenter.ContentProperty] = o[!ContentControl.ContentProperty], [!ContentPresenter.PaddingProperty] = o[!PaddingProperty], [!ContentPresenter.BorderBrushProperty] = o[!BorderBrushProperty], BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(T.Radius - 1), VerticalContentAlignment = VerticalAlignment.Center }.RegisterInNameScope(s)) };
+                var b = new ToggleButton { Content = t, MinHeight = 30, Padding = new Thickness(13, 0), BorderThickness = new Thickness(1), Cursor = new Cursor(StandardCursorType.Hand), Template = new FuncControlTemplate<ToggleButton>((o, s) => new ContentPresenter { Name = "PART_ContentPresenter", [!ContentPresenter.BackgroundProperty] = o[!BackgroundProperty], [!ContentPresenter.ForegroundProperty] = o[!TemplatedControl.ForegroundProperty], [!ContentPresenter.ContentProperty] = o[!ContentControl.ContentProperty], [!ContentPresenter.PaddingProperty] = o[!PaddingProperty], [!ContentPresenter.BorderBrushProperty] = o[!BorderBrushProperty], [!ContentPresenter.BorderThicknessProperty] = o[!BorderThicknessProperty], CornerRadius = new CornerRadius(T.Notebook ? 0 : Math.Max(0, T.Radius - 1)), VerticalContentAlignment = VerticalAlignment.Center }.RegisterInNameScope(s)) };
                 AutomationProperties.SetName(b, t.Text); b.Click += (s, e) => { SelectedIndex = i; Paint(); }; b.PointerEntered += (s, e) => Paint(); b.PointerExited += (s, e) => Paint(); b.KeyDown += (s, e) => { if (e.Key is Key.Left or Key.Right) { SelectedIndex = Math.Max(0, Math.Min(_b.Count - 1, _i + (e.Key == Key.Left ? -1 : 1))); _b[_i].Focus(NavigationMethod.Directional); e.Handled = true; } }; _b.Add(b); w.Children.Add(b);
             }
             Paint();
         }
-        void Paint() { for (int i = 0; i < _b.Count; i++) { bool on = i == _i; _b[i].IsChecked = on; _b[i].Background = on ? T.Surface : _b[i].IsPointerOver ? T.Hover : T.Clear; _b[i].Foreground = on ? T.Text : T.SubText; _b[i].BorderBrush = on ? T.InputBorder : T.Clear; ((TextBlock)_b[i].Content).FontWeight = on ? FontWeight.SemiBold : FontWeight.Normal; } }
+        void Paint() { for (int i = 0; i < _b.Count; i++) { bool on = i == _i; _b[i].IsChecked = on; if (T.Notebook) { _b[i].Background = on ? T.Marker : _b[i].IsPointerOver ? T.Hover : T.Clear; _b[i].Foreground = on ? T.Text : T.SubText; _b[i].BorderThickness = new Thickness(0, 0, 0, 3); _b[i].BorderBrush = on ? T.Accent : T.Clear; ((TextBlock)_b[i].Content).FontWeight = on ? FontWeight.SemiBold : FontWeight.Normal; continue; } _b[i].Background = on ? T.Surface : _b[i].IsPointerOver ? T.Hover : T.Clear; _b[i].Foreground = on ? T.Text : T.SubText; _b[i].BorderBrush = on ? T.InputBorder : T.Clear; ((TextBlock)_b[i].Content).FontWeight = on ? FontWeight.SemiBold : FontWeight.Normal; } }
     }
 
     public class TSlider : Slider
@@ -159,8 +162,9 @@ namespace NowKit.UI
         void Tick() { if (_v < 0 && !Shot.On && TopLevel.GetTopLevel(this) is { } t) t.RequestAnimationFrame(_ => { InvalidateVisual(); Tick(); }); }
         public override void Render(DrawingContext c)
         {
-            var r = new Rect(Bounds.Size); c.DrawRectangle(T.Surface2, null, r, 3.5, 3.5); var f = Fill ?? T.Accent;
-            if (_v < 0) { double k = (DateTime.UtcNow - _t0).TotalSeconds % 1.5 / 1.5, w = r.Width * 0.3, x = -w + (r.Width + w) * k; using (c.PushClip(new RoundedRect(r, 3.5))) c.DrawRectangle(f, null, new Rect(x, 0, w, r.Height), 3.5, 3.5); } else if (_v > 0) using (c.PushClip(new RoundedRect(r, 3.5))) c.DrawRectangle(f, null, new Rect(0, 0, Math.Max(7, r.Width * _v), r.Height), 3.5, 3.5);
+            var r = new Rect(Bounds.Size); if (!T.Notebook) c.DrawRectangle(T.Surface2, null, r, 3.5, 3.5); var f = Fill ?? T.AccentFill;
+            if (_v < 0 && T.Notebook) { double t = (DateTime.UtcNow - _t0).TotalSeconds * 2.2; for (int i = 0; i < 3; i++) using (c.PushOpacity(Shot.On ? 1 - i * .3 : .3 + .7 * Math.Max(0, Math.Sin(t - i * .9)))) c.DrawEllipse(T.Text, null, new Point(8 + i * 14, r.Height / 2), 3.2, 3.2); }
+            else if (_v < 0) { double k = (DateTime.UtcNow - _t0).TotalSeconds % 1.5 / 1.5, w = r.Width * 0.3, x = -w + (r.Width + w) * k; using (c.PushClip(new RoundedRect(r, 3.5))) c.DrawRectangle(f, null, new Rect(x, 0, w, r.Height), 3.5, 3.5); } else if (T.Notebook) { c.FillRectangle(T.InputBorder, new Rect(0, r.Height / 2 - .5, r.Width, 1)); if (_v > 0) c.DrawRectangle(f, null, new Rect(0, r.Height / 2 - 2, Math.Max(4, r.Width * _v), 4), 2, 2); } else if (_v > 0) using (c.PushClip(new RoundedRect(r, 3.5))) c.DrawRectangle(f, null, new Rect(0, 0, Math.Max(7, r.Width * _v), r.Height), 3.5, 3.5);
         }
     }
 
@@ -217,7 +221,7 @@ namespace NowKit.UI
         /// <summary>색 칩 (버전 · 상태)</summary>
         public static Border Chip(string s, IBrush fore = null, IBrush back = null) => new() { Background = back ?? T.Surface2, CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 2, 9, 3), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Child = new TextBlock { Text = I18n.T(s), FontSize = 12, Foreground = fore ?? T.SubText, TextTrimming = TextTrimming.CharacterEllipsis } };
         /// <summary>색 띠 안내 (정보 · 주의)</summary>
-        public static Border Note(string s, bool warn = false) { var t = Text(s); var d = new DockPanel(); var i = new TIcon(warn ? "warn" : "info", 18, warn ? T.Warn : T.Accent) { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 9, 0) }; DockPanel.SetDock(i, Dock.Left); d.Children.Add(i); d.Children.Add(t); return new() { Background = T.AccentSoft, CornerRadius = new CornerRadius(T.Radius), Padding = new Thickness(12, 9), Child = d }; }
+        public static Border Note(string s, bool warn = false) { var t = Text(s); var d = new DockPanel(); var i = new TIcon(warn ? "warn" : "info", 18, warn ? T.Warn : T.Accent) { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 9, 0) }; DockPanel.SetDock(i, Dock.Left); d.Children.Add(i); d.Children.Add(t); return new() { Background = T.Notebook ? T.Surface2 : T.AccentSoft, CornerRadius = new CornerRadius(T.Radius), Padding = new Thickness(12, 9), Child = d }; }
     }
 
     /// <summary>메뉴 만들기: Menus.Show(단추, ("열기", "folder", () => …), (null, null, null) = 구분선)</summary>
