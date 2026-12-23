@@ -182,6 +182,8 @@ object Cmd {
     var useBin by mutableStateOf(true)
     var binDays by mutableIntStateOf(30)
     var dlg by mutableStateOf<Dlg?>(null)
+    /** 키보드로 움직이는 중 (화면을 만지면 꺼짐). 그때만 고르지 않은 줄에도 할 일을 시킨다 */
+    var byKey by mutableStateOf(false)
     /** 방금 휴지통으로 보낸 것 (되돌리기) */
     var undo by mutableStateOf<List<Pair<String, String>>?>(null)
     /** 작업이 끝나면 올려서 보이는 목록을 다시 읽게 한다 */

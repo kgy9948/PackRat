@@ -52,8 +52,8 @@ object Places {
         key == "file" -> LocalFs
         key.startsWith("saf:") -> saf(Uri.parse(key.removePrefix("saf:")))
         key.startsWith("arc:") -> arcs[key] ?: find(Uri.decode(key.removePrefix("arc:")))?.let { b -> runCatching { openArc(b, null) }.getOrNull() }
-        key == "sh:shizuku" -> shizuku
-        key == "sh:root" -> root
+        key == "sh:shizuku" -> shizuku.takeIf { Labs.on("shell") }
+        key == "sh:root" -> root.takeIf { Labs.on("shell") }
         else -> null
     }
     fun find(k: String): VPath? = runCatching { val i = k.indexOf('|'); if (i < 0) null else fs(k.substring(0, i))?.let { VPath(it, k.substring(i + 1)) } }.getOrNull()

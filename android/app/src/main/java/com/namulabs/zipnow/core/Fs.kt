@@ -72,7 +72,8 @@ interface Bulk {
 }
 /** 넣기 · 지우기 · 이름 바꾸기를 한 번에 하는 것 (압축 파일). 새 파일을 다 만든 뒤에만 원래 것과 바꾼다 */
 interface Packed {
-    fun edit(add: List<Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl)
+    /** verify = 새 압축 파일을 처음부터 끝까지 다시 읽어 본 뒤에만 바꾼다 (원본을 지울 이동에서) */
+    fun edit(add: List<Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl, verify: Boolean = false)
     class Add(val src: VPath?, val path: String, val dir: Boolean, val size: Long, val time: Long)
 }
 

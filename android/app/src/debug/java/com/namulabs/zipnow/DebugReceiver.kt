@@ -30,7 +30,7 @@ class DebugReceiver : BroadcastReceiver() {
             "cat" -> { Clean.cat = a?.let { Cat.valueOf(it) }; if (a == "DUPES") Clean.findDupes(); if (a == "SIMILAR") Clean.findSimilar() }
             "clean" -> { val l = Clean.junk!!.filter { it.auto }.flatMap { it.items }; Clean.remove("junk", l) }
             "lab" -> Labs.set(a!!, b != "0")
-            "theme" -> Prefs.saveTheme(a!!); "lang" -> Prefs.saveLang(a!!); "layout" -> { Cmd.layout = a!!; Cmd.save() }
+            "theme" -> com.namulabs.theme.NowThemes.choose(a!!); "lang" -> Prefs.saveLang(a!!); "layout" -> { Cmd.layout = a!!; Cmd.save() }
             "setupdone" -> { Prefs.markSetupDone(); NowBoot.setWanted(ctx, false) }
             "many" -> thread { val d = File(at(a).path); val n = b!!.toInt(); val t0 = System.currentTimeMillis(); for (k in 0 until n) { val s = File(d, "d${k / 500}"); if (k % 500 == 0) s.mkdirs(); File(s, "file $k.txt").writeText("file number $k") }; say("many $n ${System.currentTimeMillis() - t0} ms") }
             "flat" -> thread { val d = File(at(a).path).apply { mkdirs() }; for (k in 0 until b!!.toInt()) File(d, "item $k.txt").createNewFile(); say("flat done") }

@@ -7,7 +7,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** 새 버전 하나. size 0 = 모름, sha256 빈칸 = 릴리스 정보에 없음 */
-data class Release(val version: String, val notes: String, val url: String, val size: Long, val sha256: String, val beta: Boolean = false)
+data class Release(val version: String, val notes: String, val url: String, val size: Long, val sha256: String, val beta: Boolean = false, val tag: String = "")
 
 object UpdateCore {
     const val FRESH_MS = 3 * 3600_000L
@@ -19,16 +19,16 @@ object UpdateCore {
         return false
     }
     fun assetName(version: String) = "ZipNow-$version.apk"
+    private val APK = Regex("""ZipNow-(\d+\.\d+\.\d+)\.apk""")
 
-    /** GitHub 릴리스 하나 → Release (이 앱의 APK 가 없으면 null) */
+    /** GitHub 릴리스 하나 → Release (이 앱의 APK 가 없으면 null). 버전은 태그가 아니라 APK 이름에서: PC 판과 한 릴리스에 있어 번호가 다를 수 있다 */
     fun release(o: JSONObject): Release? {
-        val v = versionOf(o.optString("tag_name")) ?: return null
-        val assets = o.optJSONArray("assets") ?: return null
+        val tag = o.optString("tag_name"); val assets = o.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val a = assets.optJSONObject(i) ?: continue
-            if (a.optString("name") != assetName(v)) continue
+            val v = APK.matchEntire(a.optString("name"))?.groupValues?.get(1) ?: continue
             val d = if (a.isNull("digest")) "" else a.optString("digest")
-            return Release(v, if (o.isNull("body")) "" else o.optString("body"), a.optString("browser_download_url"), a.optLong("size"), if (d.startsWith("sha256:")) d.substring(7).lowercase() else "", o.optBoolean("prerelease"))
+            return Release(v, if (o.isNull("body")) "" else o.optString("body"), a.optString("browser_download_url"), a.optLong("size"), if (d.startsWith("sha256:")) d.substring(7).lowercase() else "", o.optBoolean("prerelease"), tag)
         }
         return null
     }
@@ -45,17 +45,11 @@ object UpdateCore {
     fun best(l: JSONArray, betas: Boolean): Release? = (0 until l.length()).mapNotNull { l.optJSONObject(it) }.filter { !it.optBoolean("draft") && (betas || !it.optBoolean("prerelease")) }
         .mapNotNull { release(it) }.reduceOrNull { a, b -> if (newer(b.version, a.version)) b else a }
 
-    /** '최신 릴리스' 주소가 넘겨 준 곳(…/releases/tag/v1.2.0)에서 */
-    fun fromRedirect(location: String, web: String): Release? {
-        val tag = Regex("""/releases/tag/([^/?#]+)""").find(location)?.groupValues?.get(1) ?: return null
-        val v = versionOf(tag) ?: return null
-        return Release(v, "", "$web/kgy9948/ZipNow/releases/download/$tag/${assetName(v)}", 0, "")
-    }
-
     /** 변경 내역에서 화면 언어 쪽만 (한국어 먼저, --- 아래가 영어), 꾸밈 기호는 뺌 */
     fun notes(body: String, ko: Boolean): String {
         val parts = body.replace("\r", "").split(Regex("""(?m)^---+\s*$"""), 2)
-        val s = if (!ko && parts.size > 1) parts[1] else parts[0]
+        val s = (if (!ko && parts.size > 1) parts[1] else parts[0]).let { x ->   // PC 와 함께 낸 릴리스: '## Android' 로 시작하는 절이 있으면 그것만
+            Regex("""(?ms)^#+\s*Android[^\n]*\n(.*?)(?=^#+\s|\z)""").find(x)?.groupValues?.get(1)?.takeIf { it.isNotBlank() } ?: x }
         return s.lines().joinToString("\n") { l ->
             l.replace(Regex("""^#+\s*"""), "").replace(Regex("""^(\s*)[-*]\s+"""), "$1• ").replace("**", "").replace("`", "").replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
         }.trim()

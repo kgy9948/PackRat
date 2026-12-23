@@ -177,7 +177,7 @@ internal fun SysAnimDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
                         ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("adb", SysAnim.GRANT))
                         Toast.makeText(ctx, t("복사했습니다", "Copied"), Toast.LENGTH_SHORT).show()
                     }
-                    if (Priv.shizuku(ctx) != Priv.St.NONE) SubButton(t("Shizuku 로 허용", "Allow with Shizuku")) { Priv.withShizuku(ctx) { kotlin.concurrent.thread { runCatching { Priv.shizukuProcess("pm grant ${ctx.packageName} android.permission.WRITE_SECURE_SETTINGS").waitFor() }; can = SysAnim.canWrite(ctx) } } }
+                    if (Labs.on("shell") && Priv.shizuku(ctx) != Priv.St.NONE) SubButton(t("Shizuku 로 허용", "Allow with Shizuku")) { Priv.withShizuku(ctx) { kotlin.concurrent.thread { runCatching { Priv.shizukuProcess("pm grant ${ctx.packageName} android.permission.WRITE_SECURE_SETTINGS").waitFor() }; can = SysAnim.canWrite(ctx) } } }
                     SubButton(t("다시 확인", "Check again")) { can = SysAnim.canWrite(ctx) }
                 }
             }

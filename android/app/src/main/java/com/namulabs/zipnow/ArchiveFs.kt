@@ -1,6 +1,10 @@
 // 압축 파일을 폴더처럼: 들어가 보기 · 꺼내기 · 넣기 · 지우기 · 이름 바꾸기 (압축 엔진은 Archive.kt · Compress.kt 그대로)
 package com.namulabs.zipnow
 
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import android.content.Context
 import android.net.Uri
 import com.namulabs.zipnow.core.Bulk
@@ -90,7 +94,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
     }
 
     /** 새 압축 파일을 옆에 다 만들고 → 제대로 열리는지 본 다음 → 원래 것과 바꾼다. 도중에 꺼지면 원래 것이 그대로 남는다 */
-    @Synchronized override fun edit(add: List<Packed.Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl) {
+    @Synchronized override fun edit(add: List<Packed.Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl, verify: Boolean) {
         if (!writable) throw IOException(w("이 압축 파일은 고칠 수 없습니다 (읽기 전용)", "This archive is read-only"))
         val box = box!!; val dir = box.parent!!
         val partName = Guard.PART + "zip-" + System.nanoTime().toString(36)
@@ -101,15 +105,18 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
             val expect = when {
                 info.fmt == Fmt.ZIP && info.encrypted -> zipLocked(out, add, remove, rename, ctl)
                 info.fmt == Fmt.ZIP -> zipPlain(out, add, remove, rename, ctl)
-                else -> rebuild(out, add, remove, rename, ctl)
+                info.fmt == Fmt.SEVENZ -> rebuild(out, add, remove, rename, ctl)
+                else -> rebuildTar(out, add, remove, rename, ctl)
             }
             val now = list(ctx, Uri.fromFile(out), info.password, Prog())
             if (now.files != expect) throw IOException(w("새로 만든 압축 파일이 맞지 않아 원래 것을 그대로 두었습니다", "The rebuilt archive didn't check out, so the original was kept"))
+            if (verify) runBlocking { val p = Prog(); ctl.onCancel = { p.cancelled = true }; ctl.phase = w("새 압축 파일을 확인하는 중", "Checking the new archive"); try { test(ctx, now, info.password, p) } finally { ctl.onCancel = null } }.let { if (!it.ok) throw IOException(w("새로 만든 압축 파일에 문제가 있어 원래 것을 그대로 두었습니다", "The rebuilt archive has errors, so the original was kept")) }
             ctl.check()
             if (!local) box.fs.write(part.path).use { o -> out.inputStream().use { i -> val b = ByteArray(1 shl 18); while (true) { ctl.check(); val n = i.read(b); if (n < 0) break; o.write(b, 0, n) } }; box.fs.sync(o) }
             else java.io.RandomAccessFile(out, "rw").use { it.fd.sync() }
-            if (!box.fs.move(part.path, box.path, replace = true)) box.fs.write(box.path).use { o -> out.inputStream().use { it.copyTo(o, 1 shl 18) } }
-            info = ArchiveInfo(uri, info.name, box.stat()?.size ?: now.size, now.fmt, now.entries, now.encrypted, now.cp949, info.password)
+            // 바꿔치기가 안 되는 저장소(일부 클라우드)에서는 덮어쓰다 끊기면 원래 것까지 잃는다 → 고치지 않는다
+            if (!box.fs.move(part.path, box.path, replace = true)) throw IOException(w("이 저장소에서는 압축 파일을 안전하게 바꿀 수 없어 그대로 두었습니다. 내부 저장소로 복사해서 고쳐 주세요", "This storage can't swap files safely, so the archive was left as it was. Copy it to internal storage to edit it"))
+            info = ArchiveInfo(uri, info.name, box.stat()?.size ?: now.size, now.fmt, now.entries, now.encrypted, now.cp949, info.password, now.links)
             kids = build(info)
         } finally { out.delete(); if (!local) runCatching { if (part.exists()) box.fs.delete(part.path) } }
     }
@@ -128,11 +135,11 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
             z.setUseZip64(Zip64Mode.AsNeeded)
             for (ze in zf.entriesInPhysicalOrder.toList()) {
                 ctl.check()
-                val e = zipEntryOf(ze).first ?: continue
+                val e = zipEntryOf(ze).first ?: throw odd()
                 val p = "/" + e.path
                 if (gone(p, remove)) continue
                 val n = renamed(p, rename).drop(1) + if (e.dir) "/" else ""
-                if (!names.add(n)) continue
+                if (!names.add(n)) { if (e.dir) continue else throw odd() }
                 val c = ZipArchiveEntry(n).apply { method = ze.method; crc = ze.crc; size = ze.size; compressedSize = ze.compressedSize; time = ze.time; if (ze.unixMode != 0) unixMode = ze.unixMode; ze.comment?.let { comment = it } }
                 z.addRawArchiveEntry(c, zf.getRawInputStream(ze)); if (!e.dir) files++
             }
@@ -173,7 +180,45 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
         }
     }
 
-    /** 7z · tar: 앱 임시 폴더에 풀어서 고친 뒤 같은 형식으로 다시 묶는다 */
+    private fun odd() = IOException(w("이름이 겹치거나 잘못된 항목이 든 압축 파일이라 고치지 않았습니다. 풀어서 새로 압축해 주세요", "This archive has duplicate or invalid names, so it wasn't changed. Extract it and compress again"))
+
+    /** tar 계열: 앞에서부터 옮겨 적으며 고친다. 권한 · 링크 · 시각은 그대로 남는다 */
+    private fun rebuildTar(out: File, add: List<Packed.Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl): Int {
+        var files = 0; val names = HashSet<String>(); val b = ByteArray(1 shl 17)
+        fun pump(i: InputStream, o: OutputStream, count: Boolean) { while (true) { ctl.check(); val k = i.read(b); if (k < 0) break; o.write(b, 0, k); if (count) ctl.add(k.toLong()) } }
+        BufferedInputStream(ctx.contentResolver.openInputStream(uri)!!, 1 shl 17).use { raw -> tarOut(BufferedOutputStream(out.outputStream(), 1 shl 17), info.fmt, 1).use { z ->
+            val tin = TarArchiveInputStream(decompress(info.fmt, raw), "UTF-8")
+            while (true) {
+                ctl.check()
+                val te = tin.nextEntry ?: break
+                val p = cleanPath(te.name)?.let { "/$it" }
+                if (p != null) {
+                    if (gone(p, remove)) continue
+                    if (te.isSparse) throw odd()
+                    // 하드 링크가 가리키는 것을 지우거나 이름을 바꾸면 내용이 사라진다
+                    if (te.isLink && cleanPath(te.linkName)?.let { gone("/$it", remove) || renamed("/$it", rename) != "/$it" } == true) throw odd()
+                    val n = renamed(p, rename); if (n != p) te.name = n.drop(1) + if (te.isDirectory) "/" else ""
+                    if (!names.add(n)) { if (te.isDirectory) continue else throw odd() }
+                    if (!te.isDirectory && !te.odd()) files++
+                }
+                z.putArchiveEntry(te); if (te.size > 0) pump(tin, z, false); z.closeArchiveEntry()
+            }
+            for (a in add) {
+                ctl.check()
+                if (!names.add(a.path)) { if (a.dir) continue else throw Exists(a.path) }
+                ctl.cur = a.path
+                if (a.dir) { z.putArchiveEntry(TarArchiveEntry(a.path.drop(1) + "/").apply { if (a.time > 0) setModTime(java.util.Date(a.time)) }); z.closeArchiveEntry(); continue }
+                // tar 는 크기를 먼저 적는다. 그사이 크기가 바뀌면 putArchiveEntry · close 가 예외를 내고 원래 것이 남는다
+                val size = if (a.size >= 0) a.size else a.src!!.fs.read(a.src.path).use { i -> var t = 0L; while (true) { ctl.check(); val k = i.read(b); if (k < 0) break; t += k }; t }
+                z.putArchiveEntry(TarArchiveEntry(a.path.drop(1)).apply { this.size = size; if (a.time > 0) setModTime(java.util.Date(a.time)) })
+                a.src!!.fs.read(a.src.path).use { pump(it, z, true) }; z.closeArchiveEntry(); files++
+            }
+            z.finish()
+        } }
+        return files
+    }
+
+    /** 7z: 앱 임시 폴더에 풀어서 고친 뒤 같은 형식으로 다시 묶는다 */
     private fun rebuild(out: File, add: List<Packed.Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl): Int {
         val tmp = File(ctx.cacheDir, "zn-re-" + System.nanoTime()).apply { mkdirs() }
         val prog = Prog(); ctl.onCancel = { prog.cancelled = true }

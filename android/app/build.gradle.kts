@@ -13,9 +13,9 @@ android {
         applicationId = "com.namulabs.zipnow"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.9.0"
-        buildConfigField("boolean", "BETA", "true")          // 사전 릴리스로 내는 판 (정보에 '베타' 로 보임)
+        versionCode = 7
+        versionName = "1.9.1"
+        buildConfigField("boolean", "BETA", "false")          // 사전 릴리스로 내는 판 (정보에 '베타' 로 보임)
         buildConfigField("String", "UPDATE_BASE", "\"" + ((findProperty("updateBase") as String?) ?: "") + "\"")   // 업데이트 시험용 주소 (배포판은 빈칸)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

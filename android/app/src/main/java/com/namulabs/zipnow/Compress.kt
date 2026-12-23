@@ -293,17 +293,7 @@ private fun sevenZ(ctx: Context, srcs: List<Src>, level: Int, out: Uri, prog: Pr
 
 private fun tar(ctx: Context, srcs: List<Src>, fmt: Fmt, level: Int, out: Uri, prog: Prog) {
     openOut(ctx, out).use { os ->
-        val b = BufferedOutputStream(os, 1 shl 17)
-        val c: OutputStream = when (fmt) {
-            Fmt.TGZ -> GzipCompressorOutputStream(b, GzipParameters().apply { compressionLevel = deflateLevel(level) })
-            Fmt.TXZ -> XZCompressorOutputStream(b, xzPreset(level))
-            Fmt.TBZ2 -> BZip2CompressorOutputStream(b, intArrayOf(1, 5, 9)[level])
-            else -> b
-        }
-        TarArchiveOutputStream(c, "UTF-8").use { tar ->
-            tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
-            tar.setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX)
-            tar.setAddPaxHeadersForNonAsciiNames(true)
+        tarOut(BufferedOutputStream(os, 1 shl 17), fmt, level).use { tar ->
             val buf = ByteArray(1 shl 16)
             for (s in srcs) {
                 prog.check(); prog.cur = s.path
@@ -328,4 +318,14 @@ private fun tar(ctx: Context, srcs: List<Src>, fmt: Fmt, level: Int, out: Uri, p
             tar.finish()
         }
     }
+}
+
+/** tar 쓰기 (+ gz · xz · bz2) */
+internal fun tarOut(b: OutputStream, fmt: Fmt, level: Int): TarArchiveOutputStream = TarArchiveOutputStream(when (fmt) {
+    Fmt.TGZ -> GzipCompressorOutputStream(b, GzipParameters().apply { compressionLevel = deflateLevel(level) })
+    Fmt.TXZ -> XZCompressorOutputStream(b, xzPreset(level))
+    Fmt.TBZ2 -> BZip2CompressorOutputStream(b, intArrayOf(1, 5, 9)[level])
+    else -> b
+}, "UTF-8").apply {
+    setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX); setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX); setAddPaxHeadersForNonAsciiNames(true)
 }

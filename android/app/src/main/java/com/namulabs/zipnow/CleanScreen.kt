@@ -120,7 +120,7 @@ private fun HitRow(act: MainActivity, h: Hit, on: Boolean?, onToggle: () -> Unit
         Box(Modifier.clickable { if (h.dir) Cmd.open(at) else View.open(act, at) }) { Thumb(at, e, 40) }; Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) { Text(h.name, fontSize = 15.sp, lineHeight = 19.sp, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(listOf(if (h.dir && h.size == 0L) "" else sizeText(h.size), dateText(h.time), note).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = p.sub, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(remember(h.path) { at.parent?.let { Places.show(it) } ?: "" }, fontSize = 11.sp, color = p.sub, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Box { IconBtn(Icons.Filled.MoreVert, t("더보기", "More"), tint = p.sub) { menu = true }; DropdownMenu(menu, { menu = false }, containerColor = p.surface) {
-            DropdownMenuItem({ Text(t("커맨더에서 보기", "Show in Files")) }, { menu = false; Cmd.open(at.parent!!, focus = h.name) })
+            DropdownMenuItem({ Text(t("파일 화면에서 보기", "Show in Files")) }, { menu = false; Cmd.open(at.parent!!, focus = h.name) })
             if (!h.dir) DropdownMenuItem({ Text(t("열어 보기", "Open")) }, { menu = false; View.open(act, at) })
             DropdownMenuItem({ Text(t("이 폴더는 앞으로 빼기", "Exclude this folder")) }, { menu = false; val d = if (h.dir) h.path else h.path.substringBeforeLast('/'); if (d !in Clean.exclude) { Clean.exclude += d; Clean.resift() } })
         } }
@@ -148,16 +148,21 @@ private fun JunkView() {
 @Composable
 private fun HitsView(act: MainActivity, c: Cat) {
     val l = when (c) { Cat.LARGE -> Clean.large; Cat.UNUSED -> Clean.unused; else -> Clean.empty }; if (l == null) { Waiting(); return }
-    var kind by remember(c) { mutableStateOf("") }; var byDate by remember(c) { mutableStateOf(false) }; var sel by remember(c) { mutableStateOf<Set<String>>(emptySet()) }; var ask by remember { mutableStateOf(false) }
+    var cond by remember(c) { mutableStateOf(false) }; var kind by remember(c) { mutableStateOf("") }; var byDate by remember(c) { mutableStateOf(false) }; var sel by remember(c) { mutableStateOf<Set<String>>(emptySet()) }; var ask by remember { mutableStateOf(false) }
     val show = remember(l, kind, byDate) { l.filter { kind.isEmpty() || Kind.of(it.name).name == kind }.let { x -> if (byDate) x.sortedBy { it.time } else x } }; val hits = l.filter { it.path in sel }
     Page(catTitle(c), if (l.isEmpty()) t("해당하는 것이 없습니다.", "Nothing here.") else t("${show.size}개 · ${sizeText(show.sumOf { it.size })}", "${show.size} · ${sizeText(show.sumOf { it.size })}"), back, full = true, actions = { if (show.isNotEmpty()) QuietButton(if (sel.isEmpty()) t("모두 고르기", "Select all") else t("해제", "Clear")) { sel = if (sel.isEmpty()) show.mapTo(HashSet()) { it.path } else emptySet() } },
         dock = if (hits.isEmpty()) null else ({ Dock(t("${hits.size}개 고름", "${hits.size} selected") + if (c == Cat.EMPTY) "" else " · " + sizeText(hits.sumOf { it.size })) { MainButton(t("휴지통으로", "Move to bin")) { ask = true } } })) {
-        if (c != Cat.EMPTY) Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (c != Cat.EMPTY) Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Hint((if (c == Cat.UNUSED) t("${ago(Clean.days)} 넘게 그대로 · ", "Unchanged for ${ago(Clean.days)} · ") else "") + szLabel(if (c == Cat.LARGE) Clean.largeMin else Clean.unusedMin) + (if (kind.isEmpty()) "" else " · " + Kind.valueOf(kind).label()) + " · " + if (byDate) t("오래된 것부터", "oldest first") else t("큰 것부터", "largest first"), modifier = Modifier.weight(1f))
+            QuietButton(if (cond) t("접기", "Hide") else t("조건 바꾸기", "Filter")) { cond = !cond }
+        }
+        if (c != Cat.EMPTY && cond) Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (c == Cat.UNUSED) { Hint(t("마지막으로 바뀐 지", "Unchanged for")); Chips(listOf(90, 180, 365, 730).map { it.toString() to ago(it) }, Clean.days.toString(), wrap = false) { Clean.days = it.toInt(); Clean.resift() } }
             Chips((if (c == Cat.LARGE) kindSizes.drop(3) else kindSizes.drop(2)).map { it.toString() to szLabel(it) }, (if (c == Cat.LARGE) Clean.largeMin else Clean.unusedMin).toString(), wrap = false) { if (c == Cat.LARGE) Clean.largeMin = it.toLong() else Clean.unusedMin = it.toLong(); Clean.resift() }
             Chips(listOf("" to t("모든 종류", "All types")) + Kind.entries.filter { k -> l.any { Kind.of(it.name) == k } }.map { it.name to it.label() }, kind, wrap = false) { kind = it }
             Chips(listOf("0" to t("큰 것부터", "Largest first"), "1" to t("오래된 것부터", "Oldest first")), if (byDate) "1" else "0", wrap = false) { byDate = it == "1" }
-        } else Hint(t("파일이 하나도 없는 폴더입니다. 숨김 폴더와 폰의 기본 폴더는 빼고 찾습니다.", "Folders with no files at all. Hidden and standard folders are left out."), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+        if (c == Cat.EMPTY) Hint(t("파일이 하나도 없는 폴더입니다. 숨김 폴더와 폰의 기본 폴더는 빼고 찾습니다.", "Folders with no files at all. Hidden and standard folders are left out."), modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         LazyColumn(Modifier.weight(1f)) { if (show.isEmpty()) item { Nothing(t("이 조건에 맞는 것이 없습니다.", "Nothing matches.")) }; items(show, key = { it.path }) { h -> HitRow(act, h, h.path in sel, { sel = if (h.path in sel) sel - h.path else sel + h.path }) } }
     }
     if (ask) Confirm(c.name.lowercase(), hits, null, { ask = false }) { sel = emptySet() }
@@ -186,13 +191,13 @@ private fun GroupsView(act: MainActivity, similar: Boolean) {
 
 /** 폴더 하나 고르기 */
 @Composable
-internal fun FolderPick(root: VPath, close: () -> Unit, done: (VPath) -> Unit) {
-    val p = LocalPal.current; var at by remember { mutableStateOf(root) }; val l by produceState<List<Ent>?>(null, at) { value = null; value = withContext(Dispatchers.IO) { runCatching { at.fs.list(at.path).filter { it.dir && !it.link && !it.hidden }.sortedWith { a, b -> Natural.compare(a.name.lowercase(), b.name.lowercase()) } }.getOrDefault(emptyList()) } }
+internal fun FolderPick(root: VPath, close: () -> Unit, start: VPath = root, top: Boolean = false, done: (VPath) -> Unit) {
+    val p = LocalPal.current; var at by remember { mutableStateOf(start) }; val l by produceState<List<Ent>?>(null, at) { value = null; value = withContext(Dispatchers.IO) { runCatching { at.fs.list(at.path).filter { it.dir && !it.link && !it.hidden }.sortedWith { a, b -> Natural.compare(a.name.lowercase(), b.name.lowercase()) } }.getOrDefault(emptyList()) } }
     Sheet(close) {
         SheetTitle(t("폴더 고르기", "Pick a folder")); Hint(Places.show(at))
         LazyColumn(Modifier.heightIn(max = 380.dp).fillMaxWidth()) { if (at.key != root.key) item { Row(Modifier.fillMaxWidth().clickable { at = at.parent!! }.padding(12.dp)) { Icon(Icons.Filled.ArrowUpward, null, tint = p.sub); Spacer(Modifier.width(12.dp)); Body(t("위로", "Up")) } }
             items(l.orEmpty(), key = { it.name }) { e -> Row(Modifier.fillMaxWidth().clickable { at = at / e.name }.padding(12.dp)) { Icon(Icons.Filled.Folder, null, tint = p.accent); Spacer(Modifier.width(12.dp)); Body(e.name) } } }
-        SheetButtons { QuietButton(t("취소", "Cancel"), onClick = close); MainButton(t("이 폴더로", "Use this folder"), enabled = at.key != root.key) { done(at) } }
+        SheetButtons { QuietButton(t("취소", "Cancel"), onClick = close); MainButton(t("이 폴더로", "Use this folder"), enabled = top || at.key != root.key) { done(at) } }
     }
 }
 
@@ -226,7 +231,7 @@ private fun MapView(act: MainActivity) {
                     Icon(if (x.dir != null) Icons.Filled.Folder else fileIcon(x.name), null, tint = if (x.dir != null) p.accent else p.sub); Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) { Row { Text(x.name, Modifier.weight(1f), fontSize = 14.sp, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis); Hint((if (x.dir != null) t("${"%,d".format(x.dir.count)}개 · ", "${"%,d".format(x.dir.count)} · ") else "") + sizeText(x.size) + " · ${(x.size * 100 / sum)}%") }; Bar(x.size.toFloat() / sum) }
                     Box { IconBtn(Icons.Filled.MoreVert, t("더보기", "More"), tint = p.sub) { menu = true }; DropdownMenu(menu, { menu = false }, containerColor = p.surface) {
-                        DropdownMenuItem({ Text(t("커맨더에서 보기", "Show in Files")) }, { menu = false; if (x.dir != null) Cmd.open(VPath(fs, path)) else Cmd.open(VPath(fs, d.path), focus = x.name) })
+                        DropdownMenuItem({ Text(t("파일 화면에서 보기", "Show in Files")) }, { menu = false; if (x.dir != null) Cmd.open(VPath(fs, path)) else Cmd.open(VPath(fs, d.path), focus = x.name) })
                         if (Guard.cleanable(VPath(fs, path), Clean.exclude)) DropdownMenuItem({ Text(t("휴지통으로", "Move to bin")) }, { menu = false; ask = Hit(path, x.size, x.time, x.dir != null, x.dir?.count ?: 1) })
                         if (x.dir != null) DropdownMenuItem({ Text(t("이 폴더는 앞으로 빼기", "Exclude this folder")) }, { menu = false; if (path !in Clean.exclude) { Clean.exclude += path; Clean.resift() } })
                     } }

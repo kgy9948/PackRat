@@ -1,6 +1,7 @@
 // 테마 역할 색과 모든 화면이 함께 쓰는 조각들. 화면은 색 · 모양을 직접 정하지 않고 여기 것만 쓴다 (테마를 바꾸면 배치까지 함께 바뀜)
 package com.namulabs.zipnow
 
+import com.namulabs.theme.Look
 import android.provider.Settings
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -56,28 +57,25 @@ import androidx.compose.ui.window.DialogProperties
 
 /** 역할 색 + 모양. paper = 클로드 에디션 (공책 배치) */
 class Pal(val dark: Boolean, val window: Color, val surface: Color, val surface2: Color, val border: Color, val ctl: Color, val text: Color, val sub: Color, val accent: Color, val onAccent: Color, val accent2: Color,
-          val marker: Color, val good: Color, val warn: Color, val bad: Color, val paper: Boolean = false, val radius: Int = 16, val gradient: Boolean = false)
+          val marker: Color, val good: Color, val warn: Color, val bad: Color, val paper: Boolean = false, val radius: Int = 16, val gradient: Boolean = false, val btn: Int = if (paper) 10 else minOf(radius, 11), val onBad: Color = window, val dens: Float = 1f)
 private fun c(rgb: Long) = Color(0xFF000000 or rgb)
 internal val SimpleLight = Pal(false, c(0xF5F6FA), c(0xFFFFFF), c(0xEBEDF3), c(0xE3E5EC), c(0x8A90A0), c(0x15171C), c(0x5F6472), c(0xD42F64), c(0xFFFFFF), c(0x2F6FD0), c(0xFBDCE6), c(0x2A8A3C), c(0x9A6500), c(0xC92A20))
 internal val SimpleDark = Pal(true, c(0x111215), c(0x1B1C21), c(0x26282F), c(0x2E3038), c(0x767A88), c(0xECECF1), c(0xA2A4B1), c(0xF2628F), c(0x2A0412), c(0x7FB0FF), c(0x4A2432), c(0x46D17E), c(0xFFC14D), c(0xFF7A74))
-internal val ClaudeLight = Pal(false, c(0xF3EFE6), c(0xFBF8F1), c(0xEAE4D7), c(0xD5CCBA), c(0x877C69), c(0x26242C), c(0x625C58), c(0xA8492A), c(0xFFFAF2), c(0x2A6468), c(0xF0D68A), c(0x3A6B3C), c(0x855600), c(0xA32B34), paper = true, radius = 14)
-internal val ClaudeDark = Pal(true, c(0x1D1B20), c(0x27242A), c(0x332F36), c(0x443F46), c(0x857C80), c(0xEEE6D8), c(0xB5AAA0), c(0xEB9670), c(0x2A1409), c(0x8AC2BC), c(0x5C4A1E), c(0x93C48C), c(0xE3B45F), c(0xF2938F), paper = true, radius = 14)
+/** 공통 테마(Look) → 이 앱의 역할 색. 심플은 예전 색 그대로 */
+internal fun palOf(l: Look): Pal = if (l.simple) (if (l.dark) SimpleDark else SimpleLight)
+    else Pal(l.dark, l.window, l.surface, l.surface2, l.line, l.ctl, l.text, l.sub, l.accent, l.onAccent, l.accent2, l.marker, l.good, l.warn, l.danger, l.claude, l.cardRadius.value.toInt(), l.gradient, l.btnRadius.value.toInt(), l.onDanger, l.dens)
 internal val LocalPal = staticCompositionLocalOf { SimpleDark }
 /** 창 너비 등급: 창 크기로만 정한다 (기기 종류 · 방향이 아니라) */
 internal enum class Wide { COMPACT, MEDIUM, EXPANDED }
 @Composable internal fun wide(): Wide { val w = LocalConfiguration.current.screenWidthDp; return if (w < 600) Wide.COMPACT else if (w < 840) Wide.MEDIUM else Wide.EXPANDED }
 
 internal val Shape: RoundedCornerShape @Composable get() = RoundedCornerShape(LocalPal.current.radius.dp)
-internal val Btn: RoundedCornerShape @Composable get() = RoundedCornerShape(if (LocalPal.current.paper) 10.dp else minOf(LocalPal.current.radius, 11).dp)
+internal val Btn: RoundedCornerShape @Composable get() = RoundedCornerShape(LocalPal.current.btn.dp)
 
 @Composable
 internal fun ZipTheme(p: Pal, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalPal provides p) {
-        val base = if (p.dark) darkColorScheme() else lightColorScheme()
-        val scheme = base.copy(primary = p.accent, onPrimary = p.onAccent, background = p.window, onBackground = p.text, surface = p.window, onSurface = p.text, onSurfaceVariant = p.sub, surfaceVariant = p.surface2, outline = p.ctl, outlineVariant = p.border, error = p.bad,
-            surfaceContainer = p.surface, surfaceContainerLow = p.surface, surfaceContainerHigh = p.surface, surfaceContainerHighest = p.surface2, secondaryContainer = p.marker, onSecondaryContainer = p.text, primaryContainer = p.marker, onPrimaryContainer = p.text, secondary = p.accent2, tertiary = p.accent2)
-        MaterialTheme(colorScheme = scheme) { Surface(Modifier.fillMaxSize(), color = p.window, contentColor = p.text) { content() } }
-    }
+    // Material 부품의 색은 바깥의 NowLook 이 이미 맞춰 두었다
+    CompositionLocalProvider(LocalPal provides p) { Surface(Modifier.fillMaxSize(), color = p.window, contentColor = p.text) { content() } }
 }
 
 @Composable internal fun motionOff(): Boolean { val ctx = LocalContext.current; return remember { runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) == 0f } }
@@ -119,7 +117,7 @@ internal fun Page(title: String, state: String? = null, onBack: (() -> Unit)?, a
             }
             head()
             if (full) Column(Modifier.weight(1f).fillMaxWidth(), content = content)
-            else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = max).fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (p.paper) 20.dp else 12.dp)) { content(); Spacer(Modifier.height(if (dock != null && p.paper) 96.dp else 16.dp)) }
+            else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).widthIn(max = max).fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy((if (p.paper) 20 else 12).dp * p.dens)) { content(); Spacer(Modifier.height(if (dock != null && p.paper) 96.dp else 16.dp)) }
             if (dock != null && (!p.paper || full)) DockBox { dock() }
         }
         if (dock != null && p.paper && !full) Box(Modifier.align(Alignment.BottomCenter)) { DockBox { dock() } }
@@ -172,7 +170,7 @@ internal fun MainButton(text: String, modifier: Modifier = Modifier, icon: Image
     val p = LocalPal.current; val bg = if (danger) p.bad else p.accent
     val brush = if (p.gradient && enabled && !danger) Brush.horizontalGradient(listOf(p.accent, p.accent2)) else SolidColor(bg)
     Button(onClick, modifier.heightIn(min = 48.dp).then(if (enabled) Modifier.background(brush, Btn) else Modifier), enabled = enabled, shape = Btn, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = if (danger) p.window else p.onAccent, disabledContainerColor = p.surface2, disabledContentColor = p.sub)) { Label(text, icon) }
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = if (danger) p.onBad else p.onAccent, disabledContainerColor = p.surface2, disabledContentColor = p.sub)) { Label(text, icon) }
 }
 @Composable
 internal fun SubButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
@@ -221,7 +219,7 @@ internal fun Chips(options: List<Pair<String, String>>, selected: String, wrap: 
 }
 @Composable
 internal fun Chip(label: String, on: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
-    val p = LocalPal.current; val sh = if (p.paper) RoundedCornerShape(10.dp) else RoundedCornerShape(minOf(p.radius, 10).dp)
+    val p = LocalPal.current; val sh = RoundedCornerShape(minOf(p.btn, 10).dp)
     Row(Modifier.clip(sh).background(if (on) p.marker else if (p.paper) p.surface else Color.Transparent).border(1.dp, if (on) p.accent else p.ctl.copy(alpha = .6f), sh).selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Icon(icon, null, Modifier.size(17.dp), tint = if (on) p.accent else p.sub); Spacer(Modifier.width(6.dp)) }
         Text(label, fontSize = 14.sp, lineHeight = 18.sp, color = p.text, fontWeight = if (on) FontWeight.SemiBold else null)
@@ -283,7 +281,9 @@ internal fun Modifier.marked(on: Boolean, cursor: Boolean = false, src: MutableI
 internal fun Sheet(onDismiss: () -> Unit, dismissable: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPal.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(dismissOnBackPress = dismissable, dismissOnClickOutside = dismissable, usePlatformDefaultWidth = false)) {
-        Surface(Modifier.padding(16.dp).widthIn(max = 560.dp).fillMaxWidth().imePadding(), shape = RoundedCornerShape(if (p.paper) 14.dp else 22.dp), color = p.surface, contentColor = p.text, border = if (p.paper) BorderStroke(1.dp, p.border) else null) {
+        val win = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window; val low = wide() == Wide.COMPACT
+        SideEffect { win?.setGravity(if (low) android.view.Gravity.BOTTOM else android.view.Gravity.CENTER) }
+        Surface(Modifier.padding(if (low) 10.dp else 16.dp).widthIn(max = 560.dp).fillMaxWidth().imePadding(), shape = RoundedCornerShape(if (p.paper) 14.dp else minOf(22, p.radius + 6).dp), color = p.surface, contentColor = p.text, border = if (p.paper) BorderStroke(1.dp, p.border) else null) {
             Column(Modifier.padding(20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
         }
     }

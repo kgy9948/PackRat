@@ -325,7 +325,7 @@ class Transfer(private val spec: JobSpec, private val host: JobHost, private val
         for (t in g) guard(t.item.src.name) { plan(t.item.src, t.ent, t.dst, t.item.policy); true }
         if (add.isEmpty()) return
         ctl.phase = w("압축 파일에 넣는 중", "Adding to the archive")
-        (fs as Packed).edit(add, remove, emptyMap(), ctl)
+        (fs as Packed).edit(add, remove, emptyMap(), ctl, verify = move || spec.verify)
         files += from.size; ctl.files.addAndGet(from.size)
         if (move) {
             // 압축 파일이 완성된 뒤에만, 그동안 바뀌지 않은 원본만 지운다
