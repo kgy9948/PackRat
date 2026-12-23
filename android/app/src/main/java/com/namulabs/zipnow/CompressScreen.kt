@@ -1,5 +1,6 @@
 package com.namulabs.zipnow
 
+import com.namulabs.zipnow.core.ZipPass
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -62,7 +63,7 @@ internal fun CompressScreen(act: MainActivity) {
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l -> Ui.addPicks(l.map { pickOf(ctx, it, false) }) }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> if (u != null) Ui.addPicks(listOf(pickOf(ctx, u, true))) }
     val save = rememberLauncherForActivityResult(CreateDoc()) { u -> if (u != null) startCompress(ctx, u) }
-    var showPw by remember { mutableStateOf(false) }
+    var showPw by remember { mutableStateOf(false) }; var badPw by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val n = Ui.picks.size; val sum = Ui.picks.sumOf { it.size.coerceAtLeast(0) }
     Page(t("압축하기", "Compress"), if (n == 0) t("넣을 파일이나 폴더를 고르세요.", "Pick files or a folder to put in.") else t("${n}개를 ${Ui.fmt.label} 로 묶습니다.", "$n items into ${Ui.fmt.label}."), { Ui.back() }, dock = {
@@ -97,7 +98,7 @@ internal fun CompressScreen(act: MainActivity) {
         Section(t("형식", "Format")) { Chips(Fmt.creatable.map { it.name to it.label }, Ui.fmt.name) { k -> Ui.fmt = Fmt.valueOf(k) }; Hint(fmtHint(Ui.fmt)) }
         if (Ui.fmt != Fmt.TAR) Section(t("압축 수준", "Level")) { Chips(levelNames().mapIndexed { i, s -> i.toString() to s }, Ui.level.toString()) { Ui.level = it.toInt() } }
         if (Ui.fmt == Fmt.ZIP) Section(t("암호 (선택)", "Password (optional)")) {
-            Input(Ui.password, { Ui.password = it }, hint = t("비워 두면 암호 없음", "Leave empty for none"), visual = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
+            Input(Ui.password, { x -> val y = ZipPass.typable(x); badPw = y != x; Ui.password = y }, hint = t("비워 두면 암호 없음", "Leave empty for none"), error = if (badPw) t("암호에는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (한글 · 띄어쓰기 · \" · \\ 는 안 됨).", "Passwords can use English letters, digits and symbols only (no spaces, \" or \\).") else null, visual = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
                 keys = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), trailing = { IconBtn(if (showPw) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, t("암호 보기", "Show password"), tint = p.sub) { showPw = !showPw } })
             Hint(t("AES-256 으로 암호화합니다. 암호를 잊으면 풀 수 없습니다.", "Encrypted with AES-256. A forgotten password can't be recovered."))
         }

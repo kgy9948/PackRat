@@ -24,6 +24,7 @@ class DebugReceiver : BroadcastReceiver() {
             "view" -> View.open(ctx, at(a), edit = b == "edit"); "hex" -> View.mode = View.Mode.HEX
             "arc" -> Cmd.enterArchive(ctx, Cmd.pane, at(a), b)
             "job" -> { val k = JobKind.valueOf(i.getStringExtra("k")!!); val s = at(a); Queue.add(k, listOf(JobItem(s, b?.let { at(it) / s.name })), "test ${s.name}", Policy.valueOf(i.getStringExtra("p") ?: "ASK"), i.getBooleanExtra("v", false)) { r -> say("job ${k} files=${r.files} skipped=${r.skipped} err=${r.errors}") } }
+            "addzip" -> { val t = Cmd.pane.at!!; val x = at(a); Queue.add(JobKind.MOVE, listOf(JobItem(x, t / x.name)), "addzip", Policy.OVERWRITE) { r -> say("addzip files=${r.files} err=${r.errors}") } }
             "resume" -> Queue.jobs.filter { it.st == QJob.St.BROKEN }.forEach { Queue.resume(it) }
             "jobs" -> say("jobs " + Queue.jobs.joinToString { "${it.spec.kind}:${it.st}:${it.result?.files}:${it.result?.errors}" })
             "scan" -> { Ui.home(); Ui.go(Scr.CLEAN); val t0 = System.currentTimeMillis(); Clean.scan(at(a)); thread { while (Clean.scanning) Thread.sleep(50); say("scan ${Clean.tree?.count} files ${System.currentTimeMillis() - t0} ms err=${Clean.error}") } }

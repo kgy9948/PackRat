@@ -15,6 +15,9 @@ object ZipPass {
     private const val PROBE = 8L shl 20
     private val OTHERS = listOf(listOf("x-windows-949", "windows-949", "MS949", "CP949", "EUC-KR"), listOf("windows-1252")).mapNotNull { l -> l.firstNotNullOfOrNull { runCatching { Charset.forName(it) }.getOrNull() } }
 
+    /** 새로 만드는 암호에 쓸 수 있는 글자만 남긴다: 영어 · 숫자 · 특수문자 (0x21-0x7E 가운데 " 와 \ 는 빼고, 빈칸 없음. PC 판과 같은 규칙). 어느 프로그램에서나 같은 바이트라 어디서든 열린다. 있는 압축 파일을 열 때는 막지 않는다 */
+    fun typable(s: String) = s.filter { it in '!'..'~' && it != '"' && it != '\\' }
+
     /** 해 볼 바이트들, 먼저 해 볼 것부터. 영문 · 숫자뿐이면 하나 */
     fun candidates(pw: String): List<ByteArray> {
         val out = ArrayList<ByteArray>()

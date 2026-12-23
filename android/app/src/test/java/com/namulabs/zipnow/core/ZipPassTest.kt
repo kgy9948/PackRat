@@ -28,5 +28,6 @@ class ZipPassTest {
     @Test fun wrongStaysWrong() { for (m in listOf(EncryptionMethod.AES, EncryptionMethod.ZIP_STANDARD)) { val z = zip("맞는암호".toByteArray(), m); val k = ZipPass.pick("틀린암호") { z.inputStream() }; assertArrayEquals("틀린암호".toByteArray(), k); assertEquals(-1, opens(z, k)) } }
     /** 1.8.0 은 zip4j 의 기본값(글자를 그대로 넘김)으로 만들었다 = UTF-8. 지금 만드는 것도 같다 */
     @Test fun madeWithUtf8() { val o = ByteArrayOutputStream(); fill(ZipOutputStream(o, "비밀번호".toCharArray()), EncryptionMethod.AES); assertEquals(2, opens(o.toByteArray(), "비밀번호".toByteArray(Charsets.UTF_8))) }
+    @Test fun newPasswordsAreAscii() { assertEquals("aZ9!~", ZipPass.typable("a가Z 9é!~\n\"\\")); assertEquals((0x21..0x7E).filter { it != 0x22 && it != 0x5C }.map { it.toChar() }.joinToString(""), ZipPass.typable((0..0x2FF).map { it.toChar() }.joinToString(""))) }
     @Test fun order() { assertEquals(1, ZipPass.candidates("abc123!").size); assertArrayEquals("가".toByteArray(), ZipPass.candidates("가")[0]); assertArrayEquals("가".toByteArray(Charset.forName("MS949")), ZipPass.candidates("가")[1]) }
 }
