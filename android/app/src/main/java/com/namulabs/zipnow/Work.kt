@@ -173,6 +173,9 @@ fun errorText(e: Throwable): String {
     }
 }
 
+/** 영어: 1 file · 2 files */
+fun nf(n: Int) = if (n == 1) "1 file" else "$n files"
+
 fun sizeText(b: Long): String {
     if (b < 0) return "—"
     if (b < 1024) return "$b B"

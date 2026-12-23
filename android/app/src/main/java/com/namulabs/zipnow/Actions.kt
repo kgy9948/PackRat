@@ -153,6 +153,7 @@ fun startCompress(ctx: Context, out: Uri) {
         val r = compress(ctx, picks, fmt, level, pw, out, name, p)
         withContext(Dispatchers.Main) {
             Prefs.addRecent(ctx, out, name, true)
+            if (Ui.saveTo == "here" && Ui.saveHere != null) Cmd.pane.reveal = name
             Ui.picks.clear(); Ui.password = ""; Ui.saveHere = null; if (Ui.screen == Scr.COMPRESS) Ui.back()
             Cmd.tick++; Cmd.panes.forEach { it.sel = emptySet() }
         }

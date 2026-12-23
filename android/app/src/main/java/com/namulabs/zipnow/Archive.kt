@@ -1,5 +1,6 @@
 package com.namulabs.zipnow
 
+import com.namulabs.zipnow.core.ZipPass
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -67,6 +68,8 @@ class ArchiveInfo(
     val encrypted: Boolean, val cp949: Boolean, @Volatile var password: String?,
     /** tar 안의 바로 가기(심볼릭 링크) · 장치처럼 풀 수 없어 목록에서 뺀 것의 수 */
     val links: Int = 0,
+    /** 이 압축 파일에 맞는 ZIP 암호 바이트 (암호 글자 → 바이트). 한 번 찾으면 다시 쓴다 */
+    @Volatile internal var zipKey: Pair<String, ByteArray>? = null,
 ) {
     val files get() = entries.count { !it.dir }
     val unpacked get() = entries.sumOf { if (it.dir || it.size < 0) 0L else it.size }
@@ -407,12 +410,19 @@ suspend fun read(ctx: Context, info: ArchiveInfo, password: String?, want: (Entr
     }
 }
 
+/** 한글 같은 암호는 만든 프로그램마다 바이트가 다르다 → 맞는 것을 조용히 찾는다 */
+internal fun zipKeyOf(ctx: Context, info: ArchiveInfo, pw: String): ByteArray {
+    info.zipKey?.let { if (it.first == pw) return it.second }
+    return ZipPass.pick(pw) { ctx.contentResolver.openInputStream(info.uri)!! }.also { info.zipKey = pw to it }
+}
+
 /** 암호 걸린 ZIP: zip4j 로 앞에서부터 읽기 (AES-256 · ZipCrypto) */
 private suspend fun readZipEncrypted(ctx: Context, info: ArchiveInfo, password: String?, want: (Entry) -> Boolean, prog: Prog, sink: Sink) {
     val pw = password ?: info.password ?: throw NeedPassword(false)
     val cs = if (info.cp949) CP949 else Charsets.UTF_8
+    val key = zipKeyOf(ctx, info, pw)
     ctx.contentResolver.openInputStream(info.uri)!!.use { raw ->
-        val zis = net.lingala.zip4j.io.inputstream.ZipInputStream(BufferedInputStream(raw, 1 shl 16), pw.toCharArray(), cs)
+        val zis = net.lingala.zip4j.io.inputstream.ZipInputStream(BufferedInputStream(raw, 1 shl 16), ZipPass.chars(key), ZipPass.config(cs))
         try {
             while (true) {
                 val h = zis.nextEntry ?: break
@@ -619,7 +629,7 @@ suspend fun extract(ctx: Context, info: ArchiveInfo, password: String?, dest: De
     }
     val where = prefix.trimEnd('/').ifEmpty { null }
     val msg = buildString {
-        append(t("파일 ${dest.written}개를 풀었습니다", "Extracted ${dest.written} files"))
+        append(t("파일 ${dest.written}개를 풀었습니다", "Extracted ${nf(dest.written)}"))
         if (dest.skipped > 0) append(t(" · ${dest.skipped}개 건너뜀", " · skipped ${dest.skipped}"))
         if (info.links > 0 && selection == null) append(t("\n바로 가기(링크) ${info.links}개는 폰에 둘 수 없어 뺐습니다", "\nLeft out ${info.links} links, which phone storage can't hold"))
         if (where != null) append(t("\n새 폴더: $where", "\nNew folder: $where"))

@@ -1,6 +1,7 @@
 // 압축 파일을 폴더처럼: 들어가 보기 · 꺼내기 · 넣기 · 지우기 · 이름 바꾸기 (압축 엔진은 Archive.kt · Compress.kt 그대로)
 package com.namulabs.zipnow
 
+import com.namulabs.zipnow.core.ZipPass
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
@@ -161,7 +162,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
     private fun zipLocked(out: File, add: List<Packed.Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl): Int {
         val pw = info.password ?: throw IOException(w("암호가 필요합니다", "Password required"))
         ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> val b = ByteArray(1 shl 18); while (true) { ctl.check(); val n = i.read(b); if (n < 0) break; o.write(b, 0, n) } } }
-        val z = net.lingala.zip4j.ZipFile(out, pw.toCharArray())
+        val z = net.lingala.zip4j.ZipFile(out, ZipPass.chars(zipKeyOf(ctx, info, pw))).apply { isUseUtf8CharsetForPasswords = false }   // 넣는 파일도 있던 것과 같은 바이트로
         if (info.cp949) z.charset = CP949
         z.use {
             val heads = z.fileHeaders.toList()

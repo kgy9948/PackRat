@@ -413,7 +413,7 @@ private fun Listing(act: MainActivity, pn: Pane, at: VPath, modifier: Modifier) 
     if (rows == null) { Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Waiting() }; return }
     val st = remember(tab.id, at.key, inRes) { tab.scroll[at.key].let { androidx.compose.foundation.lazy.LazyListState(it?.first ?: 0, it?.second ?: 0) } }
     DisposableEffect(st) { onDispose { tab.scroll[at.key] = st.firstVisibleItemIndex to st.firstVisibleItemScrollOffset } }
-    LaunchedEffect(pn.reveal, rows) { val r = pn.reveal ?: return@LaunchedEffect; val i = rows.indexOfFirst { it.key == r }; if (i >= 0) { if (st.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 && it.offset + it.size <= st.layoutInfo.viewportEndOffset }) st.scrollToItem((i - 2).coerceAtLeast(0)); if (pn.cursor < 0) pn.cursor = i; pn.reveal = null } }
+    LaunchedEffect(pn.reveal, rows) { val r = pn.reveal ?: return@LaunchedEffect; withFrameNanos { }; withFrameNanos { }   /* 새 목록이 놓인 다음에 재야 한다 */; val i = rows.indexOfFirst { it.key == r }; if (i >= 0) { if (st.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 && it.offset + it.size <= st.layoutInfo.viewportEndOffset }) st.scrollToItem((i - 2).coerceAtLeast(0)); if (pn.cursor < 0) pn.cursor = i; pn.reveal = null } }
     var box by remember { mutableStateOf(Offset.Zero) }
     SideEffect { Drag.folderAt[pn.index] = { pos -> val y = pos.y - box.y; st.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.let { rows.getOrNull(it.index) }?.takeIf { it.ent.dir }?.let { pn.path(it) } } }
     var menuAt by remember { mutableStateOf<String?>(null) }

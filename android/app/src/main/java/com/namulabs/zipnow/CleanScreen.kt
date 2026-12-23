@@ -139,7 +139,7 @@ private fun JunkView() {
             item(key = "c" + c.id) { Row(Modifier.fillMaxWidth().clickable { open = if (c.id in open) open - c.id else open + c.id }.heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clickable { val s = c.items.map { it.path }.toSet(); sel = if (all) sel - s else sel + s }, contentAlignment = Alignment.Center) { Tick(all) }
                 Column(Modifier.weight(1f)) { Body(c.name, bold = true); Hint(c.desc) }; Column(horizontalAlignment = Alignment.End) { Body(sizeText(c.size)); Hint(t("${c.items.size}개", "${c.items.size}")) }; Icon(if (c.id in open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = p.sub) }; HorizontalDivider(color = p.border) }
-            if (c.id in open) items(c.items.take(500), key = { it.path }) { h -> HitRow(act, h, h.path in sel, { sel = if (h.path in sel) sel - h.path else sel + h.path }, if (h.dir) t("파일 ${h.files}개", "${h.files} files") else "") }
+            if (c.id in open) items(c.items.take(500), key = { it.path }) { h -> HitRow(act, h, h.path in sel, { sel = if (h.path in sel) sel - h.path else sel + h.path }, if (h.dir) t("파일 ${h.files}개", "${nf(h.files)}") else "") }
         } }
     }
     if (ask) Confirm("junk", hits, null, { ask = false }) {}
@@ -303,7 +303,7 @@ internal fun TrashScreen() {
             items(l, key = { k(it) }) { i -> val on = k(i) in sel
                 Row(Modifier.fillMaxWidth().marked(on).clickable { sel = if (on) sel - k(i) else sel + k(i) }.heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Tick(on); Spacer(Modifier.width(12.dp)); Thumb(i.data, remember(i.id) { Ent(i.name, i.dir, i.size, i.time) }, 40); Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) { Text(i.name, fontSize = 15.sp, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(sizeText(i.size) + (if (i.dir) t(" · 파일 ${i.files}개", " · ${i.files} files") else "") + " · " + dateText(i.time) + if (i.why.isNotEmpty()) " · " + Clean.catName(i.why) else "", fontSize = 12.sp, color = p.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f)) { Text(i.name, fontSize = 15.sp, color = p.text, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(sizeText(i.size) + (if (i.dir) t(" · 파일 ${i.files}개", " · ${nf(i.files)}") else "") + " · " + dateText(i.time) + if (i.why.isNotEmpty()) " · " + Clean.catName(i.why) else "", fontSize = 12.sp, color = p.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (i.known) t("있던 곳: ", "From: ") + i.from.substringBeforeLast('/').substringAfter("/emulated/0").ifEmpty { "/" } else t("있던 곳을 모름 (되돌리면 Download 로)", "Origin unknown (restores to Download)"), fontSize = 11.sp, color = p.sub, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }

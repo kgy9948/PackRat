@@ -70,12 +70,12 @@ class DeviceTest {
         val a = Places.openArc(out, null); val b = Places.openArc(VPath(a, "/src/in.zip"), null); assertFalse(b.writable); assertEquals("AAA", read(VPath(b, "/src/a.txt")))
     }
     @Test fun shell() {
-        val sh = ShellFs("sh:test") { Runtime.getRuntime().exec(arrayOf("sh", "-c", it)) }; val r = VPath(sh, dir.path)
-        f("s/it's \$x `q`.txt", "hello"); f("s/b.bin", "z".repeat(3_000_000)); File(dir, "s/d").mkdirs()
+        val sh = ShellFs("sh:test") { Runtime.getRuntime().exec(arrayOf("sh", "-c", it)) }; val sd = File(ctx.cacheDir, "sh").apply { deleteRecursively(); mkdirs() }; val r = VPath(sh, sd.path)      // 앱이 띄운 sh 는 저장소를 못 보므로 앱 폴더에서
+        File(sd, "s/d").mkdirs(); File(sd, "s/it's \$x `q`.txt").writeText("hello"); File(sd, "s/b.bin").writeText("z".repeat(3_000_000))
         assertEquals(setOf("it's \$x `q`.txt", "b.bin", "d"), sh.list((r / "s").path).map { it.name }.toSet()); assertTrue(sh.stat((r / "s" / "d").path)!!.dir); assertNull(sh.stat((r / "nope").path))
         ok(run(JobKind.COPY, r / "s", root / "fromShell", v = true)); assertEquals(3_000_000L, File(dir, "fromShell/b.bin").length()); assertEquals("hello", File(dir, "fromShell/it's \$x `q`.txt").readText())
-        File(dir, "fromShell/b.bin").setLastModified(1_600_000_000_000); ok(run(JobKind.MOVE, root / "fromShell", r / "toShell")); assertEquals(3_000_000L, File(dir, "toShell/b.bin").length()); assertEquals(1_600_000_000_000, File(dir, "toShell/b.bin").lastModified()); assertFalse(File(dir, "fromShell").exists())
-        ok(run(JobKind.DELETE, r / "toShell", null)); assertFalse(File(dir, "toShell").exists())
+        File(dir, "fromShell/b.bin").setLastModified(1_600_000_000_000); ok(run(JobKind.MOVE, root / "fromShell", r / "toShell")); assertEquals(3_000_000L, File(sd, "toShell/b.bin").length()); assertEquals(1_600_000_000_000, File(sd, "toShell/b.bin").lastModified()); assertFalse(File(dir, "fromShell").exists())
+        ok(run(JobKind.DELETE, r / "toShell", null)); assertFalse(File(sd, "toShell").exists())
     }
     /** 리눅스 tar: 링크 · 권한이 든 것을 고쳐도 그대로 남아야 한다 */
     @Test fun tarKeepsLinksAndModes() {

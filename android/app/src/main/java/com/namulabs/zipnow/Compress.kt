@@ -221,7 +221,7 @@ private fun zipParallel(ctx: Context, srcs: List<Src>, level: Int, out: Uri, pro
 private fun zipAes(ctx: Context, srcs: List<Src>, level: Int, password: String, out: Uri, prog: Prog) {
     val lvl = arrayOf(CompressionLevel.FASTEST, CompressionLevel.HIGHER, CompressionLevel.ULTRA)[level]
     openOut(ctx, out).use { os ->
-        net.lingala.zip4j.io.outputstream.ZipOutputStream(BufferedOutputStream(os, 1 shl 17), password.toCharArray()).use { z ->
+        net.lingala.zip4j.io.outputstream.ZipOutputStream(BufferedOutputStream(os, 1 shl 17), java.text.Normalizer.normalize(password, java.text.Normalizer.Form.NFC).toCharArray())   /* 암호는 UTF-8 로 (7-Zip 과 같음) */.use { z ->
             val buf = ByteArray(1 shl 16)
             for (s in srcs) {
                 prog.check(); prog.cur = s.path

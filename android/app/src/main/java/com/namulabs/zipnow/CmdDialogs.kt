@@ -102,7 +102,7 @@ private fun CopyDialog(d: Dlg.CopyTo, close: () -> Unit) {
         SheetTitle((if (move) t("이동: ", "Move ") else t("복사: ", "Copy ")) + if (d.items.size == 1) d.items[0].name else t("${d.items.size}개", "${d.items.size} items"), if (move) Icons.AutoMirrored.Outlined.DriveFileMove else Icons.Outlined.ContentCopy)
         SheetBody {
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Hint(t("받는 곳", "To")); Body(Places.show(to), bold = true) }; if (Places.canAsk(to)) QuietButton(t("바꾸기", "Change")) { pick = true } }
-            Hint((sz?.let { t("파일 ${it.second}개 · ${sizeText(it.first)}", "${it.second} files · ${sizeText(it.first)}") } ?: t("크기를 재는 중…", "Measuring…")) + (space?.let { t(" · 받는 곳에 ${sizeText(it.free)} 남음", " · ${sizeText(it.free)} free there") } ?: ""),
+            Hint((sz?.let { t("파일 ${it.second}개 · ${sizeText(it.first)}", "${nf(it.second)} · ${sizeText(it.first)}") } ?: t("크기를 재는 중…", "Measuring…")) + (space?.let { t(" · 받는 곳에 ${sizeText(it.free)} 남음", " · ${sizeText(it.free)} free there") } ?: ""),
                 if (space != null && sz != null && sz!!.first > space!!.free && !move) p.bad else p.sub)
             if (inside) Hint(t("폴더를 자기 안으로 넣을 수 없습니다. 받는 곳을 바꿔 주세요.", "A folder can't go inside itself. Change the destination."), p.bad)
             else if (same) Hint(if (move) t("이미 이 폴더에 있습니다. 받는 곳을 바꿔 주세요.", "It's already in this folder. Change the destination.") else t("같은 폴더라 이름에 번호를 붙인 사본을 만듭니다.", "Same folder: makes a numbered copy."), if (move) p.bad else p.sub)
@@ -142,7 +142,7 @@ private fun DeleteDialog(d: Dlg.Delete, close: () -> Unit) {
         SheetBody {
             d.items.take(6).forEach { (_, e) -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(if (e.dir) Icons.Filled.Folder else fileIcon(e.name), null, Modifier.size(20.dp), tint = p.sub); Spacer(Modifier.width(8.dp)); Text(e.name, Modifier.weight(1f), color = p.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis); if (!e.dir) Hint(sizeText(e.size)) } }
             if (d.items.size > 6) Hint(t("… 외 ${d.items.size - 6}개", "… and ${d.items.size - 6} more"))
-            Hint(sz?.let { t("모두 파일 ${it.second}개 · ${sizeText(it.first)}", "${it.second} files · ${sizeText(it.first)} in total") } ?: t("크기를 재는 중…", "Measuring…"))
+            Hint(sz?.let { t("모두 파일 ${it.second}개 · ${sizeText(it.first)}", "${nf(it.second)} · ${sizeText(it.first)} in total") } ?: t("크기를 재는 중…", "Measuring…"))
             if (can) CheckLine(t("휴지통으로 보내기", "Move to the bin"), bin, if (Cmd.binDays > 0) t("${Cmd.binDays}일 안에 되돌릴 수 있습니다", "Can be restored for ${Cmd.binDays} days") else t("휴지통에서 되돌릴 수 있습니다", "Can be restored from the bin")) { bin = it }
             if (!bin) Body(if (!can) t("이 자리에는 휴지통이 없어 완전히 지웁니다. 되돌릴 수 없습니다.", "There's no bin here, so it's deleted for good. This can't be undone.") else t("완전히 지웁니다. 되돌릴 수 없습니다.", "Deleted for good. This can't be undone."), color = p.bad)
         }
@@ -204,7 +204,7 @@ private fun PropsDialog(d: Dlg.Props, close: () -> Unit) {
                 if (Kind.of(e.name) == Kind.IMAGE && Places.canAsk(p) && !e.dir) { val dim by produceState("", p.key) { value = withContext(Dispatchers.IO) { runCatching { val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; p.fs.read(p.path).use { android.graphics.BitmapFactory.decodeStream(it, null, o) }; if (o.outWidth > 0) "${o.outWidth} × ${o.outHeight}" else "" }.getOrDefault("") } }; if (dim.isNotEmpty()) Line(t("그림 크기", "Dimensions"), dim) }
             }
             Line(t("크기", "Size"), sz?.let { sizeText(it.first) + " (" + "%,d".format(it.first) + " B)" } ?: t("재는 중…", "Measuring…"))
-            if (one == null || one.second.dir) Line(t("든 것", "Contents"), sz?.let { t("파일 ${it.second}개", "${it.second} files") } ?: "…")
+            if (one == null || one.second.dir) Line(t("든 것", "Contents"), sz?.let { t("파일 ${it.second}개", "${nf(it.second)}") } ?: "…")
         }
         SheetButtons { MainButton(t("닫기", "Close"), onClick = close) }
     }
