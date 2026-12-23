@@ -48,6 +48,7 @@ namespace ZipNow
         }
     }
 
+#if !LINUX   // 리눅스 판: linux/Labs.cs
     public static class Bin
     {
         /// <summary>파일 · 폴더를 휴지통으로 (되살릴 수 있음). 실패한 것의 오류 목록</summary>
@@ -314,4 +315,5 @@ namespace ZipNow
             catch (System.ComponentModel.Win32Exception) { return false; }   // UAC 취소
         }
     }
+#endif
 }

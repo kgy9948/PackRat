@@ -42,7 +42,7 @@ namespace ZipNow
     public enum Level { Store, Fast, Normal }
     public enum Conflict { Overwrite, Skip, Rename }
 
-    public sealed class ZEntry
+    public sealed partial class ZEntry
     {
         public string Name;            // '/' 구분
         public bool IsDir, Encrypted;
@@ -66,8 +66,25 @@ namespace ZipNow
     /// <summary>진행 보고: (처리한 바이트, 전체 바이트, 지금 파일)</summary>
     public delegate void Prog(long done, long total, string current);
 
-    public static class Zip
+    public static partial class Zip   // 리눅스 판의 나머지 반쪽: linux/Zip.Linux.cs (권한 · 심볼릭 링크 · AES)
     {
+#if LINUX
+        internal static readonly StringComparer Names = StringComparer.Ordinal; internal const StringComparison Cmp = StringComparison.Ordinal;   // 대소문자가 다르면 다른 파일
+        internal const bool OwnAes = true;
+#else
+        internal static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase; internal const StringComparison Cmp = StringComparison.OrdinalIgnoreCase;
+        internal static bool OwnAes => false;   // 암호 ZIP 은 tar.exe 로
+#endif
+        /// <summary>끝의 폴더 구분 글자 떼기</summary>
+        internal static string NoSlash(string p) => p.TrimEnd(System.IO.Path.DirectorySeparatorChar);
+        // 리눅스 판에서만 채워지는 자리 (Windows 에서는 호출째로 사라짐)
+        static partial void Pack(Done d, string password, Level level, Func<string> temp, Action<long> step, CancellationToken ct, ref bool made);
+        static partial void ExtraSize(Done d, ref int n);
+        static partial void WriteExtra(BinaryWriter w, Done d);
+        static partial void HostAttr(Done d, ref int host, ref uint attr);
+        static partial void ReadMore(ZEntry z, byte[] cd, int p);
+        static partial void Keep(Item it, ZEntry from);
+
         public static int ThreadOverride;
         public static int Threads { get { int n = ThreadOverride > 0 ? ThreadOverride : (int)NowKit.Kit.GetNum("threads", 0); return Math.Max(1, Math.Min(64, n > 0 ? n : Environment.ProcessorCount)); } }
 
@@ -76,9 +93,10 @@ namespace ZipNow
           ".mp3", ".aac", ".m4a", ".ogg", ".opus", ".flac", ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".wmv", ".docx", ".xlsx", ".pptx", ".hwpx", ".apk", ".jar", ".msi", ".pdf", ".woff2" };
 
         // ═══════════════ 쓰기 ═══════════════
-        sealed class Item { public string Full, Name; public bool Dir; public long Size; public DateTime Time; public FileAttributes Attr; }
-        sealed class Done { public Item It; public int Method; public uint Crc; public long CSize; public MemoryStream Mem; public string Temp; public long Offset; public bool Zip64Local; }
+        sealed partial class Item { public string Full, Name; public bool Dir; public long Size; public DateTime Time; public FileAttributes Attr; }
+        sealed partial class Done { public Item It; public int Method; public uint Crc; public long CSize; public MemoryStream Mem; public string Temp; public long Offset; public bool Zip64Local; }
 
+#if !LINUX
         /// <summary>입력(파일 · 폴더)을 압축할 항목 목록으로 (각 입력의 부모 폴더 기준 상대 경로)</summary>
         static List<Item> Collect(IEnumerable<string> inputs, List<string> errors, CancellationToken ct, Excl excl = null)
         {
@@ -109,16 +127,17 @@ namespace ZipNow
             return list;
         }
         static string Rel(string baseDir, string full) => full.Substring(baseDir.TrimEnd('\\').Length).TrimStart('\\').Replace('\\', '/');
+#endif
 
         /// <summary>ZIP 만들기 (파일마다 다른 코어에서 동시에 압축)</summary>
-        public static OpResult Create(string output, IList<string> inputs, Level level, Prog prog, CancellationToken ct, int threads = 0, Excl excl = null)
+        public static OpResult Create(string output, IList<string> inputs, Level level, Prog prog, CancellationToken ct, int threads = 0, Excl excl = null, string password = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var res = new OpResult { Output = output };
             var items = Collect(inputs, res.Errors, ct, excl);
             bool sniff = Labs.On("sniff");   // 실험실: 내용을 보고 저장만
             // 같은 이름 중복 제거 (다른 폴더에서 같은 이름을 고른 경우)
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(Names);
             items = items.Where(i => seen.Add(i.Name)).ToList();
             long total = Math.Max(1, items.Sum(i => i.Size));
             long done = 0;
@@ -145,7 +164,7 @@ namespace ZipNow
                         while (fatal == null && files.TryDequeue(out var it))
                         {
                             ct.ThrowIfCancellationRequested();
-                            var dn = new Done { It = it };
+                            var dn = new Done { It = it }; bool made = false;
                             bool store = level == Level.Store || it.Size < 64 || Packed.Contains(System.IO.Path.GetExtension(it.Name));
                             if (!store && sniff && it.Size >= 256 << 10 && Labs.LooksPacked(it.Full)) store = true;
                             bool inMem = it.Size <= MemMax;
@@ -153,7 +172,8 @@ namespace ZipNow
                             if (reserve > 0) budget.Acquire(reserve, ct);
                             try
                             {
-                                if (!store)
+                                Pack(dn, password, store ? Level.Store : level, () => NewTemp(tmpDir), n => { Interlocked.Add(ref done, n); prog?.Invoke(Interlocked.Read(ref done), total, it.Name); }, ct, ref made);
+                                if (!store && !made)
                                 {
                                     Stream dst = inMem ? (Stream)(dn.Mem = new MemoryStream((int)Math.Min(it.Size / 2 + 1024, int.MaxValue))) : File.Create(dn.Temp = NewTemp(tmpDir));
                                     uint crc = 0; long rd = 0;
@@ -169,13 +189,13 @@ namespace ZipNow
                                     if (dn.CSize >= it.Size) { dn.Method = 0; dn.Mem?.Dispose(); dn.Mem = null; if (dn.Temp != null) { File.Delete(dn.Temp); dn.Temp = null; } Interlocked.Add(ref done, -it.Size); }
                                 }
                                 // 저장할 파일은 잠그기 전에 열어 봄 (다른 프로그램이 쓰는 중이면 건너뜀)
-                                FileStream raw = dn.Method == 0 ? new FileStream(it.Full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan) : null;
+                                FileStream raw = dn.Method == 0 && !made ? new FileStream(it.Full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan) : null;
                                 lock (wlock)
                                 {
                                     if (fatal != null) { raw?.Dispose(); break; }
                                     try
                                     {
-                                        if (dn.Method == 0)
+                                        if (dn.Method == 0 && !made)
                                         {
                                             // 저장: 바로 출력으로 복사 (CRC 는 복사하면서 → 헤더를 나중에 고침)
                                             dn.CSize = it.Size;
@@ -254,7 +274,7 @@ namespace ZipNow
                     try { File.SetAttributes(tmpZip, FileAttributes.Hidden); } catch { }
                     added = List(tmpZip);
                 }
-                var addNames = new HashSet<string>(added.Select(e => pre + e.Name), StringComparer.OrdinalIgnoreCase);
+                var addNames = new HashSet<string>(added.Select(e => pre + e.Name), Names);
                 bool Gone(ZEntry e)
                 {
                     if (addNames.Contains(e.Name)) return !e.IsDir;   // 같은 이름 파일 → 새 것으로
@@ -263,7 +283,7 @@ namespace ZipNow
                     {
                         var n = x.Replace('\\', '/').Trim('/');
                         if (n.Length == 0) continue;
-                        if (string.Equals(e.Path, n, StringComparison.OrdinalIgnoreCase) || e.Name.StartsWith(n + "/", StringComparison.OrdinalIgnoreCase)) return true;
+                        if (string.Equals(e.Path, n, Cmp) || e.Name.StartsWith(n + "/", Cmp)) return true;
                     }
                     return false;
                 }
@@ -274,7 +294,7 @@ namespace ZipNow
                 if (pre.Length > 0 && added.Count > 0)
                 {
                     var parts = folder.Split('/'); string acc = "";
-                    foreach (var p in parts) { acc += p + "/"; if (!keep.Any(e => e.IsDir && string.Equals(e.Name, acc, StringComparison.OrdinalIgnoreCase))) dirs.Add(new ZEntry { Name = acc, IsDir = true, Time = DateTime.Now, Attr = 0x10 }); }
+                    foreach (var p in parts) { acc += p + "/"; if (!keep.Any(e => e.IsDir && string.Equals(e.Name, acc, Cmp))) dirs.Add(new ZEntry { Name = acc, IsDir = true, Time = DateTime.Now, Attr = 0x10 }); }
                 }
                 var central = new List<Done>();
                 long total = Math.Max(1, keep.Sum(e => e.CSize) + added.Sum(e => e.CSize)), done = 0;
@@ -291,6 +311,7 @@ namespace ZipNow
                             {
                                 ct.ThrowIfCancellationRequested();
                                 var dn = new Done { It = new Item { Name = prefix + e.Name, Dir = e.IsDir, Size = e.IsDir ? 0 : e.USize, Time = e.Time, Attr = (FileAttributes)(e.Attr & 0x37) }, Method = e.IsDir ? 0 : e.Method, Crc = e.Crc, CSize = e.IsDir ? 0 : e.CSize };
+                                Keep(dn.It, e);
                                 WriteLocal(w, dn);
                                 if (!e.IsDir && e.CSize > 0)
                                 {
@@ -359,14 +380,15 @@ namespace ZipNow
             var name = Encoding.UTF8.GetBytes(it.Name);
             long usize = it.Dir ? 0 : it.Size, csize = it.Dir ? 0 : d.Method == 0 ? it.Size : d.CSize;
             d.Zip64Local = usize >= 0xFFFFFFFF || csize >= 0xFFFFFFFF;
-            var (tm, dt) = Dos(it.Time);
-            w.Write(0x04034b50u); w.Write((ushort)(d.Zip64Local ? 45 : 20)); w.Write((ushort)0x0800); w.Write((ushort)d.Method);
+            var (tm, dt) = Dos(it.Time); int more = 0; ExtraSize(d, ref more);
+            w.Write(0x04034b50u); w.Write((ushort)(d.Zip64Local ? 45 : 20)); w.Write((ushort)(more > 0 ? 0x0801 : 0x0800)); w.Write((ushort)d.Method);
             w.Write(tm); w.Write(dt); w.Write(d.Crc);
             w.Write(d.Zip64Local ? 0xFFFFFFFFu : (uint)csize); w.Write(d.Zip64Local ? 0xFFFFFFFFu : (uint)usize);
-            w.Write((ushort)name.Length); w.Write((ushort)(9 + (d.Zip64Local ? 20 : 0)));
+            w.Write((ushort)name.Length); w.Write((ushort)(9 + (d.Zip64Local ? 20 : 0) + more));
             w.Write(name);
             w.Write((ushort)0x5455); w.Write((ushort)5); w.Write((byte)1); w.Write(Unix(it.Time));
             if (d.Zip64Local) { w.Write((ushort)1); w.Write((ushort)16); w.Write(usize); w.Write(csize); }
+            WriteExtra(w, d);
         }
 
         static void WriteCentral(BinaryWriter w, List<Done> list)
@@ -379,16 +401,17 @@ namespace ZipNow
                 long usize = it.Dir ? 0 : it.Size, csize = it.Dir ? 0 : d.Method == 0 ? it.Size : d.CSize;
                 bool zu = usize >= 0xFFFFFFFF, zc = csize >= 0xFFFFFFFF, zo = d.Offset >= 0xFFFFFFFF;
                 int z64 = (zu ? 8 : 0) + (zc ? 8 : 0) + (zo ? 8 : 0);
-                var (tm, dt) = Dos(it.Time);
-                w.Write(0x02014b50u); w.Write((ushort)(0x0A00 | 45)); w.Write((ushort)(z64 > 0 || d.Zip64Local ? 45 : 20)); w.Write((ushort)0x0800); w.Write((ushort)d.Method);
+                var (tm, dt) = Dos(it.Time); int more = 0, host = 0x0A00; uint attr = (uint)it.Attr & 0x37u | (it.Dir ? 0x10u : 0u); ExtraSize(d, ref more); HostAttr(d, ref host, ref attr);
+                w.Write(0x02014b50u); w.Write((ushort)(host | 45)); w.Write((ushort)(z64 > 0 || d.Zip64Local ? 45 : 20)); w.Write((ushort)(more > 0 ? 0x0801 : 0x0800)); w.Write((ushort)d.Method);
                 w.Write(tm); w.Write(dt); w.Write(d.Crc);
                 w.Write(zc ? 0xFFFFFFFFu : (uint)csize); w.Write(zu ? 0xFFFFFFFFu : (uint)usize);
-                w.Write((ushort)name.Length); w.Write((ushort)(9 + (z64 > 0 ? 4 + z64 : 0))); w.Write((ushort)0);
-                w.Write((ushort)0); w.Write((ushort)0); w.Write((uint)it.Attr & 0x37u | (it.Dir ? 0x10u : 0u));
+                w.Write((ushort)name.Length); w.Write((ushort)(9 + (z64 > 0 ? 4 + z64 : 0) + more)); w.Write((ushort)0);
+                w.Write((ushort)0); w.Write((ushort)0); w.Write(attr);
                 w.Write(zo ? 0xFFFFFFFFu : (uint)d.Offset);
                 w.Write(name);
                 w.Write((ushort)0x5455); w.Write((ushort)5); w.Write((byte)1); w.Write(Unix(it.Time));
                 if (z64 > 0) { w.Write((ushort)1); w.Write((ushort)z64); if (zu) w.Write(usize); if (zc) w.Write(csize); if (zo) w.Write(d.Offset); }
+                WriteExtra(w, d);
             }
             long cdEnd = w.BaseStream.Position, cdSize = cdEnd - cdStart;
             bool z = list.Count >= 0xFFFF || cdStart >= 0xFFFFFFFF || cdSize >= 0xFFFFFFFF;
@@ -482,7 +505,7 @@ namespace ZipNow
                     z.Name = (name ?? Name(nb, (z.Flags & 0x800) != 0)).Replace('\\', '/');
                     z.IsDir = z.Name.EndsWith("/") || ((z.Attr & 0x10) != 0 && z.USize == 0);
                     z.Encrypted = (z.Flags & 1) != 0;
-                    z.Offset += shift;
+                    z.Offset += shift; ReadMore(z, cd, p);
                     list.Add(z);
                     p = xe + cl;
                 }
@@ -490,6 +513,7 @@ namespace ZipNow
             }
         }
 
+#if !LINUX
         /// <summary>이 엔진이 직접 풀 수 있는지 (암호 · 특수 압축 방식이면 tar 로 넘김)</summary>
         public static bool CanNative(List<ZEntry> list) => list.All(e => e.IsDir || (!e.Encrypted && (e.Method == 0 || e.Method == 8)));
 
@@ -508,6 +532,7 @@ namespace ZipNow
             string root = System.IO.Path.GetFullPath(dest).TrimEnd('\\') + "\\";
             return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full : null;
         }
+#endif
 
         public static string Unique(string path)
         {
@@ -516,6 +541,7 @@ namespace ZipNow
             for (int i = 2; ; i++) { var p = System.IO.Path.Combine(dir, name + " (" + i + ")" + ext); if (!File.Exists(p) && !Directory.Exists(p)) return p; }
         }
 
+#if !LINUX
         /// <summary>풀기 (항목을 여러 스트림으로 나눠 동시에). only = 고른 항목만 (null = 전부). test = 쓰지 않고 CRC 만 검사</summary>
         public static OpResult Extract(string path, string dest, List<ZEntry> list, Func<ZEntry, bool> only, Conflict conflict, Prog prog, CancellationToken ct, bool test = false, int threads = 0)
         {
@@ -601,6 +627,7 @@ namespace ZipNow
         }
 
         [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)] static extern bool SetFileTime(Microsoft.Win32.SafeHandles.SafeFileHandle h, IntPtr c, IntPtr a, ref long w);
+#endif
 
         /// <summary>길이가 정해진 읽기 전용 구간</summary>
         sealed class Bounded : Stream

@@ -36,7 +36,7 @@
     <Reference Include="Microsoft.VisualBasic" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Remove="docs\**;bin\**;obj\**" />
+    <Compile Remove="docs\**;bin\**;obj\**;linux\**" />
     <EmbeddedResource Include="src\i18n_en.tsv" LogicalName="i18n_en.tsv" />
     <EmbeddedResource Include="src\Kit\kit.i18n_en.tsv" LogicalName="kit.i18n_en.tsv" />
     <EmbeddedResource Include="icons\*.png" LogicalName="icon.%(Filename).png" />

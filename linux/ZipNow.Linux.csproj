@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 리눅스 판 (x64 · arm64). 화면은 linux/, 엔진 · 명령줄은 ../src 와 같은 파일. 만들기: bash NowKit/Linux/build.sh ZipNow -->
+  <PropertyGroup><NowApp>ZipNow</NowApp><NowCmd>zipnow</NowCmd><NowWin>../ZipNow.csproj</NowWin><NowNotices>THIRD-PARTY.txt</NowNotices></PropertyGroup>
+  <Import Project="Kit/NowKit.props" />
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <UseSystemResourceKeys>false</UseSystemResourceKeys><!-- 오류 문장이 그대로 보이게 -->
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/BootScene.cs;../src/Zip.cs;../src/Archive.cs;../src/Extras.cs;../src/Program.cs" LinkBase="Shared" />
+    <EmbeddedResource Include="../src/i18n_en.tsv" LogicalName="i18n_en.tsv" />
+    <PackageReference Include="SharpCompress" Version="1.0.0" />
+  </ItemGroup>
+</Project>

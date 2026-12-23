@@ -1,0 +1,127 @@
+# NowKit 리눅스 공용 영어 표 (킷 화면에 나오는 모든 한국어). 앱의 말은 앱의 linux.i18n_en.tsv 에
+{0} {1} 버전이 나왔습니다	{0} {1} is available
+{0} {1} 버전이 준비됐습니다.	{0} {1} is ready.
+{0} {1} 받는 중… {2}%	Downloading {0} {1}… {2}%
+{0} 받는 중…	Downloading {0}…
+{0} 받는 중… {1}%	Downloading {0}… {1}%
+{0} 새 버전을 설치하는 중… 끝나면 다시 열립니다.	Installing the new {0}… it will reopen when done.
+{0} 안에서 바로 새 버전을 받아 설치합니다	Downloads and installs new versions right inside {0}
+{0} 업데이트	{0} update
+{0} 의 새 버전을 확인하지 못했습니다	Couldn't check for a new version of {0}
+{0} 의 화면 · 언어 · 업데이트	Look, language and updates of {0}
+{0} 최신 버전을 쓰고 있습니다	{0} is up to date
+{0} 를 v{1} 로 업데이트했습니다.	Updated {0} to v{1}.
+GitHub 요청 한도를 넘었습니다. 잠시 뒤 다시 확인하세요	GitHub rate limit reached. Try again in a little while
+MIT 라이선스	MIT License
+NAMU.LABS · Now 시리즈 · 	NAMU.LABS · Now series · 
+XWayland 가 필요합니다	XWayland is required
+개월 전	 months ago
+건너뛰기	Skip
+경로를 적어 주세요.	Type the path.
+관리자 권한 요청을 취소해 업데이트하지 않았습니다. 지금 버전을 그대로 씁니다.	Not updated because the administrator prompt was cancelled. You still have the current version.
+글꼴 크기	Text size
+기록 위치: 	Logs: 
+개발용으로 실행 중이라 바꿀 설치본이 없습니다	Running a development build, so there is no installation to update
+끝나면 저절로 다시 열립니다.	The app reopens by itself when done.
+나중에	Later
+나중에 설정에서 언제든지 바꿀 수 있습니다.	You can change this any time in Settings.
+년 전	 years ago
+늘리기	Increase
+다시 시도	Try again
+다시 켜서 적용	Restart to apply
+다시 확인	Check again
+다음	Next
+닫기	Close
+로그인하면 {0} 자동 실행	Start {0} when you log in
+로그인할 때 자동 실행	Start at login
+로그인할 때 자동으로 실행합니다.	Starts automatically at login.
+자동 실행이 꺼져 있습니다.	Automatic start is off.
+릴리스 태그에서 버전을 읽지 못했습니다: 	Couldn't read a version from the release tag: 
+모르는 명령	Unknown command
+알 수 없는 명령: {0}	Unknown command: {0}
+받는 중에 연결이 멈췄습니다	The connection stalled during the download
+받아 둔 새 버전을 앱을 끝낼 때 자동 설치	Install a downloaded update when the app exits
+받은 꾸러미에 실행 파일이 없습니다	The downloaded package has no executable
+받은 크기가 맞지 않습니다 ({0} / {1})	The downloaded size does not match ({0} / {1})
+받은 파일이 이 시스템에서 도는 AppImage 가 아닙니다	The downloaded file is not an AppImage for this system
+받은 파일의 SHA-256 이 다릅니다. 다시 받아 주세요	The SHA-256 of the downloaded file does not match. Please download it again
+받지 못했습니다: {0}	Download failed: {0}
+버그 리포트	Bug report
+버전	Version
+보통	Normal
+복사	Copy
+분 전	 minutes ago
+비어 있습니다	Nothing here
+새 버전 v{0} 이 있습니다 (지금 v{1})	New version v{0} is available (you have v{1})
+새 버전 v{0} 준비됨	New version v{0} is ready
+새 버전 확인 · 이 앱 업데이트	Check for a new version and update this app
+새 버전을 하루 한 번 확인	Check for new versions once a day
+새 버전을 확인하는 중…	Checking for a new version…
+설정	Settings
+설정 위치: 	Settings: 
+설정 폴더 열기	Open settings folder
+설치를 시작하지 못했습니다	Couldn't start the installation
+시간 전	 hours ago
+시스템 꾸러미로 설치되어 있어, 설치할 때 관리자 암호를 묻습니다.	Installed as a system package, so updating asks for the administrator password.
+시스템 배율	System scale
+시스템 언어	System language
+시작	Startup
+시작하기	Start
+실험실	Labs
+심플 다크	Simple Dark
+심플 라이트	Simple Light
+아직 다듬는 중인 기능입니다. 문제가 생기면 끄세요.	These features are still being polished. Turn them off if they cause trouble.
+아직 릴리스가 없습니다	No release yet
+앱 메뉴에 등록 · 빼기 (AppImage)	Add to or remove from the app menu (AppImage)
+앱 메뉴에 등록하고 터미널 명령으로 쓰기	Add to the app menu and use it as a terminal command
+앱 메뉴에 등록했습니다.	Added to the app menu.
+앱 메뉴에서 뺐습니다.	Removed from the app menu.
+앱을 끝낼 때 자동으로 설치됩니다.	It installs automatically when you quit.
+앱을 켤 때 부팅 애니메이션 보기	Play the startup animation
+언어	Language
+업데이트	Update
+업데이트 확인	Check for updates
+업데이트하지 못했습니다: {0}	Update failed: {0}
+열 프로그램(xdg-open)을 찾지 못했습니다. 아래 주소를 직접 열어 주세요.	No program to open links (xdg-open) was found. Please open this address yourself.
+예상하지 못한 오류가 났습니다.	An unexpected error occurred.
+오류	Error
+오픈소스 고지	Open source notices
+웹사이트	Website
+응답 시간 초과	Timed out
+이 AppImage 파일의 자리를 등록합니다. 파일을 옮겼으면 껐다가 다시 켜세요. 명령: {0}	Registers where this AppImage file is. If you move the file, turn this off and on again. Command: {0}
+이 릴리스에 이 시스템용 파일이 없습니다	This release has no file for this system
+이 명령은 root 권한이 필요합니다. 앞에 sudo 를 붙여 다시 실행하세요.	This command needs root. Run it again with sudo.
+이 명령으로 설치하세요:	Install it with this command:
+이 버전 건너뛰기	Skip this version
+이 앱은 런처에서 업데이트합니다.	This app is updated by its launcher.
+이 앱은 시스템 꾸러미로 설치되어 있습니다. 새 버전을 받아 두었으니 터미널에서 아래 명령을 실행한 뒤 앱을 다시 켜세요.	This app is installed as a system package. The new version is downloaded: run the command below in a terminal, then restart the app.
+이 컴퓨터에서 쓰기	On this computer
+이 폴더에 쓸 수 없습니다: {0}	Can't write to this folder: {0}
+이메일	Email
+이전	Back
+인터넷 연결을 확인하고 다시 해 보세요.	Check your internet connection and try again.
+일 전	 days ago
+자동	Auto
+자동 (시스템 따라감)	Auto (follow system)
+자동으로 확인 (하루 한 번)	Check automatically (once a day)
+자동은 데스크톱의 밝은 · 어두운 모드를 그대로 따라갑니다.	Auto follows your desktop's light or dark mode.
+정보	About
+줄이기	Decrease
+준비 중…	Preparing…
+지금 버전 v{0}	Current version v{0}
+지금 버전 v{0} → 새 버전 v{1}	v{0} → v{1}
+지금 업데이트	Update now
+처음 설정 다시…	Run setup again…
+최신 버전입니다 (v{0})	Up to date (v{0})
+취소	Cancel
+취소했습니다	Cancelled
+켜지 않아도 앱은 그대로 쓸 수 있습니다.	The app works either way.
+크기	Size
+테마	Theme
+한국어	한국어
+화면	Appearance
+화면과 언어	Look and language
+확인	OK
+후원	Support us
+[가림]	[hidden]
+[긴 키 가림]	[long key hidden]

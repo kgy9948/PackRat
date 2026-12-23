@@ -1,0 +1,85 @@
+# ZipNow 리눅스 판에만 있는 말 (나머지는 ../src/i18n_en.tsv)
+GNOME 파일	GNOME Files
+파일 관리자 메뉴	File manager menu
+파일 관리자의 오른쪽 클릭 메뉴	Right-click menu in file managers
+탐색기 메뉴	File manager menu
+압축하거나 푸는 중입니다. 끝난 뒤에 업데이트하세요.	An archive is being created or extracted. Update when it has finished.
+끌어다 놓거나 파일 관리자 메뉴로 압축할 때 씁니다	Used when you drop files or compress from the file manager menu
+없으면 비워 두기	Leave empty for none
+ZIP: 어디서나 열림. 파일마다 다른 코어에서 동시에 압축합니다. 암호를 넣으면 AES-256 으로 잠급니다.	ZIP: opens anywhere. Each file is compressed on its own core. A password locks it with AES-256.
+7z: 압축률이 가장 좋지만 느립니다. 암호를 넣으면 파일 이름까지 잠급니다.	7z: smallest but slow. A password locks the file names too.
+7z: 압축률이 가장 좋지만 느립니다. 암호를 넣으면 ZIP(AES-256)으로 만듭니다 (7-Zip 을 설치하면 7z 에도 걸 수 있음).	7z: smallest but slow. With a password a ZIP (AES-256) is made instead (install 7-Zip to lock 7z files).
+RAR: 설치된 rar 명령으로 만듭니다.	RAR: made with the installed rar command.
+tar.gz: 어느 리눅스에서나 열림. 여러 코어 사용.	tar.gz: opens on every Linux. Uses all cores.
+tar: 압축하지 않고 묶기만 합니다.	tar: bundles files without compressing.
+tar.bz2: 옛 형식입니다. 새로 만들 때는 tar.zst 가 더 빠르고 작습니다.	tar.bz2: an old format. For new archives tar.zst is faster and smaller.
+ 암호를 넣으면 ZIP 으로 만듭니다.	 With a password a ZIP is made instead.
+열린 압축 파일이 없습니다.	No archive is open.
+암호가 걸린 압축 파일은 고칠 수 없습니다	Archives with a password can't be changed
+ZIP 만 고칠 수 있습니다	Only ZIP files can be changed
+모두 풀기	Extract all
+더 보기	More
+위 폴더로	Up one folder
+빈 폴더입니다	Empty folder
+링크	link
+찾은 파일이 없습니다	No files found
+형식: {0}\n파일 {1}개 · 폴더 {2}개\n원래 크기 {3} → 압축 {4} ({5}%)\n암호 걸린 파일 {6}개	Format: {0}\n{1} files · {2} folders\nOriginal {3} → compressed {4} ({5}%)\n{6} encrypted files
+심볼릭 링크 {0}개	{0} symbolic links
+큰 항목은 '골라 풀기' 를 쓰세요 (끌기는 512 MB 까지).	Use “Extract selected” for large items (dragging works up to 512 MB).
+파일 관리자와 함께 쓰기	Use it from your file manager
+파일을 오른쪽 클릭해서 바로 압축하고 풉니다. 내 계정에만 등록하고 관리자 권한은 쓰지 않습니다.	Right-click files to compress and extract them right there. Registered for your account only, no administrator rights.
+오른쪽 클릭 메뉴에 넣기	Add to the right-click menu
+압축 파일을 두 번 누르면 ZipNow 로 열기	Open archives with ZipNow on double click
+압축 파일을 두 번 누르면 ZipNow 로 열기 (기본 앱)	Open archives with ZipNow on double click (default app)
+끌어다 놓거나 파일 관리자 메뉴로 압축할 때 쓸 형식입니다.	The format used when you drop files or compress from the file manager menu.
+압축 파일을 어디에 풀지 정합니다.	Choose where archives are extracted.
+이 컴퓨터의 파일 관리자: {0}	File managers on this computer: {0}
+아는 파일 관리자를 찾지 못했습니다. Nautilus · Nemo · Caja · Dolphin · Thunar · PCManFM 을 쓰면 메뉴가 생깁니다.	No known file manager found. The menu appears in Nautilus, Nemo, Caja, Dolphin, Thunar and PCManFM.
+다 풀면 폴더 열기	Open the folder when extraction is done
+오른쪽 클릭 메뉴 (압축 · 풀기 · 풀고 삭제 · 형식 바꾸기)	Right-click menu (compress · extract · extract and delete · convert)
+파일 관리자 연결	File manager integration
+내 계정에만 등록합니다 (관리자 권한 필요 없음). 끄면 원래대로 돌아갑니다.	Registered for your account only (no administrator rights). Turning it off restores what was there before.
+끌어다 놓기 · 파일 관리자 메뉴로 압축할 때	For drag and drop and the file manager menu
+성능과 형식	Speed and formats
+ZIP · tar · tar.gz 는 ZipNow 자체 엔진, 그 밖의 형식은 {0}	ZIP, tar and tar.gz use ZipNow's own engine; other formats use {0}
+앱에 들어 있는 엔진 (libarchive 를 설치하면 7z 만들기 · ISO · CAB · LZH 풀기가 더해짐)	the built-in engine (installing libarchive adds creating 7z and opening ISO, CAB and LZH)
+만들 수 있는 형식: {0}	Can create: {0}
+모두 끄기	Turn all off
+이 형식을 풀려면 libarchive 가 필요합니다. 배포판의 libarchive (Ubuntu · Debian 은 libarchive13) 꾸러미를 설치하세요.	Opening this format needs libarchive. Install your distribution's libarchive package (libarchive13 on Ubuntu and Debian).
+{0} 에 쓸 수 없습니다. 압축 파일을 둘 다른 폴더를 고를까요?	Can't write to {0}. Choose another folder for the archive?
+압축 파일을 둘 폴더	Folder for the archive
+목록까지 암호가 걸린 압축 파일입니다. 암호를 입력하세요.	Even the file list of this archive is locked. Enter the password.
+{0} 에 쓸 수 없습니다. 다른 폴더에 풀까요?	Can't write to {0}. Extract to another folder?
+풀 폴더	Extract to
+암호가 맞지 않습니다. 다시 입력하세요.	Wrong password. Try again.
+{0}개 항목을 넣지 못했습니다:\n\n{1}	{0} items could not be added:\n\n{1}
+암호가 걸린 압축 파일입니다. 고른 형식은 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?	This archive has a password. The chosen format can't be locked, so the new archive will have no password. Continue?
+고른 파일을 찾지 못했습니다.	The selected files were not found.
+다른 디스크에 있어 휴지통으로 보낼 수 없습니다 (gio 가 필요합니다)	It is on another disk, so it can't be moved to the trash (gio is needed)
+파일 관리자에서 복사한 파일 · 폴더를 ZipNow 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다).	Copy files or folders in the file manager and press Ctrl+V in ZipNow to compress them with your settings (archives are extracted).
+압축 · 풀기 · 변환을 가장 낮은 CPU · 디스크 우선순위로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다.	Runs compression, extraction and conversion at the lowest CPU and disk priority so other programs stay smooth during big jobs. The job itself may take a little longer.
+안전하지 않은 경로라 건너뜀	skipped (unsafe path)
+같은 이름의 폴더가 있어 건너뜀	skipped (a folder with the same name exists)
+가리키는 파일이 없습니다: 	the linked file is missing: 
+디스크에 남은 공간이 없습니다	No space left on the disk
+소켓 · 장치 파일이라 건너뜀	skipped (socket or device file)
+: 소켓 · 장치 파일이라 건너뜀	: skipped (socket or device file)
+암호 걸린 7z 를 만들려면 7-Zip 이 필요합니다 (7zip 또는 p7zip 꾸러미). ZIP 은 그대로 암호를 걸 수 있습니다.	Creating a 7z with a password needs 7-Zip (package 7zip or p7zip). ZIP files can be locked without it.
+이 형식은 암호를 걸 수 없습니다. ZIP 을 쓰세요.	This format can't have a password. Use ZIP.
+만들 수 없는 형식입니다: 	Can't create this format: 
+이름에 줄바꿈이 든 파일은 7-Zip 으로 넣을 수 없습니다.	Files with a line break in their name can't be added with 7-Zip.
+RAR 로 만들려면 rar 명령이 필요합니다 (RAR 은 압축 방식이 공개되지 않은 형식).	Creating RAR needs the rar command (RAR is a proprietary format).
+권한이 없습니다	Permission denied
+찾을 수 없음	Not found
+읽기 전용인 곳입니다	The location is read-only
+이름이 너무 깁니다	The name is too long
+심볼릭 링크가 서로를 가리킵니다	The symbolic links point at each other
+디스크를 읽거나 쓰지 못했습니다	The disk could not be read or written
+이 디스크 형식에 담기에는 파일이 너무 큽니다	The file is too big for this disk format
+이 압축 방식은 풀 수 없습니다: 	Can't extract this compression method: 
+원본 {0}개를 휴지통으로 보내지 못했습니다:\n\n{1}	Couldn't move {0} originals to the trash:\n\n{1}
+오류가 있었던 압축 파일의 원본은 휴지통으로 보내지 않았습니다.	Originals of archives that had errors were not moved to the trash.
+압축 파일을 휴지통으로 보내지 못했습니다:\n\n{0}	Couldn't move the archive to the trash:\n\n{0}
+다 푼 뒤 압축 파일을 휴지통으로 (오류 없이 다 풀었을 때만)	Move the archive to the trash after extracting (only if everything was extracted without errors)
+압축한 뒤 원본을 휴지통으로 (오류 없이 끝났을 때만, 검사를 켰으면 통과했을 때만)	Move the originals to the trash after compressing (only without errors, and only if the check passed when it is on)
+압축이 끝나면 원본 파일 · 폴더를 휴지통으로 보냅니다. 휴지통에서 되살릴 수 있지만, 휴지통을 비우면 되돌릴 수 없습니다. 켤까요?	When compression finishes, the original files and folders are moved to the trash. You can restore them from there until the trash is emptied. Turn this on?

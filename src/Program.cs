@@ -4,14 +4,20 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using System.Windows.Forms;
 using NowKit;
 using NowKit.UI;
+#if !LINUX
+using System.Windows.Forms;
+#endif
 
 namespace ZipNow
 {
-    static class Program
+    static partial class Program
     {
+#if LINUX   // 창 · 시작 부분은 linux/Program.cs. 명령줄은 두 판이 같은 코드
+        const string MenuName = "파일 관리자 메뉴", MenuHelp = "파일 관리자의 오른쪽 클릭 메뉴";
+#else
+        const string MenuName = "탐색기 메뉴", MenuHelp = "탐색기 오른쪽 클릭 · 보내기 메뉴";
         [STAThread]
         static int Main(string[] args)
         {
@@ -89,6 +95,7 @@ namespace ZipNow
             return 0;
         }
 
+#endif
         // ═══════════ CLI ═══════════
         static int CliMain(string[] argv)
         {
@@ -125,12 +132,12 @@ namespace ZipNow
         {
             string sub = a.Count > 0 ? a[0].ToLowerInvariant() : "status";
             bool cur = what == "shell" ? Shell.MenuOn : Shell.OpenWithOn;
-            if (sub == "status") { Cli.Out((what == "shell" ? I18n.T("탐색기 메뉴") : I18n.T("연결 프로그램")) + ": " + (cur ? I18n.T("켜짐") : I18n.T("꺼짐"))); return cur ? 0 : 1; }
+            if (sub == "status") { Cli.Out((what == "shell" ? I18n.T(MenuName) : I18n.T("연결 프로그램")) + ": " + (cur ? I18n.T("켜짐") : I18n.T("꺼짐"))); return cur ? 0 : 1; }
             if (sub != "on" && sub != "off") { Cli.Err(I18n.F("알 수 없는 명령: {0}", a[0])); return 2; }
             bool on = sub == "on";
             if (what == "shell") { Shell.PrefMenu = on; Shell.PrefSendTo = on; } else Shell.PrefOpenWith = on;
             Shell.Refresh();
-            Cli.Out((what == "shell" ? I18n.T("탐색기 메뉴") : I18n.T("연결 프로그램")) + ": " + (on ? I18n.T("켜짐") : I18n.T("꺼짐")));
+            Cli.Out((what == "shell" ? I18n.T(MenuName) : I18n.T("연결 프로그램")) + ": " + (on ? I18n.T("켜짐") : I18n.T("꺼짐")));
             return 0;
         }
 
@@ -148,7 +155,7 @@ namespace ZipNow
                 ("u <압축 파일.zip> <파일|폴더>... [--in 폴더] [--store|--fast]", "ZIP 에 넣기 (같은 이름은 바꿈, 나머지는 다시 압축하지 않음)"),
                 ("d <압축 파일.zip> <항목>...", "ZIP 에서 항목 지우기 (폴더면 안의 것까지)"),
                 ("t <압축 파일>", "검사 (CRC 확인, 쓰지 않음)"),
-                ("shell on|off|status", "탐색기 오른쪽 클릭 · 보내기 메뉴"),
+                ("shell on|off|status", MenuHelp),
                 ("assoc on|off|status", "'연결 프로그램' 목록 (.zip .7z .rar …)"),
                 ("formats", "이 PC 에서 만들고 풀 수 있는 형식") })
             { Cli.Out("  " + I18n.T(u)); Cli.Out("      " + I18n.T(d)); }

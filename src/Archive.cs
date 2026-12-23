@@ -69,7 +69,7 @@ namespace ZipNow
         }
 
         /// <summary>맨 위 항목들 (폴더 · 파일 이름)</summary>
-        public static List<string> Roots(Arc a) => a.Entries.Select(e => e.Name.TrimStart('/').Split('/')[0]).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        public static List<string> Roots(Arc a) => a.Entries.Select(e => e.Name.TrimStart('/').Split('/')[0]).Where(s => s.Length > 0).Distinct(Zip.Names).ToList();
 
         /// <summary>풀 위치. mode: here · folder · smart (맨 위 항목이 하나면 여기에, 여럿이면 새 폴더에)</summary>
         public static string Dest(Arc a, string mode, string baseDir = null)
@@ -93,12 +93,15 @@ namespace ZipNow
         {
             if (names == null) return null;
             var set = names.Select(n => n.TrimEnd('/')).ToList();
-            return e => set.Any(s => e.Name.TrimEnd('/').Equals(s, StringComparison.OrdinalIgnoreCase) || e.Name.StartsWith(s + "/", StringComparison.OrdinalIgnoreCase));
+            return e => set.Any(s => e.Name.TrimEnd('/').Equals(s, Zip.Cmp) || e.Name.StartsWith(s + "/", Zip.Cmp));
         }
 
         public static OpResult Extract(Arc a, string dest, IList<string> names, Conflict conflict, Prog prog, CancellationToken ct, bool test = false)
         {
             var only = Selector(names);
+#if LINUX   // 임시 폴더 없이 항목마다 바로 (심볼릭 링크 · 권한 · 암호: linux/Zip.Linux.cs · Tar.cs)
+            return a.Kind == ArcKind.Gz1 ? Gunzip(a, dest, conflict, prog, ct, test) : a.Kind == ArcKind.Zip && a.Native ? Zip.Extract(a.Path, dest, a.Entries, only, conflict, prog, ct, test, 0, a.Password) : Tar.Extract(a, dest, only, conflict, prog, ct, test);
+#else
             if (a.Kind == ArcKind.Zip && a.Native) return Zip.Extract(a.Path, dest, a.Entries, only, conflict, prog, ct, test);
             if (a.Kind == ArcKind.Gz1) return Gunzip(a, dest, conflict, prog, ct, test);
             long total = a.Entries.Count(e => only == null || only(e));
@@ -117,8 +120,10 @@ namespace ZipNow
                 return r;
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }
+#endif
         }
 
+#if !LINUX
         static OpResult Merge(string from, string dest, Func<ZEntry, bool> only, Conflict conflict)
         {
             var res = new OpResult();
@@ -151,6 +156,7 @@ namespace ZipNow
             }
             return res;
         }
+#endif
 
         static OpResult Gunzip(Arc a, string dest, Conflict conflict, Prog prog, CancellationToken ct, bool test)
         {
@@ -187,7 +193,7 @@ namespace ZipNow
                 {
                     ct.ThrowIfCancellationRequested();
                     var d = st.Pop();
-                    try { foreach (var f in new DirectoryInfo(d).EnumerateFileSystemInfos()) { if (excl != null && excl.Skip(f.FullName.Substring(p.TrimEnd('\\').Length).Replace('\\', '/'))) continue; if (f is FileInfo fi) { n++; b += fi.Length; } else if ((f.Attributes & FileAttributes.ReparsePoint) == 0) st.Push(f.FullName); } } catch { }
+                    try { foreach (var f in new DirectoryInfo(d).EnumerateFileSystemInfos()) { if (excl != null && excl.Skip(f.FullName.Substring(Zip.NoSlash(p).Length).Replace('\\', '/'))) continue; if (f is FileInfo fi) { n++; b += fi.Length; } else if ((f.Attributes & FileAttributes.ReparsePoint) == 0) st.Push(f.FullName); } } catch { }
                 }
             }
             return (n, b);
@@ -196,9 +202,9 @@ namespace ZipNow
         /// <summary>압축 파일 이름 정하기: 하나면 그 이름, 여럿이면 부모 폴더 이름</summary>
         public static string DefaultOutput(IList<string> inputs, string ext)
         {
-            string first = Path.GetFullPath(inputs[0]).TrimEnd('\\');
+            string first = Zip.NoSlash(Path.GetFullPath(inputs[0]));
             string dir = Path.GetDirectoryName(first) ?? first;
-            string name = inputs.Count == 1 ? (File.Exists(first) ? Path.GetFileNameWithoutExtension(first) : Path.GetFileName(first)) : Path.GetFileName(dir.TrimEnd('\\'));
+            string name = inputs.Count == 1 ? (File.Exists(first) ? Path.GetFileNameWithoutExtension(first) : Path.GetFileName(first)) : Path.GetFileName(Zip.NoSlash(dir));
             if (string.IsNullOrEmpty(name)) name = "archive";
             return Zip.Unique(Path.Combine(dir, name + ext));
         }
@@ -210,8 +216,8 @@ namespace ZipNow
                 : output.EndsWith(".tar.xz", StringComparison.OrdinalIgnoreCase) ? ".tar.xz" : output.EndsWith(".tar.bz2", StringComparison.OrdinalIgnoreCase) ? ".tar.bz2"
                 : output.EndsWith(".tar.zst", StringComparison.OrdinalIgnoreCase) ? ".tar.zst" : Path.GetExtension(output).ToLowerInvariant();
             if (ext == ".rar") return Rar.Create(output, inputs, level, password, ct);
-            if (ext == ".zip" && string.IsNullOrEmpty(password))
-                return Zip.Create(output, inputs, level == 0 ? Level.Store : level <= 2 ? Level.Fast : Level.Normal, prog, ct, 0, excl);
+            if (ext == ".zip" && (Zip.OwnAes || string.IsNullOrEmpty(password)))
+                return Zip.Create(output, inputs, level == 0 ? Level.Store : level <= 2 ? Level.Fast : Level.Normal, prog, ct, 0, excl, password);
             if (!Tar.Available) throw new NotSupportedException("이 형식으로 만들려면 Windows 의 tar 가 필요합니다 (Windows 10 1803 이상).");
             var (n, b) = Measure(inputs, ct, excl);
             return Tar.Create(output, inputs, ext, level, password, prog, ct, n, b, excl);

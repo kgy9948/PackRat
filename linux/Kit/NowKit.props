@@ -1,0 +1,62 @@
+<Project>
+  <!--
+    NowKit (리눅스) 를 앱에 넣는 한 줄: <Import Project="Kit/NowKit.props" />
+    앱 .csproj 가 먼저 정할 것: NowApp(앱 이름) · NowCmd(명령 이름) · NowWin(버전을 읽을 Windows 프로젝트). 예는 README.md
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>$(NowCmd)</AssemblyName>
+    <RootNamespace Condition="'$(RootNamespace)'==''">$(NowApp)</RootNamespace>
+    <Product>$(NowApp)</Product>
+    <Company>NAMU.LABS</Company>
+    <_NowWinText Condition="'$(NowWin)'!='' And '$(Version)'==''">$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(NowWin)'))</_NowWinText>
+    <Version Condition="'$(_NowWinText)'!=''">$([System.Text.RegularExpressions.Regex]::Match($(_NowWinText), '&lt;Version&gt;([0-9.]+)&lt;').Groups[1].Value)</Version>
+    <_NowWinText></_NowWinText>
+    <AvaloniaVersion>12.2.2</AvaloniaVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);CA1416;CS1591</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <EnableDefaultAvaloniaItems>false</EnableDefaultAvaloniaItems>
+    <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
+    <DefineConstants Condition="'$(NowShot)'=='true'">$(DefineConstants);NOWSHOT</DefineConstants>
+  </PropertyGroup>
+  <!-- 배포본: 런타임 포함 · 안 쓰는 코드 빼기 · 미리 컴파일 -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)'!=''">
+    <SelfContained>true</SelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishTrimmed Condition="'$(NowTrim)'!='false'">true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <EventSourceSupport>false</EventSourceSupport>
+    <InvariantTimezone>false</InvariantTimezone>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)**/*.cs" LinkBase="Kit" />
+    <!-- 앱 소스: 프로젝트 폴더의 .cs (Kit · bin · obj 제외) -->
+    <Compile Include="$(MSBuildProjectDirectory)/**/*.cs" Exclude="$(MSBuildProjectDirectory)/Kit/**;$(MSBuildProjectDirectory)/bin/**;$(MSBuildProjectDirectory)/obj/**;$(MSBuildProjectDirectory)/out/**;$(MSBuildProjectDirectory)/tests/**" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)kit.linux.i18n_en.tsv" LogicalName="kit.linux.i18n_en.tsv" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)THIRD-PARTY.txt" LogicalName="THIRD-PARTY.txt" Condition="'$(NowNotices)'==''" />
+    <EmbeddedResource Include="$(NowNotices)" LogicalName="THIRD-PARTY.txt" Condition="'$(NowNotices)'!=''" />
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)/icons/256.png" LogicalName="app.png" />
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)/linux.i18n_en.tsv" LogicalName="linux.i18n_en.tsv" Condition="Exists('$(MSBuildProjectDirectory)/linux.i18n_en.tsv')" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Avalonia 의 빌드 통계 전송 끔 -->
+    <PackageReference Include="Avalonia.BuildServices" Version="12.0.0" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.X11" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Skia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.HarfBuzz" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" Condition="'$(NowShot)'=='true'" />
+  </ItemGroup>
+</Project>

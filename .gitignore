@@ -23,3 +23,8 @@ keystore.properties
 
 # Windows 11 menu package signing key (never commit)
 signing/
+
+# Linux (linux/)
+linux/bin/
+linux/obj/
+linux/out/
