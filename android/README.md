@@ -19,7 +19,7 @@
 - **공간 정리**: 저장 공간 지도 · 정크 · 중복 · 큰 파일 · 안 쓰는 파일 · 빈 폴더 · 앱 크기 · 🧪 비슷한 사진. 모두 먼저 휴지통으로, 휴지통은 되돌리기와 자동 비우기
 - **저장소**: 내부 · SD · USB(OTG)를 꽂고 뽑으면 바로 반영. '모든 파일 접근' 또는 저장소마다 폴더 하나(SAF), 다른 앱 · 클라우드 폴더 더하기, 🧪 Shizuku · 루트로 Android/data
 - 도중에 꺼져도 안전 (복사 · 이동 · 풀기 · 압축 파일 고치기): 받는 쪽에 임시 이름으로 다 쓴 뒤 제 이름으로 바꾸고, 이동은 그다음에만 원본을 지웁니다. 끊긴 작업은 다음에 이어 할 수 있습니다
-- **서버 · 클라우드**: SFTP · FTP(S) · WebDAV · SMB · SNCNow(NOW 고속 연결), Google 드라이브 · OneDrive · Dropbox 등 60여 가지(rclone). 파일 화면 · 작업 목록 · 압축에서 기기의 폴더처럼 쓰고, 다른 앱의 파일 고르기에도 나옵니다. 클라우드는 시험 중이고 64비트 ARM 기기에서만 됩니다
+- **서버 · 클라우드**: SFTP · FTP(S) · WebDAV · SMB · SNCNow(NOW 고속 연결), Google 드라이브 · OneDrive · Dropbox 등 40가지쯤(rclone). 파일 화면 · 작업 목록 · 압축에서 기기의 폴더처럼 쓰고, 다른 앱의 파일 고르기에도 나옵니다. 클라우드는 시험 중이고 64비트 ARM 기기에서만 됩니다
 - 앱 안에서 새 버전 받기 (하루 한 번 확인, 베타 받기 스위치, 크기 · SHA-256 · 서명 확인)
 - 최근 압축 파일 목록, 설정: 테마(자동 · 심플 · 라이트/다크 플러스 팔레트 · 클로드 에디션), 기본 형식 · 수준, 정보
 - 한국어 / English (자동 = 폰 언어, 설정에서 고르기)
@@ -58,7 +58,7 @@ ZipNow for Android compresses files and folders into ZIP (default), 7z, tar.gz, 
 It opens ZIP, 7z, RAR (v4), tar, tar.gz, tar.xz, tar.bz2, gz, xz and bz2: browse the folder tree, extract everything (smart: a single top item goes in place, several go into a new folder) or just the selected items, choose overwrite / skip / rename on name clashes, enter passwords for encrypted archives, auto-detect legacy Korean CP949 ZIP names and test archives for CRC errors.
 The **commander** shows two panes with tabs, a function bar, drag and drop and keyboard shortcuts. Copies and moves run in a queue that survives leaving the app (pause, resume, clash rules, verified copies), archives open like folders in either pane, and there are multi-rename, search, folder sync, checksums, split/join, viewers and a text editor. **Clean up** maps the storage and finds junk, duplicates, large and unused files, empty folders and app sizes; everything goes to a bin first. It works with All files access or one folder per storage (SAF), folders from other apps, and Android/data through Shizuku or root if the phone has them. Share files to ZipNow to compress them, or open archives with it from any file manager. Long jobs run with a progress notification, current file, speed and Cancel, and survive rotation. Theme: Auto / Light / Dark; language: Auto (follows the phone) / Korean / English. A short, skippable first-run setup (also in Settings › Run setup again) covers look, file access (All files access or one folder per storage), compression, the commander, deleting and Labs.
 
-**Servers and clouds**: SFTP, FTP(S), WebDAV, SMB, SNCNow, and about 60 clouds through rclone (Google Drive, OneDrive, Dropbox …) work like folders in the commander, the job queue and archives, and appear in other apps' file pickers. The cloud engine needs a 64-bit device; build it with `bash engine/build.sh` (Go 1.26+, Android NDK).
+**Servers and clouds**: SFTP, FTP(S), WebDAV, SMB, SNCNow, and about 40 clouds through rclone (Google Drive, OneDrive, Dropbox …) work like folders in the commander, the job queue and archives, and appear in other apps' file pickers. The cloud engine needs a 64-bit device; build it with `bash engine/build.sh` (Go 1.26+, Android NDK).
 
 Not yet supported: RAR5 and zstd extraction, creating encrypted 7z, multi-volume archives.
 

@@ -236,7 +236,7 @@ private fun AddSheet(act: MainActivity, close: () -> Unit) {
             if (!Cloud.available) Hint(t("이 기기(32비트)에서는 클라우드 엔진이 돌아가지 않아 서버만 더할 수 있습니다.", "The cloud engine doesn't run on this 32-bit device, so only servers can be added."))
             else {
                 Cloud.types.forEach { c -> if (c.type !in setOf("crypt", "union") || Cloud.accts.isNotEmpty()) Pickable(NetUi.cloudIcon(c.type), c.title, c.note.ifEmpty { null }) { NetUi.sheet = NetUi.S.CloudForm(c.type, null) } }
-                Pickable(Icons.Outlined.MoreHoriz, t("다른 클라우드 모두 보기", "All other clouds"), t("rclone 이 아는 60여 가지", "About 60 kinds that rclone knows")) { NetUi.sheet = NetUi.S.More }
+                Pickable(Icons.Outlined.MoreHoriz, t("다른 클라우드 모두 보기", "All other clouds"), t("rclone 이 아는 40가지쯤", "About 40 kinds that rclone knows")) { NetUi.sheet = NetUi.S.More }
             }
             SectionTitle(t("가져오기", "Import"))
             Pickable(Icons.Outlined.UploadFile, t("SNCNow 의 서버 목록 (sites.json)", "Server list from SNCNow (sites.json)"), t("비밀번호는 옮겨지지 않습니다", "Passwords are not included")) { runCatching { file.launch(arrayOf("*/*")) } }
