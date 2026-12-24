@@ -46,7 +46,7 @@ object Split {
         val size = want?.let { Regex("""(?im)^size=(\d+)""").find(it)?.groupValues?.get(1)?.toLongOrNull() }; val sum = want?.let { Regex("""(?im)^crc32=([0-9a-f]{1,8})""").find(it)?.groupValues?.get(1)?.toLongOrNull(16) }
         if (size != null && size != total) throw IOException(w("조각이 모자라거나 잘렸습니다 (${parts.size}개, ${Transfer.size(total)} / ${Transfer.size(size)})", "Parts are missing or cut short (${parts.size}, ${Transfer.size(total)} of ${Transfer.size(size)})"))
         val crc = CRC32(); val buf = ByteArray(1 shl 18)
-        val part = out.parent!! / (Guard.PART + "join-" + java.lang.Long.toHexString(System.nanoTime()))
+        val part = out.parent!! / (Guard.PART + "join-" + java.lang.Long.toHexString(System.nanoTime())); Leftover.begin(part)
         try {
             part.fs.write(part.path).use { o -> for (p in parts) { ctl.cur = p.name; p.fs.read(p.path).use { i -> while (true) { val r = i.read(buf); if (r < 0) break; o.write(buf, 0, r); crc.update(buf, 0, r); ctl.add(r.toLong()) } } } }
             if (sum != null && sum != crc.value) throw IOException(w("합친 파일이 원래와 다릅니다 (조각이 손상됨)", "The joined file doesn't match the original (a part is damaged)"))

@@ -164,7 +164,7 @@ private fun EditView(at: VPath, src: VPath) {
         val e = withContext(Dispatchers.IO) { runCatching {
             val b = (if (cs == i.charset) src.fs.read(src.path).use { x -> ByteArray(i.bom).also { k -> x.read(k) } } else ByteArray(0)) + (if (i.crlf) s.replace("\n", "\r\n") else s).toByteArray(cs)
             // 임시 이름으로 다 쓴 뒤 바꾼다 → 도중에 꺼져도 원래 글이 남는다
-            val part = at.parent!! / (Guard.PART + "edit-" + System.nanoTime().toString(36))
+            val part = at.parent!! / (Guard.PART + "edit-" + System.nanoTime().toString(36)); com.namulabs.zipnow.core.Leftover.begin(part)
             try { at.fs.write(part.path).use { o -> o.write(b); at.fs.sync(o) }; if (!at.fs.move(part.path, at.path, true)) at.fs.write(at.path).use { it.write(b) } } finally { runCatching { if (part.exists()) part.fs.delete(part.path) } }
         }.exceptionOrNull() }
         busy = false

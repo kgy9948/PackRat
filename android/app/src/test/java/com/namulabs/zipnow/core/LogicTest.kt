@@ -8,6 +8,15 @@ class LogicTest {
     private fun e(n: String, t: Long = 1_700_000_000_000, dir: Boolean = false, size: Long = 1) = Ent(n, dir, if (dir) -1 else size, t)
     private fun names(l: List<RenameRow>) = l.map { it.new }
 
+    /** 갑자기 꺼진 뒤: 적어 둔 임시 파일만 지우고, 지금 쓰는 것과 다른 이름은 건드리지 않는다 */
+    @Test fun leftoverSweep() {
+        val m = MemFs(); val f = java.io.File.createTempFile("left", null); val find = { k: String -> VPath(m, k.substringAfter('|')) }; val a = VPath(m, "/d/.zn-part-zip-1"); val b = VPath(m, "/d/.zn-part-zip-2")
+        m.put("/d/.zn-part-zip-1", "x"); m.put("/d/.zn-part-zip-2", "y"); m.put("/d/keep.txt", "k")
+        Leftover.init(f); Leftover.begin(a); Leftover.begin(VPath(m, "/d/keep.txt"))
+        Leftover.init(f); Leftover.begin(b); Leftover.sweep(find)                 // 다시 켬
+        assertNull(a.stat()); assertNotNull(b.stat()); assertEquals("k", m.text("/d/keep.txt"))
+        Leftover.end(b); assertFalse(f.exists())
+    }
     @Test fun oneThing() { assertEquals("1 folder · 1 file", one("1 folders · 1 files")); assertEquals("11 files, 1,1 files, 21 items", one("11 files, 1,1 files, 21 items")); assertEquals("Made 1 part", one("Made 1 parts")) }
     @Test fun renamePatterns() {
         val l = listOf(e("IMG_0012.JPG"), e("사진 a.tar.gz"), e("폴더", dir = true))

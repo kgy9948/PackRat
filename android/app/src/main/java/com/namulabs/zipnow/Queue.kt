@@ -55,12 +55,12 @@ object Queue {
     val asking get() = jobs.firstOrNull { it.ask != null }
 
     fun init(ctx: Context) {
-        app = ctx.applicationContext; Swap.init(app)
+        app = ctx.applicationContext; Swap.init(app); com.namulabs.zipnow.core.Leftover.init(java.io.File(app.filesDir, "leftover"))
         parallel = app.getSharedPreferences("zipnow", Context.MODE_PRIVATE).getInt("queue.parallel", 1).coerceIn(1, 3)
         scope.launch {
             // 지난번에 끝나지 못한 작업: 쓰다 만 임시 파일을 치우고, 이어 할지 묻는다
             val l = withContext(Dispatchers.IO) {
-                Swap.recover()
+                Swap.recover(); com.namulabs.zipnow.core.Leftover.sweep { Places.find(it) }
                 Journal.pending(dir) { Places.find(it) }.mapNotNull { (id, s) ->
                     Journal(dir, id).parts().forEach { k -> runCatching { Places.find(k)?.let { p -> if (p.name.startsWith(Guard.PART) && !Transfer.isNetPart(p.name) && p.exists()) p.fs.delete(p.path) } } }
                     if (s == null) { Journal.forget(dir, id); null } else s

@@ -15,6 +15,7 @@ import com.namulabs.zipnow.core.Exists
 import com.namulabs.zipnow.core.Fatal
 import com.namulabs.zipnow.core.Fs
 import com.namulabs.zipnow.core.Guard
+import com.namulabs.zipnow.core.Leftover
 import com.namulabs.zipnow.core.LocalFs
 import com.namulabs.zipnow.core.Packed
 import com.namulabs.zipnow.core.Paths2
@@ -101,7 +102,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
         val partName = Guard.PART + "zip-" + System.nanoTime().toString(36)
         val local = box.fs === LocalFs
         val out = if (local) File((dir / partName).path) else File(ctx.cacheDir, "zn-$partName")
-        val part = dir / partName
+        val part = dir / partName; Leftover.begin(part)
         try {
             val expect = when {
                 info.fmt == Fmt.ZIP && info.encrypted -> zipLocked(out, add, remove, rename, ctl)
@@ -119,7 +120,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
             if (!box.fs.move(part.path, box.path, replace = true)) throw IOException(w("이 저장소에서는 압축 파일을 안전하게 바꿀 수 없어 그대로 두었습니다. 내부 저장소로 복사해서 고쳐 주세요", "This storage can't swap files safely, so the archive was left as it was. Copy it to internal storage to edit it"))
             info = ArchiveInfo(uri, info.name, box.stat()?.size ?: now.size, now.fmt, now.entries, now.encrypted, now.cp949, info.password, now.links)
             kids = build(info)
-        } finally { out.delete(); if (!local) runCatching { if (part.exists()) box.fs.delete(part.path) } }
+        } finally { out.delete(); if (!local) runCatching { if (part.exists()) box.fs.delete(part.path) }; Leftover.end(part) }
     }
 
     private fun gone(p: String, remove: Set<String>) = remove.any { p == it || p.startsWith("$it/") }

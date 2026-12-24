@@ -501,10 +501,12 @@ class FileDest(private val root: File) : Dest {
             }
         }
         // 임시 이름으로 쓰고 다 되면 바꾼다 → 도중에 멈추거나 압축 파일이 깨졌어도 원래 있던 파일이 남는다
-        val p = File(parent, com.namulabs.zipnow.core.Guard.PART + "x-" + System.nanoTime().toString(36)); cur = p to f
+        val p = part; cur = p to f
         return p.outputStream()
     }
     private var cur: Pair<File, File>? = null
+    /** 한 번에 하나씩 쓰므로 임시 이름은 하나면 된다 */
+    private val part by lazy { root.mkdirs(); File(root, com.namulabs.zipnow.core.Guard.PART + "x-" + System.nanoTime().toString(36)).also { com.namulabs.zipnow.core.Leftover.begin(com.namulabs.zipnow.core.VPath(com.namulabs.zipnow.core.LocalFs, it.path)) } }
     override fun end(ok: Boolean, time: Long) {
         val (p, f) = cur ?: return; cur = null
         if (!ok) { p.delete(); return }
