@@ -42,8 +42,9 @@
 - **테마**: 라이트 플러스 · 다크 플러스(색을 고르고 만들고 주고받는 팔레트)와 새 클로드 에디션 라이트 · 다크
 - **더 안전하게**: 압축을 풀다 멈추거나 압축 파일이 깨져 있어도 덮어쓰려던 원래 파일이 남습니다. 압축 파일 안으로 옮길 때는 새 압축 파일을 끝까지 확인한 뒤에만 원본을 지웁니다. tar 를 고쳐도 권한과 링크가 그대로입니다. 푼 파일은 원래 날짜를 지킵니다
 - **ZIP 암호**: 새로 만들 때는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (어디서나 열리도록). 이미 있는 압축 파일은 한글 암호도 그대로 열리고, 어느 프로그램에서 만들었는지 알아서 맞춥니다
-- **고침**: PC 판과 함께 나온 새 버전을 앱이 찾지 못하던 것, 정리하는 중에 앱이 멈출 수 있던 것, 고르지 않은 줄이 고른 것으로 세어지던 것
+- **고침**: PC 판과 함께 나온 새 버전을 앱이 찾지 못하던 것, 정리하는 중에 앱이 멈출 수 있던 것, 고르지 않은 줄이 고른 것으로 세어지던 것, 긴 창의 아래 단추가 자판이나 화면 아래 막대에 가리던 것
 - **실험실로 옮김** (기본 꺼짐): Shizuku · 루트로 Android/data 보기, 두 폴더를 양쪽으로 맞추기. 새로 들어온 것: SNCNow 찾기 · NOW 연결
+- **크기**: 클라우드 엔진이 들어 있어 앱이 약 20MB 로 커졌습니다. 엔진은 64비트 ARM 기기(요즘 폰 대부분)에만 들어가고, 다른 기기에서는 클라우드만 빼고 모두 됩니다. 클라우드를 쓸 때만 켜집니다
 
 ---
 - **Servers**: SFTP, FTP(S), WebDAV (Nextcloud) and SMB (PC and NAS shares, being tested) open like folders. New servers show their key fingerprint, and a changed key raises a warning. SNCNow's server list can be imported
@@ -55,8 +56,9 @@
 - **Themes**: Light Plus and Dark Plus (palettes you can pick, make and share) and the new Claude Edition light and dark
 - **Safer**: if extraction stops or the archive is damaged, the file it was going to replace stays. Moving into an archive deletes the originals only after the new archive has been read back in full. Editing a tar keeps permissions and links. Extracted files keep their dates
 - **ZIP passwords**: new ones take English letters, digits and symbols only, so they open anywhere. Existing archives still open with Korean and other passwords, whichever program made them
-- **Fixed**: the app missing new versions released together with the PC app, a possible crash while cleaning up, and an unselected row being counted as selected
+- **Fixed**: the app missing new versions released together with the PC app, a possible crash while cleaning up, an unselected row being counted as selected, and the buttons of long windows hiding behind the keyboard or the navigation bar
 - **Moved to Labs** (off by default): Android/data through Shizuku or root, and two-way folder sync. New there: finding SNCNow and its NOW link
+- **Size**: the cloud engine makes the app about 20 MB. It is only for 64-bit ARM devices (almost all current phones); on others everything except clouds works. It runs only while you use a cloud
 
 ## 1.9.0 (2026-12-24, 베타 · beta) — Android: 두 창 커맨더와 공간 정리 · two-pane commander and storage clean-up
 > Android 앱만 바뀐 사전 릴리스입니다. PC 판은 1.8.0 이 최신입니다. · A pre-release for the Android app only; the latest PC version is still 1.8.0.
