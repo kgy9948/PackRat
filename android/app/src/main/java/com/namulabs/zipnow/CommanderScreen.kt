@@ -240,7 +240,7 @@ private fun JobStrip() {
     Column(Modifier.fillMaxWidth().clickable { Cmd.dlg = Dlg.Queue }.background(p.surface2).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (j.live) j.spec.title else t("다 하지 못한 것이 있습니다: ", "Not everything went through: ") + j.spec.title, Modifier.weight(1f), fontSize = 13.sp, color = if (j.live) p.text else p.bad, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (!j.live) t("보기", "Show") else if (j.paused) t("멈춤", "Paused") else (j.fraction?.let { "${(it * 100).toInt()}%" } ?: "") + (if (j.speed > 0) " · " + sizeText(j.speed) + "/s" else "") + if (live.size > 1) " · +${live.size - 1}" else "", fontSize = 12.sp, color = p.sub)
+            Text(if (!j.live) t("보기", "Show") else if (j.paused) t("멈춤", "Paused") else if (j.phase == com.namulabs.zipnow.core.Transfer.lostText()) t("다시 잇는 중", "Reconnecting") else (j.fraction?.let { "${(it * 100).toInt()}%" } ?: "") + (if (j.speed > 0) " · " + sizeText(j.speed) + "/s" else "") + if (live.size > 1) " · +${live.size - 1}" else "", fontSize = 12.sp, color = p.sub)
         }
         if (j.live) Bar(if (j.paused) j.fraction ?: 0f else j.fraction)
     }

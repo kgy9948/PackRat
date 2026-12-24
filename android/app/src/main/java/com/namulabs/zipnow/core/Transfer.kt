@@ -239,7 +239,7 @@ class Transfer(private val spec: JobSpec, private val host: JobHost, private val
                         if (!lost(x)) { if (from == 0L || again) throw x; again = true; at = 0; continue }      // 이어 쓰기를 못 하는 서버: 처음부터 다시
                         if (ctl.bytes.get() - base > from + (1 shl 20)) tries = 0      // 그사이 나아갔으면 처음부터 다시 센다
                         if (++tries > WAITS.size) { keep = !whole; throw x }
-                        ctl.phase = w("연결이 끊겨 다시 잇는 중", "Connection lost, reconnecting")
+                        ctl.phase = lostText()
                         val until = System.nanoTime() + WAITS[tries - 1] * 1_000_000_000L * waitScale / 100
                         while (System.nanoTime() < until) { ctl.check(); Thread.sleep(50) }
                         ctl.phase = label
@@ -447,6 +447,7 @@ class Transfer(private val spec: JobSpec, private val host: JobHost, private val
     companion object {
         fun partName(id: String, dst: VPath) = Guard.PART + id + "-" + java.lang.Long.toHexString(CRC32().apply { update(dst.path.toByteArray()) }.value)
         /** 끊겼을 때 다시 잇기까지 기다리는 초. 시험에서는 waitScale(%) 로 줄인다 */
+        fun lostText() = w("연결이 끊겨 다시 잇는 중", "Connection lost, reconnecting")
         private val WAITS = longArrayOf(1, 3, 8, 15, 30)
         @Volatile var waitScale = 100L
         private fun crc(s: String) = java.lang.Long.toHexString(CRC32().apply { update(s.toByteArray()) }.value)
