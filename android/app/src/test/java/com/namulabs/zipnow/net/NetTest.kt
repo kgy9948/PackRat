@@ -17,7 +17,7 @@ import java.util.Random
 import java.util.concurrent.ConcurrentHashMap
 
 /** 끊어지는 서버 흉내. cut = 이만큼 주고받을 때마다 연결이 끊긴다 */
-private class Shaky(val files: ConcurrentHashMap<String, ByteArray>, val cut: () -> Long, val resume: Boolean = true) : Remote {
+private class Shaky(val files: ConcurrentHashMap<String, ByteArray>, val cut: () -> Long, val resume: Boolean = true, val refuse: Boolean = false) : Remote {
     override val home = "/"; override var alive = true; override val canResumeUpload = resume
     private var left = cut()
     private fun use(n: Int) { left -= n; if (left < 0) { alive = false; throw SocketException("Connection reset") } }
@@ -26,6 +26,7 @@ private class Shaky(val files: ConcurrentHashMap<String, ByteArray>, val cut: ()
     override fun stat(path: String): RItem? { use(1); val f = files[path]; return if (f != null) RItem(RPath.name(path), false, f.size.toLong(), 1_000_000) else if ("$path/" in dirs()) RItem(RPath.name(path), true, 0, 1) else null }
     override fun download(path: String, dst: OutputStream, offset: Long, p: Progress) { val f = files[path] ?: throw Remotes.notFound(); var i = offset.toInt(); while (i < f.size) { val n = minOf(65536, f.size - i); use(n); dst.write(f, i, n); i += n; if (!p.add(n.toLong())) throw Cancelled() } }
     override fun upload(src: InputStream, path: String, offset: Long, total: Long, mtime: Long, p: Progress) {
+        if (offset > 0 && refuse) throw java.io.IOException("Illegal seek")
         if (offset > 0) { var l = offset; while (l > 0) l -= src.skip(l) }
         val b = ByteArray(65536); files[path] = files[path]?.copyOf(offset.toInt()) ?: ByteArray(0)
         while (true) { val n = src.read(b); if (n < 0) break; use(n); files[path] = files[path]!! + b.copyOf(n) }
@@ -68,6 +69,14 @@ class NetTest {
         // 있는 파일 위에 옮기기: 원본은 끝난 뒤에만 사라진다
         copy(down, VPath(fs, "/a.bin"), JobKind.MOVE).let { assertEquals(it.errors.toString(), 1, it.files) }
         assertFalse(File(root, "a.bin").exists()); assertArrayEquals(big, files["/a.bin"])
+    }
+    /** 이어 쓰기를 못 하는 서버: 끊긴 뒤 처음부터 다시 올린다 */
+    @Test fun startsOverWhenAppendFails() {
+        val big = rnd(6_000_000); val files = ConcurrentHashMap<String, ByteArray>().apply { put("/d/", ByteArray(0)) }; val n = java.util.concurrent.atomic.AtomicInteger()
+        val fs = RemoteFs("net:x", { root }, { false }) { val k = n.incrementAndGet(); Shaky(files, { if (k == 1) 2_500_000L else 50_000_000L }, refuse = true) }
+        File(root, "a.bin").writeBytes(big)
+        copy(VPath(LocalFs, lp(File(root, "a.bin"))), VPath(fs, "/d/b.bin")).let { assertEquals(it.errors.toString(), 1, it.files) }
+        assertArrayEquals(big, files["/d/b.bin"]); assertTrue(n.get() > 1); assertTrue(files.keys.none { Guard.PART in it })
     }
     /** 앱이 꺼졌다 켜진 뒤: 쓰다 만 것이 맞으면 거기서부터, 원본이 달라졌으면 처음부터 */
     @Test fun resumesAfterRestart() {

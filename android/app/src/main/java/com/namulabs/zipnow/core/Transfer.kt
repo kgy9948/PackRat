@@ -229,20 +229,21 @@ class Transfer(private val spec: JobSpec, private val host: JobHost, private val
             val base = ctl.bytes.get()
             if (!dst.fs.direct(src, part, e, ctl) && !src.fs.direct(src, part, e, ctl)) {
                 var at = if (whole || !spec.resumed) 0L else resumeAt(src, part, e)
-                var tries = 0; val label = ctl.phase
+                var tries = 0; var again = false; val label = ctl.phase
                 while (true) {
                     ctl.bytes.set(base + at)
                     val from = at
                     try { stream(src, e, part, at); break }
                     catch (x: IOException) {
-                        if (x is Cancelled || x is Fatal || full(x) || !lost(x)) throw x
+                        if (x is Cancelled || x is Fatal || full(x)) throw x
+                        if (!lost(x)) { if (from == 0L || again) throw x; again = true; at = 0; continue }      // 이어 쓰기를 못 하는 서버: 처음부터 다시
                         if (ctl.bytes.get() - base > from + (1 shl 20)) tries = 0      // 그사이 나아갔으면 처음부터 다시 센다
                         if (++tries > WAITS.size) { keep = !whole; throw x }
                         ctl.phase = w("연결이 끊겨 다시 잇는 중", "Connection lost, reconnecting")
                         val until = System.nanoTime() + WAITS[tries - 1] * 1_000_000_000L * waitScale / 100
                         while (System.nanoTime() < until) { ctl.check(); Thread.sleep(50) }
                         ctl.phase = label
-                        at = if (whole) 0 else runCatching { part.stat()?.size }.getOrNull()?.takeIf { it in 1..maxOf(0, e.size) } ?: 0
+                        at = if (whole || again) 0 else runCatching { part.stat()?.size }.getOrNull()?.takeIf { it in 1..maxOf(0, e.size) } ?: 0
                     }
                 }
             }
