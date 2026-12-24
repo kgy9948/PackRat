@@ -76,7 +76,7 @@ class ShellFs(override val key: String, private val start: (String) -> Process) 
     private fun must(cmd: String, what: String) { val (c, o) = run(cmd); if (c != 0) throw IOException(what + o.trim().takeIf { it.isNotEmpty() }?.let { " (" + it.take(160) + ")" }.orEmpty()) }
 
     override fun list(path: String): List<Ent> {
-        val (c, o) = run("find ${q(path)}/ -mindepth 1 -maxdepth 1 -exec stat -c '%f %s %Y %n' {} +")
+        val (c, o) = run("cd ${q(path)} && find . -mindepth 1 -maxdepth 1 -exec stat -c '%f %s %Y %n' {} +")
         val l = parse(o)
         if (l.isEmpty() && c != 0) throw IOException(w("폴더를 읽을 수 없습니다: ", "Can't read folder: ") + path + o.trim().takeIf { it.isNotEmpty() }?.let { " (" + it.take(160) + ")" }.orEmpty())
         return l

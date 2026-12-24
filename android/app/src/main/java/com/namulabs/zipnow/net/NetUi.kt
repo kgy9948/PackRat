@@ -301,8 +301,8 @@ private fun ServerSheet(s: NetUi.S.Server, close: () -> Unit) {
             }
             Input(site.name, { site = site.copy(name = it) }, label = t("보일 이름 (비우면 주소)", "Name to show (blank = address)"))
             OnOff(t("읽기 전용", "Read-only"), t("이 서버에는 올리거나 지우지 못하게 합니다", "Blocks uploading, renaming and deleting on this server"), site.readOnly) { site = site.copy(readOnly = it) }
-            err?.let { Hint(it, LocalPal.current.bad) }
         }
+        err?.let { Hint(it, LocalPal.current.bad) }      // 굴러가는 칸 밖: 자판이 떠 있어도 보이게
         SheetButtons {
             QuietButton(t("취소", "Cancel"), enabled = !checking) { close() }
             if (err != null) SubButton(t("그래도 저장", "Save anyway"), enabled = !checking) { save(built()) }
@@ -347,7 +347,6 @@ private fun CloudSheet(act: MainActivity, s: NetUi.S.CloudForm, close: () -> Uni
     Sheet(close) {
         SheetTitle(if (s.old == null) t("$title 더하기", "Add $title") else t("$title 다시 로그인", "Sign in to $title again"), NetUi.cloudIcon(s.type))
         SheetBody {
-            err?.let { Body(it, color = p.bad) }
             if (fields == null && err == null) Waiting()
             if (login == true) {
                 Hint(t("로그인은 브라우저에서만 합니다. ZipNow 는 비밀번호를 보지 않고, 받은 허용 표는 이 기기 안에 암호화해 둡니다.", "You sign in only in your browser. ZipNow never sees your password; the access token is stored encrypted on this device."))
@@ -368,6 +367,7 @@ private fun CloudSheet(act: MainActivity, s: NetUi.S.CloudForm, close: () -> Uni
             Input(name, { name = it }, label = t("보일 이름", "Name to show"))
             OnOff(t("읽기 전용", "Read-only"), t("이 클라우드에는 올리거나 지우지 못하게 합니다", "Blocks uploading, renaming and deleting on this cloud"), ro) { ro = it }
         }
+        err?.let { Hint(it, p.bad) }
         SheetButtons {
             QuietButton(t("뒤로", "Back")) { NetUi.sheet = if (s.old == null) NetUi.S.Add else NetUi.S.Manage("cloud:" + s.old.id) }
             val miss = fields.orEmpty().any { it.required && !it.advanced && it.fits(v["provider"] ?: "") && v[it.name].isNullOrBlank() && it.def.isEmpty() } || login == true && own && (v["client_id"].isNullOrBlank() || v["client_secret"].isNullOrBlank())
