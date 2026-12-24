@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -280,11 +282,19 @@ internal fun Modifier.marked(on: Boolean, cursor: Boolean = false, src: MutableI
 @Composable
 internal fun Sheet(onDismiss: () -> Unit, dismissable: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPal.current
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(dismissOnBackPress = dismissable, dismissOnClickOutside = dismissable, usePlatformDefaultWidth = false)) {
+    val out by rememberUpdatedState(onDismiss)
+    // 창을 화면 가득 펴고 막대 · 자판 자리를 직접 비운다 (내용 크기 창은 긴 내용일 때 아래 단추가 막대나 자판에 가렸다)
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(dismissOnBackPress = dismissable, dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val win = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window; val low = wide() == Wide.COMPACT
-        SideEffect { win?.setGravity(if (low) android.view.Gravity.BOTTOM else android.view.Gravity.CENTER) }
-        Surface(Modifier.padding(if (low) 10.dp else 16.dp).widthIn(max = 560.dp).fillMaxWidth().imePadding(), shape = RoundedCornerShape(if (p.paper) 14.dp else minOf(22, p.radius + 6).dp), color = p.surface, contentColor = p.text, border = if (p.paper) BorderStroke(1.dp, p.border) else null) {
-            Column(Modifier.padding(20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        SideEffect { win?.run {
+            // Compose 는 화면 크기로 재는데, Android 15 부터 그 크기에 막대 자리가 들어 있다. 창도 막대 아래까지 펴야 맞는다 (그 전에는 둘 다 막대를 뺀 크기)
+            if (android.os.Build.VERSION.SDK_INT >= 35 && attributes.fitInsetsTypes != 0) attributes = attributes.apply { fitInsetsTypes = 0 }
+            setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT)
+        } }
+        Box(Modifier.fillMaxSize().pointerInput(dismissable) { if (dismissable) detectTapGestures { out() } }.windowInsetsPadding(WindowInsets.safeDrawing).padding(if (low) 10.dp else 16.dp), contentAlignment = if (low) Alignment.BottomCenter else Alignment.Center) {
+            Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, shape = RoundedCornerShape(if (p.paper) 14.dp else minOf(22, p.radius + 6).dp), color = p.surface, contentColor = p.text, border = if (p.paper) BorderStroke(1.dp, p.border) else null) {
+                Column(Modifier.padding(20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+            }
         }
     }
 }

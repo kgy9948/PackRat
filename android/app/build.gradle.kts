@@ -54,7 +54,7 @@ android {
     val engine = ((findProperty("abis") as String?) ?: "arm64-v8a").split(",")
     listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64").filter { it !in engine }.forEach { packaging.jniLibs.excludes += "lib/$it/librclone.so" }
     // 엔진은 실행 파일이라 설치할 때 풀려 있어야 한다
-    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/librclone.so" }; resources { excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES", "META-INF/versions/9/module-info.class") } }
+    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/librclone.so" }; resources { excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES", "META-INF/versions/9/module-info.class", "org/bouncycastle/pqc/crypto/picnic/*", "org/bouncycastle/x509/*.properties") } }
 }
 
 dependencies {

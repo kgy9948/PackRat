@@ -102,7 +102,8 @@ object Cloud {
                 r = rc.call("config/update", JSONObject().put("name", id).put("parameters", JSONObject()).put("opt", JSONObject(opt.toString()).put("continue", true).put("state", r.getString("State")).put("result", a)), 120)
             }
             runCatching { rc.call("fscache/clear") }
-            rc.call("operations/list", JSONObject().put("fs", "$id:").put("remote", ""), 60)
+            val look = { rc.call("operations/list", JSONObject().put("fs", "$id:").put("remote", ""), 60) }
+            try { look() } catch (e: java.io.FileNotFoundException) { if (type != "crypt") throw e; rc.call("operations/mkdir", JSONObject().put("fs", "$id:").put("remote", ""), 60); look() }      // 암호화할 폴더가 아직 없으면 만든다
         } catch (e: Throwable) { if (old == null) runCatching { rc.call("config/delete", JSONObject().put("name", id)) }; throw e }
         val a = Acct(id, type, name.ifBlank { newName(type) }, readOnly, params["client_id"]?.isNotBlank() ?: (old?.ownId == true))
         if (old == null) { accts += a; save() } else update(a)

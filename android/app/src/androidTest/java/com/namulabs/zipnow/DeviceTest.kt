@@ -69,6 +69,15 @@ class DeviceTest {
         f("src/a.txt", "AAA"); f("top.txt", "top"); pack("in.zip", Fmt.ZIP, null); File(dir, "src/in.zip").writeBytes(File(dir, "in.zip").readBytes()); val out = pack("out.zip", Fmt.ZIP, null)
         val a = Places.openArc(out, null); val b = Places.openArc(VPath(a, "/src/in.zip"), null); assertFalse(b.writable); assertEquals("AAA", read(VPath(b, "/src/a.txt")))
     }
+    /** 12만 개 검사 속도 (-e big 1 일 때만). 앱 자기 폴더라 저장소의 FUSE 는 거치지 않는다 */
+    @Test fun bigScan() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("big") != null)
+        val d = File(ctx.getExternalFilesDir(null), "many").apply { deleteRecursively() }; val t0 = System.nanoTime()
+        for (i in 0 until 1200) { val k = File(d, "d${i / 100}/s$i").apply { mkdirs() }; for (n in 0 until 100) File(k, "file $n.dat").createNewFile() }
+        val t1 = System.nanoTime(); val tr = Scanner.scan(VPath(LocalFs, d.path), Ctl()); val t2 = System.nanoTime(); assertEquals(120_000, tr.count)
+        Scanner.large(tr, 1); Scanner.unused(tr, 0, 1); Scanner.empty(tr); val t3 = System.nanoTime(); val rt = Runtime.getRuntime()
+        android.util.Log.i("ZNTEST", "bigScan make ${(t1 - t0) / 1_000_000} ms, scan ${(t2 - t1) / 1_000_000} ms, lists ${(t3 - t2) / 1_000_000} ms, heap ${(rt.totalMemory() - rt.freeMemory()) shr 20} MB"); d.deleteRecursively()
+    }
     @Test fun shell() {
         val sh = ShellFs("sh:test") { Runtime.getRuntime().exec(arrayOf("sh", "-c", it)) }; val sd = File(ctx.cacheDir, "sh").apply { deleteRecursively(); mkdirs() }; val r = VPath(sh, sd.path)      // 앱이 띄운 sh 는 저장소를 못 보므로 앱 폴더에서
         File(sd, "s/d").mkdirs(); File(sd, "s/it's \$x `q`.txt").writeText("hello"); File(sd, "s/b.bin").writeText("z".repeat(3_000_000))

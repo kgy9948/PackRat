@@ -126,7 +126,7 @@ class NetTest {
         val r = Transfer(JobSpec("d", JobKind.DELETE, listOf(JobItem(VPath(fs, "/옮긴 폴더"), null))), host, Ctl()).run(); assertTrue(r.errors.toString(), r.errors.isEmpty())
         assertTrue(fs.list("/").none { it.name == "옮긴 폴더" })
     }
-    /** ZN_SMB = 공유 pub 가 있는 시험용 SMB 서버의 포트 (impacket SimpleSMBServer, u / p w) */
+    /** ZN_SMB = 공유 pub 가 있는 시험용 SMB 서버의 포트 (smbtest, u / p w) */
     @Test fun smb() { val port = System.getenv("ZN_SMB")?.toIntOrNull(); assumeTrue(port != null); roundTrip(RemoteFs("net:t", { root }, { false }) { Remotes.connect(Site(proto = "smb", host = "127.0.0.1", port = port!!, user = "u", passEnc = "p w", path = "pub")) }) }
     private fun server(proto: String, port: Int) = RemoteFs("net:t", { root }, { false }) { Remotes.connect(Site(proto = proto, host = "127.0.0.1", port = port, user = "u", passEnc = "p w")) }
     @Test fun sftp() = serve("sftp") { roundTrip(server("sftp", it)) }

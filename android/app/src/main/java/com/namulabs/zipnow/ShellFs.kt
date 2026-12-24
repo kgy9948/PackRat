@@ -78,7 +78,7 @@ class ShellFs(override val key: String, private val start: (String) -> Process) 
     override fun list(path: String): List<Ent> {
         val (c, o) = run("find ${q(path)}/ -mindepth 1 -maxdepth 1 -exec stat -c '%f %s %Y %n' {} +")
         val l = parse(o)
-        if (l.isEmpty() && c != 0) throw IOException(w("폴더를 읽을 수 없습니다: ", "Can't read folder: ") + path)
+        if (l.isEmpty() && c != 0) throw IOException(w("폴더를 읽을 수 없습니다: ", "Can't read folder: ") + path + o.trim().takeIf { it.isNotEmpty() }?.let { " (" + it.take(160) + ")" }.orEmpty())
         return l
     }
     override fun stat(path: String): Ent? { val (c, o) = run("stat -c '%f %s %Y %n' ${q(path)}"); return if (c != 0) null else parse(o).firstOrNull() }

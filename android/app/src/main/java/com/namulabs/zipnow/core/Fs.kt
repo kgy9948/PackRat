@@ -25,7 +25,10 @@ import java.util.concurrent.Future
 
 /** 글: 앱이 언어를 정해 준다 (시험에서는 한국어) */
 object Say { @Volatile var ko: () -> Boolean = { true } }
-fun w(ko: String, en: String) = if (Say.ko()) ko else en
+fun w(ko: String, en: String) = if (Say.ko()) ko else one(en)
+private val ONE = Regex("""(?<![\d.,])1 (file|folder|archive|item|part|job|set|app|difference|link|place|photo|name|problem)s\b""")
+/** 영어에서 하나일 때 "1 files" 가 아니라 "1 file" */
+fun one(en: String) = if ("1 " in en) ONE.replace(en, "1 $1") else en
 
 /** 사용자가 멈춤 (라이브러리 안에서도 흘러나가도록 IOException) */
 class Cancelled : IOException("cancelled")

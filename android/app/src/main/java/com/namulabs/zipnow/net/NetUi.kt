@@ -283,7 +283,7 @@ private fun ServerSheet(s: NetUi.S.Server, close: () -> Unit) {
     fun built() = site.copy(port = port.toIntOrNull() ?: 0, host = site.host.trim(), user = site.user.trim(), passEnc = if (pw.isNotEmpty()) Crypto.encrypt(pw) else site.passEnc)
     fun save(b: Site) { Sites.save(b); Net.changed("net:" + b.id); close() }
     Sheet(close, !checking) {
-        SheetTitle(if (s.new) t("${Site.short(site.proto)} 서버 더하기", "Add a ${Site.short(site.proto)} server") else t("서버 고치기", "Edit server"), NetUi.serverIcon(site.proto))
+        SheetTitle(if (s.new) t("${Site.short(site.proto)} 서버 더하기", "Add ${if (site.proto.startsWith("dav") || site.proto == "now") "a" else "an"} ${Site.short(site.proto)} server") else t("서버 고치기", "Edit server"), NetUi.serverIcon(site.proto))
         SheetBody {
             if (group.isNotEmpty()) Chips(group.map { it to Site.label(it) }, site.proto) { site = site.copy(proto = it) }
             if (site.proto == "ftp" || site.proto == "dav") Hint(t("암호화되지 않습니다. 집 안 네트워크에서만 쓰세요.", "Not encrypted. Use it only on your home network."), LocalPal.current.warn)

@@ -8,6 +8,7 @@ class LogicTest {
     private fun e(n: String, t: Long = 1_700_000_000_000, dir: Boolean = false, size: Long = 1) = Ent(n, dir, if (dir) -1 else size, t)
     private fun names(l: List<RenameRow>) = l.map { it.new }
 
+    @Test fun oneThing() { assertEquals("1 folder · 1 file", one("1 folders · 1 files")); assertEquals("11 files, 1,1 files, 21 items", one("11 files, 1,1 files, 21 items")); assertEquals("Made 1 part", one("Made 1 parts")) }
     @Test fun renamePatterns() {
         val l = listOf(e("IMG_0012.JPG"), e("사진 a.tar.gz"), e("폴더", dir = true))
         assertEquals(listOf("trip-008.JPG", "trip-010.tar.gz", "trip-012"), names(MultiRename.preview(l, RenameRule("trip-[C]", start = 8, step = 2, digits = 3), "p", emptySet())))

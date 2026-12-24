@@ -37,7 +37,7 @@ class App : Application() {
 }
 
 /** 한국어 · English: 설정의 언어 (자동 = 폰 언어를 따름) */
-fun t(ko: String, en: String) = if (isKo()) ko else en
+fun t(ko: String, en: String) = if (isKo()) ko else com.namulabs.zipnow.core.one(en)
 fun isKo() = when (Prefs.lang) { "ko" -> true; "en" -> false; else -> Locale.getDefault().language == "ko" }
 
 const val SITE = "https://kgy9948.github.io/ZipNow/"
