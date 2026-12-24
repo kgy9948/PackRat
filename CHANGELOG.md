@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.11.0 (2026-12-25) — 새 이름 PackRat · New name: PackRat
+- **ZipNow 의 이름이 PackRat 으로 바뀌었습니다.** 설정과 기록은 그대로 이어집니다. 옛 명령 `zipnow` 도 계속 쓸 수 있습니다
+- 아이콘 · 시작 애니메이션 · 강조 색을 새로 만들었습니다
+- **업데이트한 뒤 다시 켜기** (설정 › 업데이트): 업데이트가 끝나면 쓰던 상태로 다시 켤지 고릅니다 (PC · Android)
+- 기본 앱으로 골라 둔 압축 파일은 그대로 PackRat 이 엽니다. 탐색기 메뉴 · 보내기 · 연결 프로그램에는 새 이름으로 나옵니다
+- Android 는 1.10.0 입니다. 진행 알림의 아이콘도 새로 그렸습니다
+
+---
+- **ZipNow is now PackRat.** Your settings and history carry over, and the old `zipnow` command keeps working
+- New icon, start animation and accent colour
+- **Reopen after an update** (Settings › Updates): choose whether the app comes back the way it was (PC and Android)
+- Archive types you had set to open with this app keep doing so. The Explorer menu, Send to and Open with show the new name
+- Android is 1.10.0, with a redrawn progress notification icon
+
 ## 1.10.1 (2026-12-24) — 압축 파일 암호 · Archive passwords
 - **새로 거는 암호는 영어 · 숫자 · 특수문자만**: 한글이 든 암호는 프로그램과 기기마다 다르게 저장되어 다른 곳에서 열리지 않을 수 있었습니다. 이제 압축할 때 그런 글자는 들어가지 않습니다 (띄어쓰기 · " · \ 도). 이미 있는 압축 파일을 열 때는 전처럼 아무 글자나 쓸 수 있습니다
 

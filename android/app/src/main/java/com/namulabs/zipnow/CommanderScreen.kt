@@ -183,7 +183,7 @@ private var moreOpen by mutableStateOf(false)
 private var viewOpen by mutableStateOf(false)
 
 @Composable
-private fun NoAccess(act: MainActivity) = Page(t("파일", "Files"), t("아직 볼 수 있는 저장소가 없습니다.", "No storage is open to ZipNow yet."), { Ui.back() }) {
+private fun NoAccess(act: MainActivity) = Page(t("파일", "Files"), t("아직 볼 수 있는 저장소가 없습니다.", "No storage is open to PackRat yet."), { Ui.back() }) {
     BackHandler { Ui.back() }
     Section(t("먼저 저장소를 열어 주세요", "Open a storage first"), t("두 창에서 파일을 보고 옮기려면 접근할 권한이 필요합니다. 파일은 폰 밖으로 나가지 않습니다.", "Browsing and moving files needs access. Your files never leave the phone.")) {
         Storage.vols.forEach { v -> VolCard(v) { if (!Cmd.openVol(v)) Ui.volAsk = v } }

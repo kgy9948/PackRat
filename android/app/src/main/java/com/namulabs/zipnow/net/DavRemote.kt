@@ -115,7 +115,7 @@ class DavRemote private constructor(private val http: OkHttpClient, private val 
     }
 
     private fun req(method: String, path: String, body: RequestBody? = null, vararg headers: Pair<String, String>): Request {
-        val b = Request.Builder().url(url(path)).method(method, body).header("User-Agent", "ZipNow-Android/" + BuildConfig.VERSION_NAME)
+        val b = Request.Builder().url(url(path)).method(method, body).header("User-Agent", "PackRat-Android/" + BuildConfig.VERSION_NAME)
         auth?.let { b.header("Authorization", it) }
         headers.forEach { b.header(it.first, it.second) }
         return b.build()

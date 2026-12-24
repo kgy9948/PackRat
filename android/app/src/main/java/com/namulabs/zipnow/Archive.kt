@@ -309,8 +309,8 @@ fun list(ctx: Context, uri: Uri, password: String?, prog: Prog): ArchiveInfo {
 internal fun org.apache.commons.compress.archivers.tar.TarArchiveEntry.odd() = !isDirectory && (!isFile || isSymbolicLink || isCharacterDevice || isBlockDevice || isFIFO)
 
 private fun rar5() = Unsupported(t(
-    "RAR5 형식은 아직 풀 수 없습니다 (RAR4 까지 지원). PC 의 ZipNow 나 7-Zip 으로 풀어 주세요.",
-    "RAR5 archives aren't supported yet (RAR4 only). Please extract it with ZipNow on a PC or 7-Zip."))
+    "RAR5 형식은 아직 풀 수 없습니다 (RAR4 까지 지원). PC 의 PackRat 이나 7-Zip 으로 풀어 주세요.",
+    "RAR5 archives aren't supported yet (RAR4 only). Please extract it with PackRat on a PC or 7-Zip."))
 
 /* ───────────── 읽기 (풀기 · 검사 공용) ───────────── */
 

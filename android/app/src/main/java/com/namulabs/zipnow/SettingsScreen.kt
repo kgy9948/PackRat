@@ -131,7 +131,7 @@ internal fun FileSettings() {
 
 @Composable
 private fun BinSettings() {
-    Section(t("지우기", "Deleting"), t("지운 파일은 저장소마다 있는 ZipNow 휴지통에 들어갑니다. 공간은 휴지통을 비워야 생깁니다.", "Deleted files go to ZipNow's bin on the same storage. Space is freed when the bin is emptied.")) {
+    Section(t("지우기", "Deleting"), t("지운 파일은 저장소마다 있는 PackRat 휴지통에 들어갑니다. 공간은 휴지통을 비워야 생깁니다.", "Deleted files go to PackRat's bin on the same storage. Space is freed when the bin is emptied.")) {
         OnOff(t("지울 때 휴지통으로", "Delete to the bin"), t("끄면 바로 완전히 지웁니다. 공간 정리는 끄더라도 늘 휴지통을 거칩니다", "Off: deletes for good right away. Clean up always uses the bin anyway"), Cmd.useBin) { Cmd.useBin = it; Cmd.save() }
         Hint(t("휴지통 자동 비우기", "Empty old items automatically"))
         Chips(listOf(7, 30, 90, 0).map { it.toString() to if (it == 0) t("안 함", "Never") else t("${it}일 뒤", "After $it days") }, Cmd.binDays.toString()) { Cmd.binDays = it.toInt(); Cmd.save() }
@@ -150,8 +150,8 @@ private fun ZipSettings() {
 @Composable
 private fun AccessSettings(act: MainActivity) {
     val p = LocalPal.current; val ctx = LocalContext.current
-    Section(t("저장소 접근", "Storage access"), if (Storage.allAccess) t("허용됨. 내부 저장소 · SD 카드 · USB 를 모두 볼 수 있습니다.", "Allowed. Internal storage, SD cards and USB drives are all open to ZipNow.")
-            else t("허용 안 됨. 저장소마다 고른 폴더 하나씩만 볼 수 있습니다.", "Not allowed. ZipNow sees only the folder you pick on each storage.")) {
+    Section(t("저장소 접근", "Storage access"), if (Storage.allAccess) t("허용됨. 내부 저장소 · SD 카드 · USB 를 모두 볼 수 있습니다.", "Allowed. Internal storage, SD cards and USB drives are all open to PackRat.")
+            else t("허용 안 됨. 저장소마다 고른 폴더 하나씩만 볼 수 있습니다.", "Not allowed. PackRat sees only the folder you pick on each storage.")) {
         SubButton(if (Storage.allAccess) t("권한 설정 열기", "Open permission settings") else if (Build.VERSION.SDK_INT >= 30) t("모든 파일 접근 허용", "Allow All files access") else t("저장소 권한 허용", "Allow storage access")) { act.askAllAccess(null) }
     }
     Section(t("더한 폴더", "Added folders"), t("클라우드 · 다른 앱이 내주는 폴더를 파일 화면에 더합니다.", "Adds folders offered by cloud and other apps to Files.")) {
@@ -161,8 +161,8 @@ private fun AccessSettings(act: MainActivity) {
     if (!Labs.on("shell")) return
     @Suppress("UNUSED_VARIABLE") val tick = Priv.tick
     val st = Priv.shizuku(ctx)
-    Section(t("Android/data 보기", "Seeing Android/data"), t("Android 11부터 앱 전용 폴더(Android/data · obb)는 앱이 볼 수 없습니다. 폰에 Shizuku 가 켜져 있으면 그 권한으로 봅니다.", "Since Android 11 apps can't see Android/data and obb. If Shizuku runs on this phone, ZipNow can use it.")) {
-        Body(when (st) { Priv.St.READY -> t("Shizuku 를 쓸 수 있습니다", "Shizuku is ready"); Priv.St.ASK -> t("Shizuku 가 켜져 있습니다. ZipNow 를 허용해 주세요", "Shizuku is running. Allow ZipNow"); Priv.St.STOPPED -> t("Shizuku 가 꺼져 있습니다. 앱에서 '시작' 을 눌러 주세요", "Shizuku is off. Tap Start in its app"); Priv.St.NONE -> t("Shizuku 가 없습니다", "Shizuku isn't installed") })
+    Section(t("Android/data 보기", "Seeing Android/data"), t("Android 11부터 앱 전용 폴더(Android/data · obb)는 앱이 볼 수 없습니다. 폰에 Shizuku 가 켜져 있으면 그 권한으로 봅니다.", "Since Android 11 apps can't see Android/data and obb. If Shizuku runs on this phone, PackRat can use it.")) {
+        Body(when (st) { Priv.St.READY -> t("Shizuku 를 쓸 수 있습니다", "Shizuku is ready"); Priv.St.ASK -> t("Shizuku 가 켜져 있습니다. PackRat 을 허용해 주세요", "Shizuku is running. Allow PackRat"); Priv.St.STOPPED -> t("Shizuku 가 꺼져 있습니다. 앱에서 '시작' 을 눌러 주세요", "Shizuku is off. Tap Start in its app"); Priv.St.NONE -> t("Shizuku 가 없습니다", "Shizuku isn't installed") })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SubButton(when (st) { Priv.St.READY -> t("Android/data 열기", "Open Android/data"); Priv.St.ASK -> t("허용하기", "Allow"); Priv.St.STOPPED -> t("Shizuku 열기", "Open Shizuku"); Priv.St.NONE -> t("Shizuku 사이트", "Shizuku website") }) { Priv.withShizuku(ctx) { openData(Places.shizuku) } }
             if (Priv.hasSu) SubButton(t("루트로 열기", "Open as root")) { Queue.scope.launch { if (withContext(Dispatchers.IO) { runCatching { Places.root.stat("/data")?.dir }.getOrNull() } == true) openData(Places.root) else Toast.makeText(ctx, t("루트 권한을 받지 못했습니다", "Root access wasn't granted"), Toast.LENGTH_SHORT).show() } }
@@ -208,12 +208,12 @@ private fun AboutSettings() {
     var report by remember { mutableStateOf(false) }
     fun open(url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     Section(t("정보", "About")) {
-        Body("ZipNow ${BuildConfig.VERSION_NAME}" + if (BuildConfig.BETA) t(" 베타", " beta") else "", bold = true)
+        Body("PackRat ${BuildConfig.VERSION_NAME}" + if (BuildConfig.BETA) t(" 베타", " beta") else "", bold = true)
         Hint(t("압축 · 풀기, 두 창 파일 관리, 공간 정리. ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar 만들기, RAR(4) 까지 풀기", "Archiver, two-pane file commander and storage cleaner. Creates ZIP · 7z · tar.gz · tar.xz · tar.bz2 · tar, extracts up to RAR (v4)"))
         Hint("NAMU.LABS · MIT License")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SubButton(t("버그 리포트", "Bug report"), icon = Icons.Outlined.BugReport) { report = true }
-            SubButton(t("이메일", "Email")) { open("mailto:$MAIL?subject=" + Uri.encode("[ZipNow Android ${BuildConfig.VERSION_NAME}]")) }
+            SubButton(t("이메일", "Email")) { open("mailto:$MAIL?subject=" + Uri.encode("[PackRat Android ${BuildConfig.VERSION_NAME}]")) }
             SubButton("X") { open(X_URL) }
             SubButton(t("후원", "Support")) { open(DONATE) }
             SubButton(t("웹사이트", "Website")) { open(SITE) }
@@ -226,7 +226,7 @@ private fun AboutSettings() {
         var what by remember { mutableStateOf("") }
         Sheet(onDismiss = { report = false }) {
             SheetTitle(t("버그 리포트", "Bug report"), Icons.Outlined.BugReport)
-            Hint(t("앱 안의 짧은 기록을 파일 이름 · 경로를 가린 채 ZIP 으로 만들어 메일 쓰기 화면에 붙입니다. 보내기 전에 직접 볼 수 있습니다.", "Packs ZipNow's short log into a ZIP, with file names and paths masked, and attaches it to an email draft. You can check it before sending."))
+            Hint(t("앱 안의 짧은 기록을 파일 이름 · 경로를 가린 채 ZIP 으로 만들어 메일 쓰기 화면에 붙입니다. 보내기 전에 직접 볼 수 있습니다.", "Packs PackRat's short log into a ZIP, with file names and paths masked, and attaches it to an email draft. You can check it before sending."))
             Input(what, { what = it }, hint = t("무엇을 하다가 어떤 문제가 생겼나요?", "What were you doing, and what went wrong?"), single = false, modifier = Modifier.heightIn(min = 96.dp))
             SelectionContainerText(Log.device(ctx))
             SheetButtons { QuietButton(t("취소", "Cancel")) { report = false }; MainButton(t("메일 쓰기", "Write the email")) { report = false; Log.report(ctx, what) } }

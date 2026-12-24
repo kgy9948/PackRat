@@ -162,11 +162,11 @@ internal fun SysAnimDialog(onDismiss: () -> Unit, onOk: () -> Unit) {
             Text(t("바꾸는 값 (Settings.Global)", "Values changed (Settings.Global)"), fontWeight = FontWeight.SemiBold, color = p.text, fontSize = 14.sp)
             SysAnim.KEYS.forEach { k -> Text("• $k: ${cur[k] ?: t("(없음 = 1)", "(unset = 1)")} → ${SysAnim.VALUE}", fontSize = 12.sp, color = p.sub) }
             Text(t("생길 수 있는 문제", "Possible problems"), fontWeight = FontWeight.SemiBold, color = p.text, fontSize = 14.sp)
-            Text(t("• ZipNow 만이 아니라 폰 전체(다른 앱 · 홈 화면)의 애니메이션이 빨라집니다.\n• 일부 앱의 전환 효과가 어색하거나 끊겨 보일 수 있습니다.\n• 개발자 옵션의 같은 값과 겹칩니다 — 켜 둔 동안 거기서 바꾸면, 끌 때 켜기 전 값으로 돌아갑니다.",
-                   "• Animations get faster for the whole phone (other apps, home screen), not just ZipNow.\n• Some apps' transitions may look abrupt or choppy.\n• It shares these values with Developer options — if you change them there while this is on, turning it off goes back to the values from before."), fontSize = 12.sp, color = p.sub)
+            Text(t("• PackRat 만이 아니라 폰 전체(다른 앱 · 홈 화면)의 애니메이션이 빨라집니다.\n• 일부 앱의 전환 효과가 어색하거나 끊겨 보일 수 있습니다.\n• 개발자 옵션의 같은 값과 겹칩니다 — 켜 둔 동안 거기서 바꾸면, 끌 때 켜기 전 값으로 돌아갑니다.",
+                   "• Animations get faster for the whole phone (other apps, home screen), not just PackRat.\n• Some apps' transitions may look abrupt or choppy.\n• It shares these values with Developer options — if you change them there while this is on, turning it off goes back to the values from before."), fontSize = 12.sp, color = p.sub)
             Text(t("되돌리는 법", "How to undo"), fontWeight = FontWeight.SemiBold, color = p.text, fontSize = 14.sp)
-            Text(t("• 이 스위치를 끄거나 설정 › 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다.\n• ZipNow 를 지우거나 데이터를 지우기 전에 먼저 끄세요. 이미 지웠다면 개발자 옵션 › 창 애니메이션 배율 · 전환 애니메이션 배율 · Animator 길이 배율을 1x 로 돌리면 됩니다.",
-                   "• Turn this switch off, or Settings › Labs › Undo all → the saved original values come back exactly.\n• Turn it off before uninstalling ZipNow or clearing its data. If you already did, set Developer options › Window / Transition / Animator duration scale back to 1x."), fontSize = 12.sp, color = p.sub)
+            Text(t("• 이 스위치를 끄거나 설정 › 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다.\n• PackRat 을 지우거나 데이터를 지우기 전에 먼저 끄세요. 이미 지웠다면 개발자 옵션 › 창 애니메이션 배율 · 전환 애니메이션 배율 · Animator 길이 배율을 1x 로 돌리면 됩니다.",
+                   "• Turn this switch off, or Settings › Labs › Undo all → the saved original values come back exactly.\n• Turn it off before uninstalling PackRat or clearing its data. If you already did, set Developer options › Window / Transition / Animator duration scale back to 1x."), fontSize = 12.sp, color = p.sub)
             if (!can) {
                 Text(t("필요한 권한", "Permission needed"), fontWeight = FontWeight.SemiBold, color = p.bad, fontSize = 14.sp)
                 Text(t("이 기능은 WRITE_SECURE_SETTINGS 권한이 있어야 합니다. 폰에서는 줄 수 없고, USB 디버깅을 켠 뒤 PC 에서 한 번만 아래 명령을 실행하세요:",

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ZipNow · Windows 11 기본 오른쪽 클릭 메뉴용 앱 신원 패키지 (sparse). 파일은 설치 폴더(외부 위치)에 있고, 이 패키지는 메뉴 등록만 한다.
+<!-- PackRat · Windows 11 기본 오른쪽 클릭 메뉴용 앱 신원 패키지 (sparse). 파일은 설치 폴더(외부 위치)에 있고, 이 패키지는 메뉴 등록만 한다.
      {VER} · {DLL} 은 pack.ps1 이 채움 -->
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -11,7 +11,7 @@
   IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap">
   <Identity Name="NAMU.LABS.ZipNow.Shell" Publisher="CN=NAMU.LABS ZipNow" Version="{VER}" ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>ZipNow</DisplayName>
+    <DisplayName>PackRat</DisplayName>
     <PublisherDisplayName>NAMU.LABS</PublisherDisplayName>
     <Logo>logo.png</Logo>
     <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
@@ -23,8 +23,8 @@
     <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
   <Applications>
-    <Application Id="ZipNow" Executable="ZipNow.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
-      <uap:VisualElements AppListEntry="none" DisplayName="ZipNow" Description="ZipNow" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
+    <Application Id="ZipNow" Executable="PackRat.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements AppListEntry="none" DisplayName="PackRat" Description="PackRat" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
       <Extensions>
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
           <desktop4:FileExplorerContextMenus>
@@ -48,7 +48,7 @@
         </desktop4:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:SurrogateServer DisplayName="ZipNow Shell">
+            <com:SurrogateServer DisplayName="PackRat Shell">
               <com:Class Id="70451b29-b140-452e-a853-f2c9bbd5470a" Path="{DLL}" ThreadingModel="STA" />
               <com:Class Id="927ec991-6337-48a1-b5ca-ec97df8ba3e4" Path="{DLL}" ThreadingModel="STA" />
             </com:SurrogateServer>

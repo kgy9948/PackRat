@@ -40,8 +40,8 @@ class App : Application() {
 fun t(ko: String, en: String) = if (isKo()) ko else com.namulabs.zipnow.core.one(en)
 fun isKo() = when (Prefs.lang) { "ko" -> true; "en" -> false; else -> Locale.getDefault().language == "ko" }
 
-const val SITE = "https://kgy9948.github.io/ZipNow/"
-const val GITHUB = "https://github.com/kgy9948/ZipNow"
+const val SITE = "https://kgy9948.github.io/PackRat/"
+const val GITHUB = "https://github.com/kgy9948/PackRat"
 const val MAIL = "kgy9948@naver.com"
 const val X_URL = "https://x.com/daenamu_Labs"
 const val DONATE = "https://kgy9948.github.io/#support"
@@ -77,8 +77,8 @@ object Prefs {
 
     /** 테마는 Now 앱 공통 코드(com.namulabs.theme)가 맡는다. 예전 값(system · light · dark · simple-*)은 처음 한 번 옮겨 온다 */
     private fun initTheme(ctx: Context) {
-        NowThemes.init(ctx, Look.simple(false, 0xD42F64, sub = 0x5F6472, marker = 0xFBDCE6, good = 0x2A8A3C, warn = 0x9A6500, danger = 0xC92A20),
-            Look.simple(true, 0xF2628F, onAccent = 0x2A0412, sub = 0xA2A4B1, marker = 0x4A2432, danger = 0xFF7A74), old = p.getString("theme", null)) { isKo() }
+        NowThemes.init(ctx, Look.simple(false, 0x1F5BD8, sub = 0x5F6472, marker = 0xD9E4FA, good = 0x2A8A3C, warn = 0x9A6500, danger = 0xC92A20),
+            Look.simple(true, 0x6993EA, onAccent = 0x101114, sub = 0xA2A4B1, marker = 0x26365C, danger = 0xFF7A74), old = p.getString("theme", null)) { isKo() }
         for ((k, dark) in listOf("theme.light" to false, "theme.dark" to true)) p.getString(k, null)?.let { NowThemes.chooseSide(dark, ThemeIds.canon(it)); p.edit().remove(k).apply() }
     }
     fun saveFormat(v: Fmt) { format = v; p.edit().putString("format", v.name).apply() }

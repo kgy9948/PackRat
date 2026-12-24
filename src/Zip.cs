@@ -258,7 +258,7 @@ namespace ZipNow
             var res = new OpResult { Output = path };
             var old = List(path);
             if (old.Any(e => e.Encrypted)) throw new IOException(NowKit.I18n.T("암호가 걸린 ZIP 은 고칠 수 없습니다."));
-            if (!CanNative(old)) throw new IOException(NowKit.I18n.T("이 ZIP 은 ZipNow 가 고칠 수 없는 압축 방식을 씁니다."));
+            if (!CanNative(old)) throw new IOException(NowKit.I18n.T("이 ZIP 은 PackRat 이 고칠 수 없는 압축 방식을 씁니다."));
             folder = (folder ?? "").Replace('\\', '/').Trim('/');
             string pre = folder.Length > 0 ? folder + "/" : "";
             string dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));

@@ -23,7 +23,7 @@ namespace ZipNow
         {
             Kit.Meta = new AppMeta
             {
-                Name = "ZipNow", Repo = "kgy9948/ZipNow", Brand = Color.FromArgb(0xE8, 0x3E, 0x74),
+                Name = "PackRat", OldNames = new[] { "ZipNow" }, Repo = "kgy9948/PackRat", Brand = Color.FromArgb(0x1F, 0x5B, 0xD8), BrandDark = Color.FromArgb(0x69, 0x93, 0xEA),
                 DescKo = "가볍고 빠른 압축 · 풀기", DescEn = "Light, fast archiver",
                 UpdateKo = "열어 둔 압축 파일 창이 닫힙니다. 탐색기 우클릭 메뉴도 새 버전으로 함께 바뀝니다.",
                 UpdateEn = "The open archive window will close. The Explorer right-click menu is updated too.",
@@ -118,7 +118,7 @@ namespace ZipNow
                     case "formats": return Formats();
                     case "shell": return ShellCmd(a, "shell");
                     case "assoc": return ShellCmd(a, "assoc");
-                    case "version": Cli.Out("ZipNow " + Kit.Version); return 0;
+                    case "version": Cli.Out("PackRat " + Kit.Version); return 0;
                     case "help": case "-h": case "--help": case "/?": Help(); return 0;
                     default: Cli.Err(I18n.F("알 수 없는 명령: {0}", cmd)); Help(); return 2;
                 }
@@ -143,13 +143,13 @@ namespace ZipNow
 
         static void Help()
         {
-            Cli.Out("ZipNow " + Kit.Version + " — " + I18n.T("가볍고 빠른 압축 · 풀기"));
+            Cli.Out("PackRat " + Kit.Version + " — " + I18n.T("가볍고 빠른 압축 · 풀기"));
             Cli.Out("");
-            Cli.Out(I18n.T("사용법: zipnow <명령> [옵션] [--json] [-q] [-y]"));
+            Cli.Out(I18n.T("사용법: packrat <명령> [옵션] [--json] [-q] [-y]"));
             Cli.Out("");
             foreach (var (u, d) in new[] {
                 ("a <압축 파일> <파일|폴더>... [--store|--fast|--max|-l 0-9] [-p 암호] [-t 코어 수] [-x 패턴]... [--verify]", "만들기 — 확장자로 형식 결정: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar · -x 는 뺄 이름 (* ? 사용, 여러 번)"),
-                ("cv <압축 파일> <새 압축 파일> [-p 암호] [--fast|--max|-l 0-9] [--verify]", "형식 바꾸기 — 예: zipnow cv 받은파일.rar 받은파일.zip (원본은 그대로)"),
+                ("cv <압축 파일> <새 압축 파일> [-p 암호] [--fast|--max|-l 0-9] [--verify]", "형식 바꾸기 — 예: packrat cv 받은파일.rar 받은파일.zip (원본은 그대로)"),
                 ("x <압축 파일> [-o 폴더] [--here|--folder] [-y|--skip|--rename] [-p 암호] [-t 코어 수] [항목...]", "풀기 — 기본은 똑똑하게 (맨 위 항목이 여럿이면 새 폴더)"),
                 ("l <압축 파일>", "목록"),
                 ("u <압축 파일.zip> <파일|폴더>... [--in 폴더] [--store|--fast]", "ZIP 에 넣기 (같은 이름은 바꿈, 나머지는 다시 압축하지 않음)"),
@@ -188,7 +188,7 @@ namespace ZipNow
         {
             string folder = Cli.Opt(a, "--in"), th = Cli.Opt(a, "-t");
             var level = Cli.Flag(a, "--store") ? Level.Store : Cli.Flag(a, "--fast") ? Level.Fast : Level.Normal;
-            if (a.Count < 2) { Cli.Err(delete ? I18n.T("ZIP 과 지울 항목을 주세요. 예: zipnow d 백업.zip 임시/로그.txt") : I18n.T("ZIP 과 넣을 파일을 주세요. 예: zipnow u 백업.zip 새문서.docx")); return 2; }
+            if (a.Count < 2) { Cli.Err(delete ? I18n.T("ZIP 과 지울 항목을 주세요. 예: packrat d 백업.zip 임시/로그.txt") : I18n.T("ZIP 과 넣을 파일을 주세요. 예: packrat u 백업.zip 새문서.docx")); return 2; }
             string zip = Path.GetFullPath(a[0]);
             if (!File.Exists(zip) || !Zip.IsZip(zip)) { Cli.Err(I18n.F("ZIP 파일이 아닙니다: {0}", a[0])); return 2; }
             List<string> inputs = null, remove = null;
@@ -219,7 +219,7 @@ namespace ZipNow
             bool verify = Cli.Flag(a, "--verify");
             var pats = new List<string>(); for (string x; (x = Cli.Opt(a, "-x")) != null;) pats.Add(x);
             var excl = Excl.Parse(pats);
-            if (a.Count < 2) { Cli.Err(I18n.T("압축 파일 이름과 넣을 파일을 주세요. 예: zipnow a 백업.zip 문서 사진")); return 2; }
+            if (a.Count < 2) { Cli.Err(I18n.T("압축 파일 이름과 넣을 파일을 주세요. 예: packrat a 백업.zip 문서 사진")); return 2; }
             string output = Path.GetFullPath(a[0]);
             var inputs = a.Skip(1).Select(Path.GetFullPath).ToList();
             var missing = inputs.Where(p => !File.Exists(p) && !Directory.Exists(p)).ToList();
@@ -243,7 +243,7 @@ namespace ZipNow
             int level = Cli.Flag(a, "--store") ? 0 : Cli.Flag(a, "--fast") ? 1 : Cli.Flag(a, "--max") ? 9 : lv != null ? Math.Max(0, Math.Min(9, int.Parse(lv))) : 5;
             bool verify = Cli.Flag(a, "--verify");
             if (th != null) Zip.ThreadOverride = int.Parse(th);
-            if (a.Count < 2) { Cli.Err(I18n.T("바꿀 압축 파일과 새 이름을 주세요. 예: zipnow cv 받은파일.rar 받은파일.zip")); return 2; }
+            if (a.Count < 2) { Cli.Err(I18n.T("바꿀 압축 파일과 새 이름을 주세요. 예: packrat cv 받은파일.rar 받은파일.zip")); return 2; }
             string src = Path.GetFullPath(a[0]), output = Path.GetFullPath(a[1]);
             if (!File.Exists(src)) { Cli.Err(I18n.F("찾을 수 없음: {0}", src)); return 2; }
             if (string.Equals(src, output, StringComparison.OrdinalIgnoreCase)) { Cli.Err(I18n.T("새 압축 파일 이름이 원본과 같습니다.")); return 2; }

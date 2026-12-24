@@ -222,7 +222,7 @@ private fun AddSheet(act: MainActivity, close: () -> Unit) {
         SheetTitle(t("서버 · 클라우드 더하기", "Add a server or cloud"), Icons.Outlined.AddLink)
         SheetBody {
             found?.takeIf { it.isNotEmpty() }?.let { l ->
-                SectionTitle(t("가까이 있는 SNCNow", "SNCNow nearby"))
+                SectionTitle(t("가까이 있는 SyncPier", "SyncPier nearby"))
                 l.forEach { f -> val o = f.options().sortedBy { if (it.first == "now") 0 else 1 }.firstOrNull() ?: return@forEach
                     Pickable(if (f.isAndroid) Icons.Outlined.PhoneAndroid else Icons.Outlined.Computer, f.name, f.address + " · " + f.options().joinToString(" · ") { Site.short(it.first) }) { NetUi.sheet = NetUi.S.Server(Site(name = f.name, proto = o.first, host = f.address, port = if (o.second == Site.defaultPort(o.first)) 0 else o.second), true) } }
             }
@@ -231,7 +231,7 @@ private fun AddSheet(act: MainActivity, close: () -> Unit) {
             Pickable(Icons.Outlined.Dns, "SFTP", t("리눅스 서버 · SSH 가 되는 기기", "Linux servers and anything with SSH")) { server("sftp") }
             Pickable(Icons.Outlined.Dns, "FTP · FTPS", null) { server("ftp") }
             Pickable(Icons.Outlined.Language, "WebDAV · Nextcloud", null) { server("davs") }
-            if (Labs.on("now")) Pickable(Icons.Outlined.Bolt, t("SNCNow (NOW 고속 연결)", "SNCNow (NOW fast link)"), null) { server("now") }
+            if (Labs.on("now")) Pickable(Icons.Outlined.Bolt, t("SyncPier (NOW 고속 연결)", "SyncPier (NOW fast link)"), null) { server("now") }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { SectionTitle(t("클라우드", "Clouds")); Text(t("시험 중", "in testing"), Modifier.clip(RoundedCornerShape(6.dp)).background(LocalPal.current.marker).padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 11.sp, color = LocalPal.current.text) }
             if (!Cloud.available) Hint(t("이 기기(32비트)에서는 클라우드 엔진이 돌아가지 않아 서버만 더할 수 있습니다.", "The cloud engine doesn't run on this 32-bit device, so only servers can be added."))
             else {
@@ -239,7 +239,7 @@ private fun AddSheet(act: MainActivity, close: () -> Unit) {
                 Pickable(Icons.Outlined.MoreHoriz, t("다른 클라우드 모두 보기", "All other clouds"), t("rclone 이 아는 40가지쯤", "About 40 kinds that rclone knows")) { NetUi.sheet = NetUi.S.More }
             }
             SectionTitle(t("가져오기", "Import"))
-            Pickable(Icons.Outlined.UploadFile, t("SNCNow 의 서버 목록 (sites.json)", "Server list from SNCNow (sites.json)"), t("비밀번호는 옮겨지지 않습니다", "Passwords are not included")) { runCatching { file.launch(arrayOf("*/*")) } }
+            Pickable(Icons.Outlined.UploadFile, t("SyncPier 의 서버 목록 (sites.json)", "Server list from SNCNow (sites.json)"), t("비밀번호는 옮겨지지 않습니다", "Passwords are not included")) { runCatching { file.launch(arrayOf("*/*")) } }
         }
         SheetButtons { QuietButton(t("닫기", "Close"), onClick = close) }
     }
@@ -349,7 +349,7 @@ private fun CloudSheet(act: MainActivity, s: NetUi.S.CloudForm, close: () -> Uni
         SheetBody {
             if (fields == null && err == null) Waiting()
             if (login == true) {
-                Hint(t("로그인은 브라우저에서만 합니다. ZipNow 는 비밀번호를 보지 않고, 받은 허용 표는 이 기기 안에 암호화해 둡니다.", "You sign in only in your browser. ZipNow never sees your password; the access token is stored encrypted on this device."))
+                Hint(t("로그인은 브라우저에서만 합니다. PackRat 은 비밀번호를 보지 않고, 받은 허용 표는 이 기기 안에 암호화해 둡니다.", "You sign in only in your browser. PackRat never sees your password; the access token is stored encrypted on this device."))
                 if (s.type == "drive") Hint(t("Google 은 앱마다 자기 '클라이언트 ID' 를 쓰도록 바꾸고 있습니다. 한 번 만들면 계속 쓸 수 있습니다 (무료).", "Google now wants every user of this engine to have their own 'client ID'. You make it once and keep it (free)."), p.warn)
                 OnOff(t("내 클라이언트 ID 쓰기", "Use my own client ID"), t("남들과 나눠 쓰지 않아 느려지거나 막히지 않습니다", "Not shared with others, so it isn't slowed down or blocked"), own) { own = it }
                 if (own) {
@@ -389,7 +389,7 @@ private fun FieldInput(f: Field, v: MutableMap<String, String>) {
             f.name == "remote" || f.name == "upstreams" -> {
                 Hint(fieldName(f.name)); val cur = v[f.name] ?: ""
                 Cloud.accts.filter { it.type != "crypt" || f.name == "upstreams" }.let { l -> if (f.name == "remote") {
-                    val id = cur.substringBefore(':'); Chips(l.map { it.id to it.name }, id) { v[f.name] = it + ":" + cur.substringAfter(':', "ZipNow-crypt") }
+                    val id = cur.substringBefore(':'); Chips(l.map { it.id to it.name }, id) { v[f.name] = it + ":" + cur.substringAfter(':', "PackRat-crypt") }
                     if (id.isNotEmpty()) Input(cur.substringAfter(':'), { v[f.name] = id + ":" + it.trimStart('/') }, label = t("그 안의 폴더", "Folder in it"))
                 } else l.forEach { a -> val on = cur.split(' ').any { it == a.id + ":" }; CheckLine(a.name, on) { x -> v[f.name] = (cur.split(' ').filter { it.isNotEmpty() && it != a.id + ":" } + if (x) listOf(a.id + ":") else emptyList()).joinToString(" ") } } }
             }

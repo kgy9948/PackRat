@@ -24,7 +24,7 @@ object Guard {
             ?: return w("시스템 폴더는 건드리지 않습니다", "System folders are off limits")
         if (rel.isEmpty()) return w("저장소 전체는 지우거나 옮길 수 없습니다", "A whole storage can't be deleted or moved")
         if (!p.fs.key.startsWith("saf:") && rel.lowercase() in ANDROID) return w("Android 시스템 폴더는 지우거나 옮길 수 없습니다", "Android system folders can't be deleted or moved")
-        if (rel.equals(TRASH, true)) return w("ZipNow 휴지통은 휴지통 화면에서 비우세요", "Empty ZipNow's bin from its own screen")
+        if (rel.equals(TRASH, true)) return w("PackRat 휴지통은 휴지통 화면에서 비우세요", "Empty PackRat's bin from its own screen")
         return null
     }
 

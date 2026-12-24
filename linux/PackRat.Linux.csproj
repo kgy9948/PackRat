@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- 리눅스 판 (x64 · arm64). 화면은 linux/, 엔진 · 명령줄은 ../src 와 같은 파일. 만들기: bash NowKit/Linux/build.sh ZipNow -->
-  <PropertyGroup><NowApp>ZipNow</NowApp><NowCmd>zipnow</NowCmd><NowWin>../ZipNow.csproj</NowWin><NowNotices>THIRD-PARTY.txt</NowNotices></PropertyGroup>
+  <!-- 리눅스 판 (x64 · arm64). 화면은 linux/, 엔진 · 명령줄은 ../src 와 같은 파일. 만들기: bash NowKit/Linux/build.sh PackRat -->
+  <PropertyGroup><NowApp>PackRat</NowApp><NowCmd>packrat</NowCmd><NowWin>../PackRat.csproj</NowWin><NowNotices>THIRD-PARTY.txt</NowNotices></PropertyGroup>
   <Import Project="Kit/NowKit.props" />
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

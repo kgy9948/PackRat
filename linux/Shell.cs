@@ -17,7 +17,7 @@ namespace ZipNow
         {
             var l = new List<FmItem>
             {
-                new() { Id = "compress", Text = "ZipNow 로 압축", Args = new[] { "--compress" } }, new() { Id = "smart", Text = "알아서 압축 해제", Args = new[] { "--extract-smart" }, Only = true }, new() { Id = "here", Text = "압축 해제 (여기에)", Args = new[] { "--extract-here" }, Only = true }, new() { Id = "folder", Text = "파일 이름 폴더로 압축 해제", Args = new[] { "--extract-folder" }, Only = true },
+                new() { Id = "compress", Text = "PackRat 으로 압축", Args = new[] { "--compress" } }, new() { Id = "smart", Text = "알아서 압축 해제", Args = new[] { "--extract-smart" }, Only = true }, new() { Id = "here", Text = "압축 해제 (여기에)", Args = new[] { "--extract-here" }, Only = true }, new() { Id = "folder", Text = "파일 이름 폴더로 압축 해제", Args = new[] { "--extract-folder" }, Only = true },
                 new() { Id = "smartdel", Text = "알아서 압축 해제 후 삭제", Args = new[] { "--extract-smart-del" }, Only = true, Main = false },
             };
             foreach (var (ext, name) in Tar.Formats()) l.Add(new FmItem { Id = "to" + ext.Replace(".", ""), Text = I18n.F("{0} 로 바꾸기", name), Args = new[] { "--convert-" + ext.TrimStart('.') }, Only = true, Main = false }); return l;
@@ -53,10 +53,10 @@ namespace ZipNow
         public sealed class Lab { public string Id, Name, Desc; public bool Risky; }
         public static readonly Lab[] All =
         {
-            new() { Id = "watch", Name = "받은 압축 파일 자동으로 풀기", Risky = true, Desc = "ZipNow 창이 열려 있는 동안 고른 폴더(기본: 다운로드)에 새로 생긴 압축 파일을 풀기 설정대로 바로 풉니다." },
+            new() { Id = "watch", Name = "받은 압축 파일 자동으로 풀기", Risky = true, Desc = "PackRat 창이 열려 있는 동안 고른 폴더(기본: 다운로드)에 새로 생긴 압축 파일을 풀기 설정대로 바로 풉니다." },
             new() { Id = "sniff", Name = "내용을 보고 저장만 하기", Desc = "ZIP 을 만들 때 파일 앞부분을 시험 삼아 압축해 보고, 거의 줄지 않는 파일(확장자로는 모르는 동영상 · 암호화된 파일 등)은 저장만 해서 더 빠르게 만듭니다." },
             new() { Id = "nested", Name = "안에 든 압축 파일도 풀기", Desc = "압축 파일을 모두 푼 뒤, 거기서 나온 압축 파일(최대 20개)도 각각 새 폴더에 한 번 더 풉니다." },
-            new() { Id = "paste", Name = "Ctrl+V 로 바로 압축", Desc = "파일 관리자에서 복사한 파일 · 폴더를 ZipNow 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다)." },
+            new() { Id = "paste", Name = "Ctrl+V 로 바로 압축", Desc = "파일 관리자에서 복사한 파일 · 폴더를 PackRat 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다)." },
             new() { Id = "quiet", Name = "뒤에서 조용히 작업", Desc = "압축 · 풀기 · 변환을 가장 낮은 CPU · 디스크 우선순위로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다." },
         };
         public static bool On(string id) => Kit.GetBool("lab." + id, false); public static void Set(string id, bool on) => Kit.Set("lab." + id, on ? true : null);

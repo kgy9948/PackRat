@@ -51,8 +51,8 @@ class PlacesProvider : DocumentsProvider() {
         if (Net.shown) {
             fun add(key: String, title: String, sub: String, ro: Boolean) = c.newRow().add(Root.COLUMN_ROOT_ID, key).add(Root.COLUMN_DOCUMENT_ID, "$key|/").add(Root.COLUMN_TITLE, title).add(Root.COLUMN_SUMMARY, sub).add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
                 .add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_IS_CHILD or (if (ro) 0 else Root.FLAG_SUPPORTS_CREATE)).add(Root.COLUMN_MIME_TYPES, "*/*")
-            Sites.all.toList().forEach { add("net:" + it.id, it.title(), "ZipNow · " + Site.short(it.proto), it.readOnly) }
-            Cloud.accts.toList().forEach { add("cloud:" + it.id, it.name, "ZipNow · " + Cloud.typeName(it.type), it.readOnly) }
+            Sites.all.toList().forEach { add("net:" + it.id, it.title(), "PackRat · " + Site.short(it.proto), it.readOnly) }
+            Cloud.accts.toList().forEach { add("cloud:" + it.id, it.name, "PackRat · " + Cloud.typeName(it.type), it.readOnly) }
         }
         return c
     }

@@ -1,9 +1,11 @@
-# ZipNow
+# PackRat
+
+(옛 이름: ZipNow · formerly ZipNow)
 
 **가볍고 빠른 압축 · 풀기 — 모든 코어를 쓰는 ZIP 엔진, 최소한의 화면, CLI.**
 **A light, fast archiver — a ZIP engine that uses every core, a minimal UI and a CLI.**
 
-**[🌐 웹사이트 · Website](https://kgy9948.github.io/ZipNow/)** · [다운로드 · Download](../../releases/latest)
+**[🌐 웹사이트 · Website](https://kgy9948.github.io/PackRat/)** · [다운로드 · Download](../../releases/latest)
 
 ## 기능
 - ZIP 자체 엔진: 파일마다 다른 코어에서 동시에 압축 · 동시에 풀기, ZIP64(4 GB 넘는 파일 · 6만 5천 개 넘는 항목), UTF-8 이름, 옛 한국어(CP949) 이름 자동 인식, CRC 검사, 이미 압축된 파일(jpg · mp4 · zip …)은 저장만
@@ -26,7 +28,7 @@
 ## 속도 (예시: 12스레드 i5-12400F, 657 MB · 파일 2,008개)
 | | 압축 | 풀기 |
 |---|---|---|
-| ZipNow | **2.7초** | 1.7초 |
+| PackRat | **2.7초** | 1.7초 |
 | Windows tar (zip) | 6.3초 | 1.2초 |
 | PowerShell Compress/Expand-Archive | 26.5초 | 18.5초 |
 
@@ -39,38 +41,38 @@ x64 · arm64, X11 (Wayland 는 XWayland). 받아서 실행 권한만 주면 되�
 
 ## CLI
 ```
-zipnow a 백업.zip 문서 사진            # 형식은 확장자로: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar
-zipnow a 소스.tar.zst src --max
-zipnow a 비밀.zip 서류 -p 암호          # AES-256
-zipnow a 소스.zip 프로젝트 -x node_modules -x "*.tmp" --verify   # 빼고 압축 · 만든 뒤 검사
-zipnow cv 받은파일.rar 받은파일.zip      # 형식 바꾸기
-zipnow x 받은파일.7z                    # 똑똑하게 풀기
-zipnow x 백업.zip -o D:\복원 -y         # 덮어쓰기
-zipnow l 백업.zip
-zipnow t 백업.zip
-zipnow u 백업.zip 새문서.docx --in 문서      # ZIP 에 넣기 (같은 이름은 바꿈)
-zipnow d 백업.zip 임시                        # ZIP 에서 지우기 (폴더면 안의 것까지)
-zipnow formats
+packrat a 백업.zip 문서 사진            # 형식은 확장자로: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar
+packrat a 소스.tar.zst src --max
+packrat a 비밀.zip 서류 -p 암호          # AES-256
+packrat a 소스.zip 프로젝트 -x node_modules -x "*.tmp" --verify   # 빼고 압축 · 만든 뒤 검사
+packrat cv 받은파일.rar 받은파일.zip      # 형식 바꾸기
+packrat x 받은파일.7z                    # 똑똑하게 풀기
+packrat x 백업.zip -o D:\복원 -y         # 덮어쓰기
+packrat l 백업.zip
+packrat t 백업.zip
+packrat u 백업.zip 새문서.docx --in 문서      # ZIP 에 넣기 (같은 이름은 바꿈)
+packrat d 백업.zip 임시                        # ZIP 에서 지우기 (폴더면 안의 것까지)
+packrat formats
 공통: --json  -q  -y   ·  -t 코어 수
 ```
 
 ## 앱 성격
-| 항목 | ZipNow |
+| 항목 | PackRat |
 |---|---|
 | 관리자 권한 | O (선택적 — 쓸 수 없는 폴더에 풀 때만) |
 | 자동 실행 | X |
-| LauncherNow 실행 버튼 | O |
-| LauncherNow 관리 · 업데이트 | O · O |
+| NowDock 실행 버튼 | O |
+| NowDock 관리 · 업데이트 | O · O |
 | 앱 자체 자동 업데이트 | O |
 | 추가 테마 · 클로드 에디션 | O · O |
 | CLI | O |
 
 ## 빌드
-.NET SDK 6 이상: `dotnet build -c Release` → `bin\Release\ZipNow.exe` (.NET Framework 4.8, 런타임 설치 불필요).
+.NET SDK 6 이상: `dotnet build -c Release` → `bin\Release\PackRat.exe` (.NET Framework 4.8, 런타임 설치 불필요).
 공용 코드 `src\Kit` 는 NowKit(NAMU.LABS 공용 UI · 업데이트 · CLI)에서 옵니다.
 
 ## English
-ZipNow is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It can convert between formats, leave out names by pattern, verify right after compressing and optionally move originals to the Recycle Bin, plus opt-in Labs features (auto-extract downloads, store-by-content, nested extraction, Ctrl+V to compress). It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. A short, skippable first-run setup wizard (also in Settings › Run setup again) walks through look, Explorer integration, updates, compression, extraction and Labs. Windows 10/11.
+PackRat is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It can convert between formats, leave out names by pattern, verify right after compressing and optionally move originals to the Recycle Bin, plus opt-in Labs features (auto-extract downloads, store-by-content, nested extraction, Ctrl+V to compress). It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. A short, skippable first-run setup wizard (also in Settings › Run setup again) walks through look, Explorer integration, updates, compression, extraction and Labs. Windows 10/11.
 
 Themes: Auto, Simple light/dark, Light Plus / Dark Plus with palettes you can make and share, and Claude Edition light/dark with its own layout.
 

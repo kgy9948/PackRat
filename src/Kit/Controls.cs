@@ -1168,7 +1168,7 @@ namespace NowKit.UI
                 {
                     // 카드 폭이 바뀌면 줄여 둔 것 · 줄 바꾼 것을 처음으로 돌리고 새로 잼
                     _fitW = Width;
-                    foreach (var p in _wrapped) if (!p.IsDisposed) { p.WrapContents = false; p.MaximumSize = Size.Empty; }
+                    foreach (var p in _wrapped) if (!p.IsDisposed) Unwrap(p);
                     _wrapped.Clear();
                     foreach (var k in _origW) if (!k.Key.IsDisposed && k.Key.Width == k.Value.set) k.Key.Width = k.Value.orig;
                     _origW.Clear();
@@ -1177,6 +1177,9 @@ namespace NowKit.UI
             }
             finally { _fitting = false; }
         }
+
+        /// <summary>한 줄로 되돌림. 크기 제한을 먼저 풀고, 부모가 새 폭으로 다시 놓게 함 (안 하면 마지막 줄이 예전 폭에 잘림)</summary>
+        static void Unwrap(FlowLayoutPanel p) { p.MaximumSize = Size.Empty; p.WrapContents = false; p.PerformLayout(); p.Parent?.PerformLayout(p, "PreferredSize"); }
 
         void FitLabels(Control parent, int x0)
         {
@@ -1209,7 +1212,7 @@ namespace NowKit.UI
                     {
                         int room = right - x - p.Margin.Right;
                         if (_wrapped.Contains(p) && p.Controls.Cast<Control>().Where(n => n.Visible).Sum(n => n.Margin.Horizontal + (n is Label || n is TInput ? Math.Min(n.Width, T.Dpi(120)) : n.Width)) <= room)
-                        { _wrapped.Remove(p); p.WrapContents = false; p.MaximumSize = Size.Empty; p.PerformLayout(); FitLabels(c, x); }   // 자리가 생기면 다시 한 줄로
+                        { _wrapped.Remove(p); Unwrap(p); FitLabels(c, x); }   // 자리가 생기면 다시 한 줄로
                         for (int k = 0; k < 2 && !p.WrapContents && p.PreferredSize.Width > room; k++) { p.PerformLayout(); FitLabels(c, x); }   // 자리가 정해진 뒤에 다시 재 봄
                         if (!p.WrapContents && room > T.Dpi(120) && p.PreferredSize.Width > room) { p.WrapContents = true; _wrapped.Add(p); }
                         if (_wrapped.Contains(p) && p.MaximumSize.Width != room) p.MaximumSize = new Size(room, 0);

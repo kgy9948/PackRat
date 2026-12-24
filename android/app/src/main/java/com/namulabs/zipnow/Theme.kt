@@ -61,8 +61,8 @@ import androidx.compose.ui.window.DialogProperties
 class Pal(val dark: Boolean, val window: Color, val surface: Color, val surface2: Color, val border: Color, val ctl: Color, val text: Color, val sub: Color, val accent: Color, val onAccent: Color, val accent2: Color,
           val marker: Color, val good: Color, val warn: Color, val bad: Color, val paper: Boolean = false, val radius: Int = 16, val gradient: Boolean = false, val btn: Int = if (paper) 10 else minOf(radius, 11), val onBad: Color = window, val dens: Float = 1f)
 private fun c(rgb: Long) = Color(0xFF000000 or rgb)
-internal val SimpleLight = Pal(false, c(0xF5F6FA), c(0xFFFFFF), c(0xEBEDF3), c(0xE3E5EC), c(0x8A90A0), c(0x15171C), c(0x5F6472), c(0xD42F64), c(0xFFFFFF), c(0x2F6FD0), c(0xFBDCE6), c(0x2A8A3C), c(0x9A6500), c(0xC92A20))
-internal val SimpleDark = Pal(true, c(0x111215), c(0x1B1C21), c(0x26282F), c(0x2E3038), c(0x767A88), c(0xECECF1), c(0xA2A4B1), c(0xF2628F), c(0x2A0412), c(0x7FB0FF), c(0x4A2432), c(0x46D17E), c(0xFFC14D), c(0xFF7A74))
+internal val SimpleLight = Pal(false, c(0xF5F6FA), c(0xFFFFFF), c(0xEBEDF3), c(0xE3E5EC), c(0x8A90A0), c(0x15171C), c(0x5F6472), c(0x1F5BD8), c(0xFFFFFF), c(0x0B7470), c(0xD9E4FA), c(0x2A8A3C), c(0x9A6500), c(0xC92A20))
+internal val SimpleDark = Pal(true, c(0x111215), c(0x1B1C21), c(0x26282F), c(0x2E3038), c(0x767A88), c(0xECECF1), c(0xA2A4B1), c(0x6993EA), c(0x101114), c(0x5CC9C1), c(0x26365C), c(0x46D17E), c(0xFFC14D), c(0xFF7A74))
 /** 공통 테마(Look) → 이 앱의 역할 색. 심플은 예전 색 그대로 */
 internal fun palOf(l: Look): Pal = if (l.simple) (if (l.dark) SimpleDark else SimpleLight)
     else Pal(l.dark, l.window, l.surface, l.surface2, l.line, l.ctl, l.text, l.sub, l.accent, l.onAccent, l.accent2, l.marker, l.good, l.warn, l.danger, l.claude, l.cardRadius.value.toInt(), l.gradient, l.btnRadius.value.toInt(), l.onDanger, l.dens)

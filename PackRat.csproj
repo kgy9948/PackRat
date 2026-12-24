@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    ZipNow : 가볍고 빠른 압축 · 풀기 (모든 코어 사용) + CLI
+    PackRat : 가볍고 빠른 압축 · 풀기 (모든 코어 사용) + CLI
     .NET Framework 4.8 (Windows 10/11 기본 내장) → 런타임 설치 없이 실행.  빌드: dotnet build -c Release
   -->
   <PropertyGroup>
@@ -8,16 +8,16 @@
     <TargetFramework>net48</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <AssemblyName>ZipNow</AssemblyName>
+    <AssemblyName>PackRat</AssemblyName>
     <RootNamespace>ZipNow</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>1.10.1</Version>
-    <Product>ZipNow</Product>
+    <Version>1.11.0</Version>
+    <Product>PackRat</Product>
     <Company>NAMU.LABS</Company>
-    <AssemblyTitle>ZipNow</AssemblyTitle>
+    <AssemblyTitle>PackRat</AssemblyTitle>
     <Description>Light, fast archiver</Description>
     <DebugType>none</DebugType>
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>

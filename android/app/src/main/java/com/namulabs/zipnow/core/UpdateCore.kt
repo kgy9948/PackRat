@@ -18,8 +18,8 @@ object UpdateCore {
         for (i in 0 until maxOf(x.size, y.size)) { val d = x.getOrElse(i) { 0 } - y.getOrElse(i) { 0 }; if (d != 0) return d > 0 }
         return false
     }
-    fun assetName(version: String) = "ZipNow-$version.apk"
-    private val APK = Regex("""ZipNow-(\d+\.\d+\.\d+)\.apk""")
+    fun assetName(version: String) = "PackRat-$version.apk"
+    private val APK = Regex("""PackRat-(\d+\.\d+\.\d+)\.apk""")
 
     /** GitHub 릴리스 하나 → Release (이 앱의 APK 가 없으면 null). 버전은 태그가 아니라 APK 이름에서: PC 판과 한 릴리스에 있어 번호가 다를 수 있다 */
     fun release(o: JSONObject): Release? {
@@ -38,7 +38,7 @@ object UpdateCore {
         val j = JSONObject(text)
         val age = now - j.optLong("generated") * 1000
         if (age > FRESH_MS || age < -FRESH_MS) return null
-        val l: JSONArray = j.optJSONObject("repos")?.optJSONArray("ZipNow") ?: return null
+        val l: JSONArray = j.optJSONObject("repos")?.optJSONArray("PackRat") ?: return null
         return best(l, betas)
     }
     /** 릴리스 목록에서 가장 새것. betas 가 꺼져 있으면 사전 릴리스는 보지 않는다 */

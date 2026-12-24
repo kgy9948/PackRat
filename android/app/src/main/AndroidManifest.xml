@@ -34,7 +34,7 @@
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@style/Theme.ZipNow"
+        android:theme="@style/Theme.PackRat"
         android:supportsRtl="true"
         android:largeHeap="true"
         android:allowBackup="false"
@@ -129,7 +129,7 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Shizuku 가 ZipNow 에 바인더를 건네는 통로 (Shizuku 가 있는 폰에서만 쓰임) -->
+        <!-- Shizuku 가 PackRat 에 바인더를 건네는 통로 (Shizuku 가 있는 폰에서만 쓰임) -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
@@ -154,5 +154,6 @@
             android:name=".WorkService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <receiver android:name=".UpdatedReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter></receiver>
     </application>
 </manifest>

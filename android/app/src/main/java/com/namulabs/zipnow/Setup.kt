@@ -86,8 +86,8 @@ private fun SetupBin() {
 @Composable
 private fun SetupLook() {
     val p = LocalPal.current
-    Text(t("ZipNow 에 오신 것을 환영합니다. 몇 가지만 정하면 바로 쓸 수 있습니다 — 아무것도 바꾸지 않고 넘어가면 지금 기본값 그대로입니다.",
-           "Welcome to ZipNow. Pick a few things and you're ready — if you change nothing, the current defaults stay as they are."), fontSize = 14.sp, color = p.text)
+    Text(t("PackRat 에 오신 것을 환영합니다. 몇 가지만 정하면 바로 쓸 수 있습니다 — 아무것도 바꾸지 않고 넘어가면 지금 기본값 그대로입니다.",
+           "Welcome to PackRat. Pick a few things and you're ready — if you change nothing, the current defaults stay as they are."), fontSize = 14.sp, color = p.text)
     Section(null) {
         SectionTitle(t("테마", "Theme"))
         ThemeSettings()
@@ -104,23 +104,23 @@ private fun SetupAccess(act: MainActivity) {
     val p = LocalPal.current
     val ctx = LocalContext.current
     @Suppress("UNUSED_VARIABLE") val tick = Setup.tick
-    Text(t("두 창으로 내부 저장소 · SD 카드 · USB(OTG)의 파일을 옮기고, 그 자리에서 압축 · 풀기를 하고, 공간을 차지하는 파일을 찾으려면 저장소 접근 권한이 필요합니다. ZipNow 는 파일을 어디로도 보내지 않습니다.",
-           "To move files between two panes across internal storage, SD cards and USB drives, compress or extract in place, and find what fills your storage, ZipNow needs storage access. ZipNow never sends your files anywhere."), fontSize = 14.sp, color = p.text)
+    Text(t("두 창으로 내부 저장소 · SD 카드 · USB(OTG)의 파일을 옮기고, 그 자리에서 압축 · 풀기를 하고, 공간을 차지하는 파일을 찾으려면 저장소 접근 권한이 필요합니다. PackRat 은 파일을 어디로도 보내지 않습니다.",
+           "To move files between two panes across internal storage, SD cards and USB drives, compress or extract in place, and find what fills your storage, PackRat needs storage access. PackRat never sends your files anywhere."), fontSize = 14.sp, color = p.text)
     Section(null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionTitle(if (Build.VERSION.SDK_INT >= 30) t("모든 파일 접근 (권장)", "All files access (recommended)") else t("저장소 권한 (권장)", "Storage permission (recommended)"))
             Spacer(Modifier.weight(1f))
             if (Storage.allAccess) Icon(Icons.Filled.CheckCircle, t("허용됨", "Allowed"), tint = p.good)
         }
-        Hint(t("모든 저장소를 진짜 경로로 볼 수 있습니다. 설정 화면이 열리면 ZipNow 를 켜고 돌아오세요.",
-               "Every storage becomes browsable. When the settings screen opens, turn ZipNow on and come back."))
+        Hint(t("모든 저장소를 진짜 경로로 볼 수 있습니다. 설정 화면이 열리면 PackRat 을 켜고 돌아오세요.",
+               "Every storage becomes browsable. When the settings screen opens, turn PackRat on and come back."))
         if (Storage.allAccess) Text(t("허용됨", "Allowed"), color = p.good, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
         else MainButton(if (Build.VERSION.SDK_INT >= 30) t("모든 파일 접근 허용", "Allow All files access") else t("저장소 권한 허용", "Allow storage access")) { act.askAllAccess(null) }
     }
     if (!Storage.allAccess) Section(null) {
         SectionTitle(t("또는: 저장소마다 폴더 하나만", "Or: one folder per storage"))
         Hint(t("시스템 폴더 고르기 화면에서 고른 폴더 안만 봅니다 (USB · SD 카드는 맨 위 폴더도 고를 수 있음).",
-               "ZipNow sees only inside the folder you pick in the system picker (USB drives and SD cards also allow the top folder)."))
+               "PackRat sees only inside the folder you pick in the system picker (USB drives and SD cards also allow the top folder)."))
         Storage.vols.forEach { v ->
             val ok = Storage.safTree(ctx, v.key) != null
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -48,7 +48,7 @@ class NowRemote private constructor(private val sock: SSLSocket) : Remote {
                 if (!tm.verifyHost(s.host, ssl.session)) throw RemoteException(t("서버 인증서의 이름이 주소와 다릅니다.", "The certificate name does not match the address."))
                 val r = NowRemote(ssl)
                 r.out.write(MAGIC.toByteArray(Charsets.US_ASCII))
-                val h = JSONObject().put("op", "hello").put("client", "ZipNow Android " + BuildConfig.VERSION_NAME + " (" + Build.MODEL + ")")
+                val h = JSONObject().put("op", "hello").put("client", "PackRat Android " + BuildConfig.VERSION_NAME + " (" + Build.MODEL + ")")
                     .put("user", s.user).put("pass", s.password)
                 val resp = r.call(h)
                 r.server = resp.optString("server").ifEmpty { null }

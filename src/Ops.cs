@@ -208,7 +208,7 @@ namespace ZipNow
                 if (pw == null) return null;
             }
             if (pw == "") pw = null;
-            if (arc.Encrypted && pw == null && !Dialogs.Confirm(owner, I18n.T("암호가 걸린 압축 파일입니다. 고른 형식은 ZipNow 가 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?"), "계속", "취소", true)) return null;
+            if (arc.Encrypted && pw == null && !Dialogs.Confirm(owner, I18n.T("암호가 걸린 압축 파일입니다. 고른 형식은 PackRat 이 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?"), "계속", "취소", true)) return null;
             string dir = Path.GetDirectoryName(arc.Path);
             if (!CanWrite(dir)) { Dialogs.Error(owner, I18n.F("{0} 에 쓸 수 없습니다.", dir)); return null; }
             string output = Zip.Unique(Path.Combine(dir, Archive.BaseName(arc.Path) + ext));

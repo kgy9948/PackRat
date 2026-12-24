@@ -38,14 +38,14 @@ object Log {
         .replace(Regex("""[\p{L}\p{N} _()\[\].+-]+\.(\p{L}[\p{L}\p{N}]{1,4})(?=\s|$|:|—|,|')""")) { m -> if (m.value.contains("com.") || m.value.contains("java")) m.value else "<이름>." + m.groupValues[1] }
         .replace(Regex("""\d{7,}"""), "<번호>")
 
-    fun device(ctx: Context) = "ZipNow ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}\n" +
+    fun device(ctx: Context) = "PackRat ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}\n" +
         "${ctx.resources.configuration.screenWidthDp}x${ctx.resources.configuration.screenHeightDp}dp · font ${ctx.resources.configuration.fontScale} · ${Locale.getDefault().toLanguageTag()} · allFiles=${Storage.allAccess} · vols=${Storage.vols.joinToString("/") { it.kind.name }}"
 
     /** 가린 기록 + 설정(값이 짧은 것만) ZIP → 메일 쓰기 화면 */
     fun report(ctx: Context, what: String) {
         val d = File(ctx.cacheDir, "report").apply { deleteRecursively(); mkdirs() }
-        val zip = File(d, "ZipNow-report-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip")
-        val sum = "[ZipNow ${BuildConfig.VERSION_NAME} Android]\n" + device(ctx) + "\n\n" + t("무엇을 하다가 · 어떤 문제가: ", "What happened: ") + mask(what.trim()).ifEmpty { "-" }
+        val zip = File(d, "PackRat-report-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip")
+        val sum = "[PackRat ${BuildConfig.VERSION_NAME} Android]\n" + device(ctx) + "\n\n" + t("무엇을 하다가 · 어떤 문제가: ", "What happened: ") + mask(what.trim()).ifEmpty { "-" }
         ZipOutputStream(zip.outputStream()).use { z ->
             fun put(n: String, s: String) { z.putNextEntry(ZipEntry(n)); z.write(s.toByteArray()); z.closeEntry() }
             put("summary.txt", sum)

@@ -55,9 +55,9 @@ ZIP (tar 로 풂)	ZIP (via tar)
 탐색기 연결	Explorer integration
 현재 사용자에게만 등록합니다 (관리자 권한 필요 없음)	Registered for the current user only (no admin rights needed)
 오른쪽 클릭 메뉴 (압축 · 여기에 풀기 · 새 폴더에 풀기)	Right-click menu (compress · extract here · extract to new folder)
-보내기 메뉴에 'ZipNow 로 압축'	'Compress with ZipNow' in Send to
-'연결 프로그램' 목록에 ZipNow 추가 (.zip · .7z · .rar …)	Add ZipNow to 'Open with' (.zip · .7z · .rar …)
-Windows 11 에서는 오른쪽 클릭 → '더 많은 옵션 표시' 안에 나타납니다. 기본 앱으로 정하려면 Windows 설정 → 기본 앱에서 ZipNow 를 고르세요.	On Windows 11 the menu is under right-click → 'Show more options'. To make ZipNow the default app, pick it in Windows Settings → Default apps.
+보내기 메뉴에 'PackRat 으로 압축'	'Compress with PackRat' in Send to
+'연결 프로그램' 목록에 PackRat 추가 (.zip · .7z · .rar …)	Add PackRat to 'Open with' (.zip · .7z · .rar …)
+Windows 11 에서는 오른쪽 클릭 → '더 많은 옵션 표시' 안에 나타납니다. 기본 앱으로 정하려면 Windows 설정 → 기본 앱에서 PackRat 을 고르세요.	On Windows 11 the menu is under right-click → 'Show more options'. To make PackRat the default app, pick it in Windows Settings → Default apps.
 풀기	Extract
 똑똑하게 (맨 위 항목이 여럿이면 새 폴더)	Smart (new folder if there are several top-level items)
 항상 새 폴더에	Always to a new folder
@@ -73,7 +73,7 @@ Windows 11 에서는 오른쪽 클릭 → '더 많은 옵션 표시' 안에 나�
 자동 ({0}개)	Auto ({0})
 {0}개	{0}
 동시에 쓸 코어	Cores to use
-ZIP 은 ZipNow 자체 엔진, 그 밖의 형식은 Windows 에 들어 있는 {0} ({1})	ZIP uses ZipNow's own engine; other formats use the {0} built into Windows ({1})
+ZIP 은 PackRat 자체 엔진, 그 밖의 형식은 Windows 에 들어 있는 {0} ({1})	ZIP uses PackRat's own engine; other formats use the {0} built into Windows ({1})
 Windows 의 tar 를 찾지 못해 ZIP · gz 만 다룹니다.	Windows tar wasn't found, so only ZIP and gz are supported.
 {0}개 · {1} · {2}초	{0} files · {1} · {2}s
 압축: {0}	Compressing: {0}
@@ -99,7 +99,7 @@ Windows 의 tar 를 찾지 못해 ZIP · gz 만 다룹니다.	Windows tar wasn't
 가볍고 빠른 압축 · 풀기	Light, fast archiver
 알 수 없는 명령: {0}	Unknown command: {0}
 취소했습니다	Cancelled
-사용법: zipnow <명령> [옵션] [--json] [-q] [-y]	Usage: zipnow <command> [options] [--json] [-q] [-y]
+사용법: packrat <명령> [옵션] [--json] [-q] [-y]	Usage: packrat <command> [options] [--json] [-q] [-y]
 a <압축 파일> <파일|폴더>... [--store|--fast|--max|-l 0-9] [-p 암호] [-t 코어 수]	a <archive> <file|folder>... [--store|--fast|--max|-l 0-9] [-p password] [-t cores]
 만들기 — 확장자로 형식 결정: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar	Create — the extension picks the format: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar
 x <압축 파일> [-o 폴더] [--here|--folder] [-y|--skip|--rename] [-p 암호] [-t 코어 수] [항목...]	x <archive> [-o folder] [--here|--folder] [-y|--skip|--rename] [-p password] [-t cores] [items...]
@@ -112,7 +112,7 @@ t <압축 파일>	t <archive>
 … 오류 {0}개 더	… {0} more errors
 {0}: 파일 {1}개 · {2} · {3}초 ({4} MB/s){5}	{0}: {1} files · {2} · {3}s ({4} MB/s){5}
  · 건너뜀 {0}개	 · {0} skipped
-압축 파일 이름과 넣을 파일을 주세요. 예: zipnow a 백업.zip 문서 사진	Give an archive name and the files to add. Example: zipnow a backup.zip Documents Photos
+압축 파일 이름과 넣을 파일을 주세요. 예: packrat a 백업.zip 문서 사진	Give an archive name and the files to add. Example: packrat a backup.zip Documents Photos
 찾을 수 없음: {0}	Not found: {0}
 {0} 이(가) 이미 있습니다. 덮어쓸까요?	{0} already exists. Overwrite it?
 압축 파일을 주세요.	Give an archive.
@@ -124,11 +124,11 @@ t <압축 파일>	t <archive>
 (ZIP 암호는 AES-256)	(ZIP passwords use AES-256)
 없음 (Windows 10 1803 이상에 들어 있음)	not found (included in Windows 10 1803 and later)
 스레드: {0}	Threads: {0}
-ZipNow 로 압축	Compress with ZipNow
-ZipNow 로 압축 (.zip)	Compress with ZipNow (.zip)
+PackRat 으로 압축	Compress with PackRat
+PackRat 으로 압축 (.zip)	Compress with PackRat (.zip)
 여기에 풀기 (똑똑하게)	Extract here (smart)
 새 폴더에 풀기	Extract to new folder
-ZipNow 로 열기	Open with ZipNow
+PackRat 으로 열기	Open with PackRat
 압축 파일을 읽지 못했습니다	Couldn't read the archive
 암호가 필요하거나 틀렸습니다	A password is needed or it's wrong
 지원하지 않는 형식이거나 손상된 압축 파일입니다	Unsupported format or damaged archive
@@ -151,14 +151,14 @@ CRC 오류 (손상)	CRC error (damaged)
 넣기	Add
 지우기	Delete
 암호가 걸린 ZIP 은 고칠 수 없습니다.	Password-protected ZIP files cannot be edited.
-이 ZIP 은 ZipNow 가 고칠 수 없는 압축 방식을 씁니다.	This ZIP uses a compression method ZipNow cannot edit.
+이 ZIP 은 PackRat 이 고칠 수 없는 압축 방식을 씁니다.	This ZIP uses a compression method PackRat cannot edit.
 ZIP 이 잘려 있습니다	The ZIP is truncated
 u <압축 파일.zip> <파일|폴더>... [--in 폴더] [--store|--fast]	u <archive.zip> <file|folder>... [--in folder] [--store|--fast]
 ZIP 에 넣기 (같은 이름은 바꿈, 나머지는 다시 압축하지 않음)	Add to a ZIP (same names are replaced; everything else is copied without recompressing)
 d <압축 파일.zip> <항목>...	d <archive.zip> <entry>...
 ZIP 에서 항목 지우기 (폴더면 안의 것까지)	Delete entries from a ZIP (folders include their contents)
-ZIP 과 지울 항목을 주세요. 예: zipnow d 백업.zip 임시/로그.txt	Give the ZIP and the entries to delete. Example: zipnow d backup.zip temp/log.txt
-ZIP 과 넣을 파일을 주세요. 예: zipnow u 백업.zip 새문서.docx	Give the ZIP and the files to add. Example: zipnow u backup.zip new.docx
+ZIP 과 지울 항목을 주세요. 예: packrat d 백업.zip 임시/로그.txt	Give the ZIP and the entries to delete. Example: packrat d backup.zip temp/log.txt
+ZIP 과 넣을 파일을 주세요. 예: packrat u 백업.zip 새문서.docx	Give the ZIP and the files to add. Example: packrat u backup.zip new.docx
 ZIP 파일이 아닙니다: {0}	Not a ZIP file: {0}
 ZIP 에 없는 항목: {0}	Not in the ZIP: {0}
 지우기: {0}	Delete: {0}
@@ -201,19 +201,19 @@ Encrypted files: {6}
 실험실	Labs
 실험 기능은 불안정하거나 예고 없이 바뀌거나 빠질 수 있습니다. 문제가 생기면 끄세요.	Experimental features can be unstable and may change or disappear without notice. Turn them off if something goes wrong.
 받은 압축 파일 자동으로 풀기	Auto-extract downloaded archives
-ZipNow 창이 열려 있는 동안 고른 폴더(기본: 다운로드)에 새로 생긴 압축 파일을 풀기 설정대로 바로 풉니다.	While the ZipNow window is open, new archives that appear in the chosen folder (default: Downloads) are extracted right away using your extract settings.
+PackRat 창이 열려 있는 동안 고른 폴더(기본: 다운로드)에 새로 생긴 압축 파일을 풀기 설정대로 바로 풉니다.	While the PackRat window is open, new archives that appear in the chosen folder (default: Downloads) are extracted right away using your extract settings.
 내용을 보고 저장만 하기	Store by content
 ZIP 을 만들 때 파일 앞부분을 시험 삼아 압축해 보고, 거의 줄지 않는 파일(확장자로는 모르는 동영상 · 암호화된 파일 등)은 저장만 해서 더 빠르게 만듭니다.	When creating a ZIP, test-compresses the start of each file and only stores files that barely shrink (videos or encrypted files the extension doesn't reveal), so it finishes faster.
 안에 든 압축 파일도 풀기	Extract nested archives
 압축 파일을 모두 푼 뒤, 거기서 나온 압축 파일(최대 20개)도 각각 새 폴더에 한 번 더 풉니다.	After extracting an archive, archives found inside it (up to 20) are each extracted once more into a new folder.
 Ctrl+V 로 바로 압축	Compress with Ctrl+V
-탐색기에서 복사한 파일 · 폴더를 ZipNow 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다).	Press Ctrl+V in the ZipNow window to compress files or folders copied in File Explorer with your compression settings (if only archives were copied, they are extracted).
+탐색기에서 복사한 파일 · 폴더를 PackRat 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다).	Press Ctrl+V in the PackRat window to compress files or folders copied in File Explorer with your compression settings (if only archives were copied, they are extracted).
 압축: {0}개 각각	Compress: {0} items separately
 {0} 을(를) 만들었지만 검사에서 문제가 나왔습니다:\n\n{2}	Created {0}, but the check found problems:\n\n{2}
 원본 {0}개를 휴지통으로 보내지 못했습니다:\n\n{1}	Couldn't move {0} originals to the Recycle Bin:\n\n{1}
 오류가 있었던 압축 파일의 원본은 휴지통으로 보내지 않았습니다.	Originals of archives that had errors were not moved to the Recycle Bin.
 압축 파일을 휴지통으로 보내지 못했습니다:\n\n{0}	Couldn't move the archive to the Recycle Bin:\n\n{0}
-암호가 걸린 압축 파일입니다. 고른 형식은 ZipNow 가 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?	This archive is password-protected. ZipNow can't set a password on the chosen format, so it will be created without one. Continue?
+암호가 걸린 압축 파일입니다. 고른 형식은 PackRat 이 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?	This archive is password-protected. PackRat can't set a password on the chosen format, so it will be created without one. Continue?
 변환: {0} → {1}	Convert: {0} → {1}
 {0} 을(를) 만들었지만 문제가 있었습니다:\n\n{1}	Created {0}, but there were problems:\n\n{1}
 빈 압축 파일입니다	The archive is empty
@@ -237,12 +237,12 @@ Ctrl+V 로 바로 압축	Compress with Ctrl+V
 a <압축 파일> <파일|폴더>... [--store|--fast|--max|-l 0-9] [-p 암호] [-t 코어 수] [-x 패턴]... [--verify]	a <archive> <file|folder>... [--store|--fast|--max|-l 0-9] [-p password] [-t cores] [-x pattern]... [--verify]
 만들기 — 확장자로 형식 결정: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar · -x 는 뺄 이름 (* ? 사용, 여러 번)	Create — format from the extension: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar · -x leaves out names (* ? allowed, repeatable)
 cv <압축 파일> <새 압축 파일> [-p 암호] [--fast|--max|-l 0-9] [--verify]	cv <archive> <new archive> [-p password] [--fast|--max|-l 0-9] [--verify]
-형식 바꾸기 — 예: zipnow cv 받은파일.rar 받은파일.zip (원본은 그대로)	Convert format — e.g. zipnow cv download.rar download.zip (the original is kept)
-바꿀 압축 파일과 새 이름을 주세요. 예: zipnow cv 받은파일.rar 받은파일.zip	Give the archive to convert and the new name. E.g. zipnow cv download.rar download.zip
+형식 바꾸기 — 예: packrat cv 받은파일.rar 받은파일.zip (원본은 그대로)	Convert format — e.g. packrat cv download.rar download.zip (the original is kept)
+바꿀 압축 파일과 새 이름을 주세요. 예: packrat cv 받은파일.rar 받은파일.zip	Give the archive to convert and the new name. E.g. packrat cv download.rar download.zip
 새 압축 파일 이름이 원본과 같습니다.	The new archive name is the same as the original.
 이 형식은 암호를 걸 수 없어 암호 없이 만듭니다.	This format can't have a password, so it's created without one.
 뒤에서 조용히 작업	Work quietly in the background
-압축 · 풀기 · 변환하는 동안 ZipNow 를 Windows 의 '백그라운드 모드'(CPU · 디스크 · 메모리 우선순위 낮춤)로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다.	While compressing, extracting or converting, ZipNow runs in Windows 'background mode' (lower CPU · disk · memory priority) so other programs stay smooth during big jobs. Jobs may take a little longer.
+압축 · 풀기 · 변환하는 동안 PackRat 을 Windows 의 '백그라운드 모드'(CPU · 디스크 · 메모리 우선순위 낮춤)로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다.	While compressing, extracting or converting, PackRat runs in Windows 'background mode' (lower CPU · disk · memory priority) so other programs stay smooth during big jobs. Jobs may take a little longer.
 인터넷에서 받은 표시 옮기기	Carry over the downloaded-from-the-internet mark
 인터넷에서 받은 압축 파일(Zone.Identifier 가 붙은 것)을 풀면, 풀린 파일에도 같은 표시를 붙여 Windows 가 실행 전에 경고하게 합니다 (Windows 탐색기와 같은 동작).	When you extract an archive downloaded from the internet (one with a Zone.Identifier), the extracted files get the same mark so Windows warns before running them (same as Windows Explorer).
 긴 경로 켜기 (시스템 설정)	Enable long paths (system setting)
@@ -255,12 +255,12 @@ NTFS 가 새 파일마다 PROGRA~1 같은 짧은 이름을 같이 만드는 것�
 되돌리기	Undo
 모두 되돌렸습니다.	Everything has been undone.
 시스템 값을 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 눌러 주세요.	Couldn't restore the system values (admin rights were cancelled, or an error). Please try again.
-실험 기능을 모두 끄고 바꾼 시스템 값을 원래대로 (ZipNow 를 제거할 때도 자동으로 되돌림)	Turns every experiment off and restores changed system values (also done automatically when ZipNow is uninstalled)
+실험 기능을 모두 끄고 바꾼 시스템 값을 원래대로 (PackRat 을 제거할 때도 자동으로 되돌림)	Turns every experiment off and restores changed system values (also done automatically when PackRat is uninstalled)
 원래 값으로 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 해 주세요.	Couldn't restore the original value (admin rights were cancelled, or an error). Please try again.
 바꾸는 값: {0}\n지금: {1} → 켜면: dword:{2}	Value changed: {0}\nNow: {1} → when on: dword:{2}
-좋아지는 점: 경로가 260자를 넘는 파일(폴더가 깊은 압축 파일)을 ZipNow 와 긴 경로를 지원하는 다른 프로그램이 풀고 만들 수 있습니다. 새로 시작한 프로그램부터 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 긴 경로를 모르는 옛 프로그램은 그런 파일을 여전히 열지 못하거나 이상하게 다룰 수 있습니다.	Benefit: ZipNow and other long-path-aware programs can extract and create files whose path is over 260 characters (deeply nested archives). Applies to programs started afterwards.\n\nPossible problems: this is a Windows-wide setting. Old programs that don't know long paths may still fail to open such files or handle them oddly.
+좋아지는 점: 경로가 260자를 넘는 파일(폴더가 깊은 압축 파일)을 PackRat 과 긴 경로를 지원하는 다른 프로그램이 풀고 만들 수 있습니다. 새로 시작한 프로그램부터 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 긴 경로를 모르는 옛 프로그램은 그런 파일을 여전히 열지 못하거나 이상하게 다룰 수 있습니다.	Benefit: PackRat and other long-path-aware programs can extract and create files whose path is over 260 characters (deeply nested archives). Applies to programs started afterwards.\n\nPossible problems: this is a Windows-wide setting. Old programs that don't know long paths may still fail to open such files or handle them oddly.
 좋아지는 점: 새 파일을 만들 때 NTFS 가 8.3 짧은 이름(PROGRA~1 같은)을 같이 만들지 않아, 파일이 아주 많은 압축 파일을 더 빨리 풉니다. 이미 있는 파일은 그대로이고, 다시 시작한 뒤부터 확실히 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 8.3 이름에 기대는 아주 옛 프로그램 · 설치 프로그램이 새로 만든 폴더에서 제대로 동작하지 않을 수 있습니다.	Benefit: NTFS no longer creates an 8.3 short name (like PROGRA~1) for each new file, so archives with very many files extract faster. Existing files are unchanged; fully applies after a restart.\n\nPossible problems: this is a Windows-wide setting. Very old programs or installers that rely on 8.3 names may not work properly in newly created folders.
-되돌리는 법: 이 항목을 끄거나 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다 (원래 값은 {0} 에 저장). ZipNow 를 제거할 때도 되돌립니다.\n\n관리자 권한(UAC)이 필요합니다.	How to undo: turn this off, or Labs › Undo all → the saved original value comes back exactly (saved in {0}). It is also restored when ZipNow is uninstalled.\n\nAdmin rights (UAC) are required.
+되돌리는 법: 이 항목을 끄거나 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다 (원래 값은 {0} 에 저장). PackRat 을 제거할 때도 되돌립니다.\n\n관리자 권한(UAC)이 필요합니다.	How to undo: turn this off, or Labs › Undo all → the saved original value comes back exactly (saved in {0}). It is also restored when PackRat is uninstalled.\n\nAdmin rights (UAC) are required.
 이해했고 켭니다	I understand, turn on
 확인을 위해 '{0}' 를 입력하세요.	To confirm, type '{0}'.
 켭니다	turn on
@@ -268,12 +268,12 @@ NTFS 가 새 파일마다 PROGRA~1 같은 짧은 이름을 같이 만드는 것�
 모양	Look
 탐색기 · 업데이트	Explorer · Updates
 준비 완료	All set
-ZipNow 에 오신 것을 환영합니다. 몇 가지만 정하면 바로 쓸 수 있습니다 — 아무것도 바꾸지 않고 넘어가면 지금 기본값 그대로입니다.	Welcome to ZipNow. Pick a few things and you're ready — if you change nothing, the current defaults stay as they are.
+PackRat 에 오신 것을 환영합니다. 몇 가지만 정하면 바로 쓸 수 있습니다 — 아무것도 바꾸지 않고 넘어가면 지금 기본값 그대로입니다.	Welcome to PackRat. Pick a few things and you're ready — if you change nothing, the current defaults stay as they are.
 탐색기 오른쪽 클릭 메뉴 · 보내기 · 연결 프로그램, 그리고 자동 업데이트	Explorer right-click menu · Send to · Open with, and automatic updates
 끌어다 놓기 · 탐색기 메뉴 · 보내기로 압축할 때 쓰는 기본값	Defaults for compressing by drag and drop, the Explorer menu and Send to
 압축 파일을 풀 때	When extracting archives
 다 됐습니다. 고른 내용은 설정에서 언제든 바꿀 수 있습니다.	Done. You can change any of this in Settings at any time.
-ZipNow 처음 설정	ZipNow setup
+PackRat 처음 설정	PackRat setup
 모두 건너뛰기	Skip all
 이전	Back
 다음	Next
@@ -283,9 +283,9 @@ ZipNow 처음 설정	ZipNow setup
 기본은 '자동' — Windows 의 밝은/어두운 모드와 표시 언어를 따라갑니다. 바꾸면 바로 적용됩니다.	The default is 'Auto' — it follows Windows' light/dark mode and display language. Changes apply right away.
 조작	Controls
 Enter · Alt+→ 다음   ·   Alt+← 이전   ·   Esc 닫기 (닫아도 다시 뜨지 않음)\n언제든 '모두 건너뛰기' 를 누르면 지금 기본값 그대로 시작합니다.	Enter · Alt+→ next   ·   Alt+← back   ·   Esc close (it won't show up again)\nPress 'Skip all' at any time to start with the current defaults.
-포터블 판은 기본으로 꺼져 있습니다 (켜면 이 폴더의 ZipNow 를 등록).	Off by default in the portable version (turning it on registers the ZipNow in this folder).
+포터블 판은 기본으로 꺼져 있습니다 (켜면 이 폴더의 PackRat 을 등록).	Off by default in the portable version (turning it on registers the PackRat in this folder).
 설치 판은 기본으로 켜져 있습니다. Windows 11 에서는 오른쪽 클릭 → '더 많은 옵션 표시' 안에 나타납니다.	On by default in the installed version. On Windows 11 it appears under right-click → 'Show more options'.
-ZipNow 는 작업 표시줄 트레이 · 자동 실행 없이, 쓸 때만 켜집니다.	ZipNow has no tray icon or auto-start — it only runs when you use it.
+PackRat 은 작업 표시줄 트레이 · 자동 실행 없이, 쓸 때만 켜집니다.	PackRat has no tray icon or auto-start — it only runs when you use it.
 압축 기본값	Compression defaults
 더 있어요	There's more
 빼고 압축할 이름(Thumbs.db 등) · 압축한 뒤 원본을 휴지통으로 · 동시에 쓸 코어는 설정 › 압축 · 성능에서 바꿀 수 있습니다.	Names to leave out (Thumbs.db etc.), moving originals to the Recycle Bin after compressing, and the number of cores are in Settings › Compress · Performance.
@@ -299,7 +299,7 @@ ZipNow 는 작업 표시줄 트레이 · 자동 실행 없이, 쓸 때만 켜집
 똑똑하게	Smart
 {0}개 켜짐	{0} on
 이렇게 쓰세요	How to use it
-• 파일 · 폴더를 ZipNow 창에 끌어다 놓으면 압축, 압축 파일을 놓으면 풉니다.\n• 탐색기에서 오른쪽 클릭 → 'ZipNow' 메뉴로 바로 압축 · 풀기.\n• 명령 줄: zipnow a 백업.zip 폴더  ·  zipnow x 받은파일.7z\n\n이 마법사는 설정 › 처음 설정 다시 에서 언제든 다시 열 수 있습니다.	• Drop files or folders on the ZipNow window to compress them; drop an archive to extract it.\n• In Explorer, right-click → 'ZipNow' to compress or extract right away.\n• Command line: zipnow a backup.zip folder  ·  zipnow x download.7z\n\nYou can open this wizard again at any time from Settings › Run setup again.
+• 파일 · 폴더를 PackRat 창에 끌어다 놓으면 압축, 압축 파일을 놓으면 풉니다.\n• 탐색기에서 오른쪽 클릭 → 'PackRat' 메뉴로 바로 압축 · 풀기.\n• 명령 줄: packrat a 백업.zip 폴더  ·  packrat x 받은파일.7z\n\n이 마법사는 설정 › 처음 설정 다시 에서 언제든 다시 열 수 있습니다.	• Drop files or folders on the PackRat window to compress them; drop an archive to extract it.\n• In Explorer, right-click → 'PackRat' to compress or extract right away.\n• Command line: packrat a backup.zip folder  ·  packrat x download.7z\n\nYou can open this wizard again at any time from Settings › Run setup again.
 형식: {0}\n파일 {1}개 · 폴더 {2}개\n원래 크기 {3} → 압축 {4} ({5}%)\n암호 걸린 파일 {6}개\n\n{7}	Format: {0}\n{1} files · {2} folders\nOriginal size {3} → packed {4} ({5}%)\n{6} encrypted files\n\n{7}
 처음 설정	First-run setup
 처음 실행할 때 본 설정 마법사를 다시 엽니다	Opens the setup wizard you saw on first launch again
@@ -313,9 +313,9 @@ ZipNow 는 작업 표시줄 트레이 · 자동 실행 없이, 쓸 때만 켜집
 알아서 압축 해제 후 삭제	Extract smartly, then delete
 형식 바꾸기	Convert to
 {0} 로	To {0}
-오른쪽 클릭 메뉴 (압축 · ZipNow › 풀기 · 풀고 삭제 · 형식 바꾸기)	Right-click menu (compress · ZipNow › extract · extract & delete · convert)
+오른쪽 클릭 메뉴 (압축 · PackRat › 풀기 · 풀고 삭제 · 형식 바꾸기)	Right-click menu (compress · PackRat › extract · extract & delete · convert)
 Windows 11 기본 오른쪽 클릭 메뉴에도 (처음 한 번 관리자 권한)	Also in the Windows 11 main right-click menu (admin once)
-Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다. 기본 앱으로 정하려면 Windows 설정 → 기본 앱에서 ZipNow 를 고르세요.	On Windows 11, turn on 'Also in the main right-click menu' to show it in the first menu; otherwise it is under 'Show more options'. To make ZipNow the default app, pick it in Windows Settings → Default apps.
+Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다. 기본 앱으로 정하려면 Windows 설정 → 기본 앱에서 PackRat 을 고르세요.	On Windows 11, turn on 'Also in the main right-click menu' to show it in the first menu; otherwise it is under 'Show more options'. To make PackRat the default app, pick it in Windows Settings → Default apps.
 설치 판은 기본으로 켜져 있습니다. Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다.	On by default in the installed version. On Windows 11, turn on 'Also in the main right-click menu' to show it in the first menu; otherwise it is under 'Show more options'.
 Windows 11 에서 설치 판만 쓸 수 있습니다.	Only available in the installed version on Windows 11.
 관리자 권한을 허용해야 켤 수 있습니다.	Allow administrator access to turn this on.

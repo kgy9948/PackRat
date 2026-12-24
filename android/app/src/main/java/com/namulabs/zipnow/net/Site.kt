@@ -144,7 +144,7 @@ object Trust {
         synchronized(this) {
             val old = get(k)
             // 화면이 없을 때(다른 앱의 파일 고르기 등)는 물을 수 없다 → 믿지 않는다
-            if (!visible) throw RemoteException(if (old == null) t("처음 잇는 서버입니다. ZipNow 에서 한 번 열어 서버 키를 확인해 주세요", "New server. Open it once in ZipNow to check its key") else t("서버 키가 바뀌었습니다. ZipNow 에서 열어 확인해 주세요", "The server's key changed. Open it in ZipNow to check"))
+            if (!visible) throw RemoteException(if (old == null) t("처음 잇는 서버입니다. PackRat 에서 한 번 열어 서버 키를 확인해 주세요", "New server. Open it once in PackRat to check its key") else t("서버 키가 바뀌었습니다. PackRat 에서 열어 확인해 주세요", "The server's key changed. Open it in PackRat to check"))
             if (old == fp) return true      // 기다리는 동안 다른 연결에서 받아들임
             val a = Ask("$host:$port", fp, old)
             pending = a

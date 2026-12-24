@@ -224,8 +224,8 @@ class WorkService : Service() {
         val text = if (j == null) Work.cur.ifEmpty { Work.phase } else if (j.st == QJob.St.ASKING) t("같은 이름이 있습니다. 눌러서 정해 주세요", "A name is taken. Tap to decide") else if (j.paused) t("잠시 멈춤", "Paused") else j.phase + " · " + j.cur.substringAfterLast('/')
         val more = Queue.jobs.count { it.live } - 1
         return NotificationCompat.Builder(this, CH)
-            .setSmallIcon(R.drawable.ic_launcher_fg)
-            .setContentTitle((if (j == null && !Work.running && com.namulabs.zipnow.net.Cloud.loggingIn) t("브라우저에서 로그인하는 중", "Signing in with your browser") else if (j == null) Work.title else j.spec.title).ifEmpty { "ZipNow" })
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle((if (j == null && !Work.running && com.namulabs.zipnow.net.Cloud.loggingIn) t("브라우저에서 로그인하는 중", "Signing in with your browser") else if (j == null) Work.title else j.spec.title).ifEmpty { "PackRat" })
             .setContentText(text)
             .setSubText(if (j != null && more > 0) t("뒤에 ${more}개 더", "$more more waiting") else null)
             .setProgress(100, ((f ?: 0f) * 100).toInt(), f == null)

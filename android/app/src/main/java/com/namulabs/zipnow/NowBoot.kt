@@ -90,7 +90,8 @@ internal class BootView(c: Context, private val back: Int) : View(c) {
             hole.rewind(); hole.fillType = Path.FillType.EVEN_ODD
             hole.addRect(-2f, -2f, width + 2f, height + 2f, Path.Direction.CW); hole.addCircle(cx, cy, r, Path.Direction.CW)
             fill.shader = null; fill.color = back; g.drawPath(hole, fill)
-            ring.color = BootLogo.alpha(BootScene.LIGHT, 0.95f * (1 - open)); ring.strokeWidth = max(1f, u * 5 * (1 - open)); g.drawCircle(cx, cy, r, ring)
+            ring.strokeWidth = max(1f, u * 5 * (1 - open))
+            for (i in 0 until if (logo.rings) 3 else 1) { ring.color = BootLogo.alpha(if (i == 0) BootScene.LIGHT else BootScene.DARK, (0.95f - 0.28f * i) * (1 - open)); g.drawCircle(cx, cy, r + i * u * 9, ring) }
         }
         // 작은 로고: 톡 나타나고, 화면이 열릴 때 살짝 커지며 사라짐
         val leave = BootLogo.seg(ms, BootScene.MS, BootScene.MS + OPEN * 0.42f)
@@ -105,15 +106,19 @@ internal class BootView(c: Context, private val back: Int) : View(c) {
 /** 로고 움직임. 문법은 NowKit/Kit/NowBoot.cs 의 BootLogo 설명과 같음 */
 internal class BootLogo {
     private class Anim(val k: String, val a: Float, val b: Float, val from: Float, val to: Float, val ease: String)
-    private class Part(val kind: Char, val path: Path, val at: Float) { var px = 54f; var py = 54f; val anims = ArrayList<Anim>() }
+    private class Part(val kind: Char, val path: Path, val at: Float, val col: Int = Color.WHITE) { var px = 54f; var py = 54f; val anims = ArrayList<Anim>() }
     private val parts = BootScene.PARTS.map { line ->
         val c = line.split('|')
-        if (c[0] == "W") Part('W', Path(), c[1].toFloat()) else Part(c[0][0], svg(c[1]), 0f).apply {
+        if (c[0] == "W") Part('W', Path(), c[1].toFloat()) else Part(c[0][0], svg(c[1]), 0f, c[0].indexOf('#').let { if (it < 0) Color.WHITE else c[0].substring(it + 1).toInt(16) or 0xFF000000.toInt() }).apply {
+            if (c[0].contains('#')) path.fillType = Path.FillType.EVEN_ODD
             for (s in c[2].split(';')) { val w = s.trim().split(' '); if (w.size < 3) continue
                 if (w[0] == "p") { px = w[1].toFloat(); py = w[2].toFloat() }
                 else anims += Anim(w[0], w[1].toFloat(), w[2].toFloat(), w[3].toFloat(), w.getOrNull(4)?.toFloat() ?: 0f, w.getOrNull(5) ?: "o") }
         }
     }
+    /** 나이테 아이콘: T#RRGGBB 타일 모양과 바탕색, #RRGGBB 그 색으로 채운 조각 */
+    private val leaf = parts.firstOrNull { it.kind == 'T' }
+    val rings get() = leaf != null
     private val tile = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = LinearGradient(18f, 18f, 90f, 90f, BootScene.LIGHT, BootScene.DARK, Shader.TileMode.CLAMP) }
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -124,19 +129,20 @@ internal class BootLogo {
         for (w in parts) { if (w.kind != 'W') continue
             val k = seg(ms, w.at, w.at + 330); if (k <= 0f || k >= 1f) continue
             val r = 36 + 30 * out(k); wave.color = alpha(BootScene.LIGHT, 0.7f * (1 - k)); wave.strokeWidth = 4.5f * (1 - k * 0.6f)
+            if (leaf != null) { g.save(); g.scale(r / 36, r / 36, 54f, 54f); g.drawPath(leaf.path, wave); g.restore(); continue }
             box.set(54 - r, 54 - r, 54 + r, 54 + r); val c = 16 + (r - 36) * 0.9f; g.drawRoundRect(box, c, c, wave) }
-        box.set(18f, 18f, 90f, 90f); g.drawRoundRect(box, 16f, 16f, tile)
-        g.save(); g.clipRect(box); g.scale(0.88f, 0.88f, 54f, 54f)
-        for (p in parts) { if (p.kind == 'W') continue
+        box.set(18f, 18f, 90f, 90f); g.save()
+        if (leaf != null) { ink.color = leaf.col; g.drawPath(leaf.path, ink) } else { g.drawRoundRect(box, 16f, 16f, tile); g.clipRect(box); g.scale(0.88f, 0.88f, 54f, 54f) }
+        for (p in parts) { if (p.kind == 'W' || p.kind == 'T') continue
             var x = 0f; var y = 0f; var r = 0f; var sx = 1f; var sy = 1f; var a = 1f; var tr = 1f
             for (n in p.anims) { val t = seg(ms, n.a, n.b); val v = n.from + (n.to - n.from) * ease(n.ease, t)
                 when (n.k) { "x" -> x += v; "y" -> y += v; "r" -> r += v; "s" -> { sx *= v; sy *= v }; "sx" -> sx *= v; "sy" -> sy *= v; "a" -> a *= v; "tr" -> tr *= v
                     "sh" -> if (t > 0 && t < 1) r += (sin((ms - n.a) / 1000 * PI * 22) * n.from * (1 - t)).toFloat()
                     "bo" -> if (t > 0 && t < 1) y -= (abs(sin(t * PI * 2)) * n.from * (1 - t)).toFloat() } }
             if (a <= 0.004f || tr <= 0.002f || abs(sx) < 0.01f || abs(sy) < 0.01f) continue
-            g.save(); g.translate(p.px + x, p.py + y); g.rotate(r); g.scale(sx, sy); g.translate(-p.px, -p.py)
-            val col = alpha(Color.WHITE, a)
-            if (p.kind == 'F') { ink.color = col; g.drawPath(p.path, ink) } else { pen.color = col
+            g.save(); if (leaf != null && (x != 0f || y != 0f)) g.clipPath(leaf.path); g.translate(p.px + x, p.py + y); g.rotate(r); g.scale(sx, sy); g.translate(-p.px, -p.py)
+            val col = alpha(p.col, a)
+            if (p.kind == 'F' || p.kind == '#') { ink.color = col; g.drawPath(p.path, ink) } else { pen.color = col
                 if (tr >= 1f) g.drawPath(p.path, pen) else { cut.rewind(); pm.setPath(p.path, false); do { pm.getSegment(0f, pm.length * tr, cut, true) } while (pm.nextContour()); g.drawPath(cut, pen) } }
             g.restore() }
         g.restore()

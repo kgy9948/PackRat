@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(savedInstanceState); AfterUpdate.korean = { isKo() }; AfterUpdate.seen(this)
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         // 처음 실행: 처음 설정 (파일을 열거나 공유로 들어온 때는 다음에)

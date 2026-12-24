@@ -26,7 +26,7 @@ static std::wstring ExePath()
     GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase), p, ARRAYSIZE(p));
     PathRemoveFileSpecW(p);   // shell11-x
     PathRemoveFileSpecW(p);   // 설치 폴더
-    return std::wstring(p) + L"\\ZipNow.exe";
+    return std::wstring(p) + L"\\PackRat.exe";
 }
 
 static void Launch(const std::wstring& verb, IShellItemArray* items)
@@ -125,7 +125,7 @@ class __declspec(uuid("70451b29-b140-452e-a853-f2c9bbd5470a")) Root : public Cmd
 public:
     Root()
     {
-        Title = L"ZipNow";
+        Title = L"PackRat";
         Subs.push_back(New(L2(L"압축 해제 (여기에)", L"Extract here"), L"--extract-here"));
         Subs.push_back(New(L2(L"압축 해제 후 삭제 (여기에)", L"Extract here, then delete"), L"--extract-here-del"));
         Subs.push_back(New(L2(L"파일 이름 폴더로 압축 해제", L"Extract to a folder named after the file"), L"--extract-folder", true));
@@ -141,7 +141,7 @@ public:
         }
         if (HasWinRar()) conv->Subs.push_back(New(Ko() ? L"RAR (WinRAR) 로" : L"To RAR (WinRAR)", L"--convert-rar"));
         Subs.push_back(conv);
-        Subs.push_back(New(L2(L"ZipNow 로 열기", L"Open with ZipNow"), L"--open", true));
+        Subs.push_back(New(L2(L"PackRat 으로 열기", L"Open with PackRat"), L"--open", true));
     }
 };
 
@@ -149,7 +149,7 @@ public:
 class __declspec(uuid("927ec991-6337-48a1-b5ca-ec97df8ba3e4")) Compress : public Cmd
 {
 public:
-    Compress() { Title = L2(L"ZipNow 로 압축", L"Compress with ZipNow"); Verb = L"--compress"; }
+    Compress() { Title = L2(L"PackRat 으로 압축", L"Compress with PackRat"); Verb = L"--compress"; }
 };
 
 CoCreatableClass(Root)

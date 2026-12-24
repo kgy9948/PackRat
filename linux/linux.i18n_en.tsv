@@ -1,4 +1,4 @@
-# ZipNow 리눅스 판에만 있는 말 (나머지는 ../src/i18n_en.tsv)
+# PackRat 리눅스 판에만 있는 말 (나머지는 ../src/i18n_en.tsv)
 GNOME 파일	GNOME Files
 파일 관리자 메뉴	File manager menu
 파일 관리자의 오른쪽 클릭 메뉴	Right-click menu in file managers
@@ -29,8 +29,8 @@ ZIP 만 고칠 수 있습니다	Only ZIP files can be changed
 파일 관리자와 함께 쓰기	Use it from your file manager
 파일을 오른쪽 클릭해서 바로 압축하고 풉니다. 내 계정에만 등록하고 관리자 권한은 쓰지 않습니다.	Right-click files to compress and extract them right there. Registered for your account only, no administrator rights.
 오른쪽 클릭 메뉴에 넣기	Add to the right-click menu
-압축 파일을 두 번 누르면 ZipNow 로 열기	Open archives with ZipNow on double click
-압축 파일을 두 번 누르면 ZipNow 로 열기 (기본 앱)	Open archives with ZipNow on double click (default app)
+압축 파일을 두 번 누르면 PackRat 으로 열기	Open archives with PackRat on double click
+압축 파일을 두 번 누르면 PackRat 으로 열기 (기본 앱)	Open archives with PackRat on double click (default app)
 끌어다 놓거나 파일 관리자 메뉴로 압축할 때 쓸 형식입니다.	The format used when you drop files or compress from the file manager menu.
 압축 파일을 어디에 풀지 정합니다.	Choose where archives are extracted.
 이 컴퓨터의 파일 관리자: {0}	File managers on this computer: {0}
@@ -41,7 +41,7 @@ ZIP 만 고칠 수 있습니다	Only ZIP files can be changed
 내 계정에만 등록합니다 (관리자 권한 필요 없음). 끄면 원래대로 돌아갑니다.	Registered for your account only (no administrator rights). Turning it off restores what was there before.
 끌어다 놓기 · 파일 관리자 메뉴로 압축할 때	For drag and drop and the file manager menu
 성능과 형식	Speed and formats
-ZIP · tar · tar.gz 는 ZipNow 자체 엔진, 그 밖의 형식은 {0}	ZIP, tar and tar.gz use ZipNow's own engine; other formats use {0}
+ZIP · tar · tar.gz 는 PackRat 자체 엔진, 그 밖의 형식은 {0}	ZIP, tar and tar.gz use PackRat's own engine; other formats use {0}
 앱에 들어 있는 엔진 (libarchive 를 설치하면 7z 만들기 · ISO · CAB · LZH 풀기가 더해짐)	the built-in engine (installing libarchive adds creating 7z and opening ISO, CAB and LZH)
 만들 수 있는 형식: {0}	Can create: {0}
 모두 끄기	Turn all off
@@ -56,7 +56,7 @@ ZIP · tar · tar.gz 는 ZipNow 자체 엔진, 그 밖의 형식은 {0}	ZIP, tar
 암호가 걸린 압축 파일입니다. 고른 형식은 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?	This archive has a password. The chosen format can't be locked, so the new archive will have no password. Continue?
 고른 파일을 찾지 못했습니다.	The selected files were not found.
 다른 디스크에 있어 휴지통으로 보낼 수 없습니다 (gio 가 필요합니다)	It is on another disk, so it can't be moved to the trash (gio is needed)
-파일 관리자에서 복사한 파일 · 폴더를 ZipNow 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다).	Copy files or folders in the file manager and press Ctrl+V in ZipNow to compress them with your settings (archives are extracted).
+파일 관리자에서 복사한 파일 · 폴더를 PackRat 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다).	Copy files or folders in the file manager and press Ctrl+V in PackRat to compress them with your settings (archives are extracted).
 압축 · 풀기 · 변환을 가장 낮은 CPU · 디스크 우선순위로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다.	Runs compression, extraction and conversion at the lowest CPU and disk priority so other programs stay smooth during big jobs. The job itself may take a little longer.
 안전하지 않은 경로라 건너뜀	skipped (unsafe path)
 같은 이름의 폴더가 있어 건너뜀	skipped (a folder with the same name exists)

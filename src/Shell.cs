@@ -15,6 +15,7 @@ namespace ZipNow
 {
     public static class Shell
     {
+        // 레지스트리 이름표(ZipNow.*)는 옛 이름 그대로: 사용자가 고른 기본 앱이 이 ProgID 를 가리키고, 등록된 메뉴도 이어받음. 보이는 글자만 새 이름
         const string Cls = @"Software\Classes\";
         static string Exe => Kit.ExePath;
         static readonly string[] Assoc = { ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".tbz2", ".xz", ".txz", ".zst", ".tzst", ".cab", ".iso" };
@@ -22,7 +23,7 @@ namespace ZipNow
         public static bool MenuOn { get { using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"*\shell\ZipNow.Compress")) return k != null; } }
         public static bool SendToOn => File.Exists(SendToPath);
         public static bool OpenWithOn { get { using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"ZipNow.Archive")) return k != null; } }
-        static string SendToPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), I18n.T("ZipNow 로 압축") + ".lnk");
+        static string SendToPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), I18n.T("PackRat 으로 압축") + ".lnk");
 
         static void Verb(string key, string text, string args, string icon = null, bool multi = true)
         {
@@ -42,14 +43,14 @@ namespace ZipNow
             foreach (var e in Assoc) foreach (var v in new[] { "ZipNow.Smart", "ZipNow.Folder", "ZipNow.Open", "ZipNow" }) Del(@"SystemFileAssociations\" + e + @"\shell\" + v);
             if (on)
             {
-                foreach (var root in new[] { "*", "Directory" }) Verb(root + @"\shell\ZipNow.Compress", I18n.T("ZipNow 로 압축 (.zip)"), "--compress");
+                foreach (var root in new[] { "*", "Directory" }) Verb(root + @"\shell\ZipNow.Compress", I18n.T("PackRat 으로 압축 (.zip)"), "--compress");
                 // 압축 파일 오른쪽 클릭 › ZipNow › 풀기 방식 (하위 메뉴). '후 삭제' 는 다 푼 뒤 압축 파일을 휴지통으로 (오류가 있으면 남김)
                 foreach (var e in Assoc)
                 {
                     string root = @"SystemFileAssociations\" + e + @"\shell\ZipNow";
                     using (var k = Registry.CurrentUser.CreateSubKey(Cls + root))
                     {
-                        k.SetValue("MUIVerb", "ZipNow");
+                        k.SetValue("MUIVerb", "PackRat");
                         k.SetValue("Icon", "\"" + Exe + "\",0");
                         k.SetValue("SubCommands", "");
                     }
@@ -77,7 +78,7 @@ namespace ZipNow
                     int n = 0;
                     foreach (var (fx, fname) in Tar.Formats())
                         Verb(root + @"\shell\07convert\shell\" + (++n).ToString("00") + fx.Replace(".", "_"), I18n.F("{0} 로", fname), "--convert-" + fx.TrimStart('.'));
-                    Verb(root + @"\shell\08open", I18n.T("ZipNow 로 열기"), "--open", multi: false);
+                    Verb(root + @"\shell\08open", I18n.T("PackRat 으로 열기"), "--open", multi: false);
                     using (var k = Registry.CurrentUser.CreateSubKey(Cls + root + @"\shell\08open")) k.SetValue("CommandFlags", 0x20, RegistryValueKind.DWord);
                 }
             }
@@ -87,13 +88,13 @@ namespace ZipNow
         public static void SetSendTo(bool on)
         {
             try { foreach (var f in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "*.lnk")) if (string.Equals(ShellLink.Target(f), Exe, StringComparison.OrdinalIgnoreCase)) File.Delete(f); } catch { }
-            if (on) ShellLink.Create(SendToPath, Exe, "--compress", "ZipNow", Exe);
+            if (on) ShellLink.Create(SendToPath, Exe, "--compress", "PackRat", Exe);
         }
 
         public static void SetOpenWith(bool on)
         {
             Del("ZipNow.Archive");
-            Del(@"Applications\ZipNow.exe");
+            foreach (var n in new[] { "PackRat", "ZipNow" }) Del(@"Applications\" + n + ".exe");
             foreach (var e in Assoc) try { using (var k = Registry.CurrentUser.OpenSubKey(Cls + e + @"\OpenWithProgids", true)) k?.DeleteValue("ZipNow.Archive", false); } catch { }
             if (on)
             {
@@ -103,9 +104,10 @@ namespace ZipNow
                     using (var i = k.CreateSubKey("DefaultIcon")) i.SetValue("", "\"" + Exe + "\",0");
                     using (var c = k.CreateSubKey(@"shell\open\command")) c.SetValue("", "\"" + Exe + "\" --open \"%1\"");
                 }
-                using (var k = Registry.CurrentUser.CreateSubKey(Cls + @"Applications\ZipNow.exe"))
+                foreach (var n in new[] { "PackRat", "ZipNow" })   // ZipNow.exe 를 기본 앱으로 골라 둔 형식도 계속 열리게
+                using (var k = Registry.CurrentUser.CreateSubKey(Cls + @"Applications\" + n + ".exe"))
                 {
-                    k.SetValue("FriendlyAppName", "ZipNow");
+                    k.SetValue("FriendlyAppName", "PackRat");
                     using (var c = k.CreateSubKey(@"shell\open\command")) c.SetValue("", "\"" + Exe + "\" --open \"%1\"");
                     using (var s = k.CreateSubKey("SupportedTypes")) foreach (var e in Assoc) s.SetValue(e, "");
                 }
@@ -144,8 +146,16 @@ namespace ZipNow
                 // 예전 판의 풀기 메뉴(하위 메뉴 없이 두 줄)면 새 하위 메뉴로
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"SystemFileAssociations\.zip\shell\ZipNow.Smart"))
                     if (k != null) SetMenu(true);
-                using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"ZipNow.Archive\shell\open\command"))
-                    if (k != null && !((k.GetValue("") as string) ?? "").Contains(Exe)) SetOpenWith(true);
+                // 옛 이름이 적힌 메뉴 · 연결 프로그램 · 보내기는 새 이름으로
+                using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"SystemFileAssociations\.zip\shell\ZipNow"))
+                    if (k != null && k.GetValue("MUIVerb") as string != "PackRat") SetMenu(true);
+                using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"ZipNow.Archive\shell\open\command")) using (var a = Registry.CurrentUser.OpenSubKey(Cls + @"Applications\PackRat.exe"))
+                    if (k != null && (a == null || !((k.GetValue("") as string) ?? "").Contains(Exe))) SetOpenWith(true);
+                foreach (var f in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "*ZipNow*.lnk"))
+                {
+                    var t = ShellLink.Target(f); if (!string.IsNullOrEmpty(t) && File.Exists(t) && !string.Equals(t, Exe, StringComparison.OrdinalIgnoreCase)) continue;
+                    File.Delete(f); SetSendTo(true);
+                }
             }
             catch { }
         }

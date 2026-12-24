@@ -26,11 +26,19 @@ namespace NowKit
         public string Title { get => _title ?? Name; set => _title = value; } string _title;
         public string License = "MIT";
         public Color Brand;
+        /// <summary>어두운 테마의 포인트 색 (정하면 Brand = 밝은 테마, 둘 다 섞지 않고 그대로 씀)</summary>
+        public Color BrandDark;
         public bool NeedsAdmin, ExtraThemes, Cli, SelfUpdate = true;
         /// <summary>업데이트 창에 나오는 이 앱만의 안내 (업데이트하는 동안 무엇이 멈추는지 · 언제 하면 좋은지)</summary>
         public string UpdateKo, UpdateEn;
         /// <summary>릴리스 자산 중 설치 파일 이름 앞부분 (기본 = 이름)</summary>
         public string AssetPrefix;
+        /// <summary>Windows 와 함께 시작하는 방식 (없으면 자동 실행이 없는 앱)</summary>
+        public AutoStartSpec Auto;
+        /// <summary>창 없이 알림 영역으로 켜는 인자 (예: "--tray"). 알림 영역에 있을 때 업데이트하면 이것으로 다시 켬</summary>
+        public string TrayArg;
+        /// <summary>이 앱의 옛 이름들 (최근 것부터). 설정 · 자동 실행 · 업데이트를 이어받음 (TakeOver.cs). 이름을 바꾼 적이 없으면 비워 둠</summary>
+        public string[] OldNames = new string[0];
     }
 
     public static class Kit
@@ -56,12 +64,38 @@ namespace NowKit
             get
             {
                 if (_data != null) return _data;
-                _data = Portable ? Path.Combine(ExeDir, "data") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NAMU.LABS", Meta.Name);
+                _data = Meta.Auto != null && Protected.CopyData is string cd ? cd : Portable ? Path.Combine(ExeDir, "data") : Moved(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Meta.Name);
                 try { Directory.CreateDirectory(_data); } catch { }
                 return _data;
             }
         }
         static string _data;
+        /// <summary>폴더\NAMU.LABS\이름. 옛 이름의 폴더만 있으면 새 이름으로 옮긴 뒤의 폴더 (%LOCALAPPDATA% 를 따로 쓰는 앱도 이것으로)</summary>
+        public static string Moved(string root, string name)
+        {
+            string b = Path.Combine(root, "NAMU.LABS"), to = Path.Combine(b, name);
+            foreach (var o in Meta.OldNames)
+            {
+                string from = Path.Combine(b, o); if (!Directory.Exists(from)) continue;
+                string use = TakeOver.Folder(from, to); lock (_taken) if (!_taken.Any(x => x.Key == from)) _taken.Add(new KeyValuePair<string, string>(from, to));
+                return use;
+            }
+            return to;
+        }
+        static readonly List<KeyValuePair<string, string>> _taken = new List<KeyValuePair<string, string>>();
+        static System.Threading.Timer _takeTimer;
+        /// <summary>창이 뜬 뒤: 30초 동안 잘 돌면 옛 이름의 남은 것을 치움</summary>
+        static void TakeOverDone(int ms = 30000)
+        {
+            if (Meta.OldNames.Length == 0) return;
+            _takeTimer = new System.Threading.Timer(_ =>
+            {
+                bool busy = Meta.OldNames.Any(n => { var ps = Process.GetProcessesByName(n); foreach (var p in ps) p.Dispose(); return ps.Length > 0; }) || Meta.Auto != null && Meta.OldNames.Any(n => Directory.Exists(Protected.HomeOf(n)));
+                lock (_taken) foreach (var t in _taken) TakeOver.Done(t.Key, t.Value, busy);
+                foreach (var n in Meta.OldNames) TakeOver.Port(PortFile.Folder, n);
+                lock (TakeOver.Notes) { foreach (var n in TakeOver.Notes) Log(n); TakeOver.Notes.Clear(); }
+            }, null, ms, Timeout.Infinite);
+        }
 
         // ── 설정 (data\settings.json, 평면 키 → 값) ──
         static Dictionary<string, object> _set;
@@ -128,6 +162,7 @@ namespace NowKit
         public static bool Relaunching;   // 관리자로 다시 실행하고 끝내는 중 (이때는 업데이트를 설치하지 않음)
         public static bool RelaunchElevated(string args, bool wait = false)
         {
+            if (Test.Length > 0) { Log("시험: 관리자 확인 창을 띄우지 않음 — " + args); return false; }
             try
             {
                 var p = Process.Start(new ProcessStartInfo(ExePath, args ?? "") { UseShellExecute = true, Verb = "runas", WorkingDirectory = ExeDir });
@@ -142,6 +177,7 @@ namespace NowKit
         /// <summary>프로그램 실행 후 출력 받기 (창 없음). 시간 초과면 종료하고 -1</summary>
         public static int Run(string file, string args, out string output, int timeoutMs = 120000, Encoding enc = null)
         {
+            file = SystemExe(file);
             var sb = new StringBuilder();
             try
             {
@@ -158,9 +194,23 @@ namespace NowKit
             }
             catch (Exception ex) { output = ex.Message; return -2; }
         }
+        /// <summary>폴더 없이 적은 Windows 프로그램(schtasks.exe · powershell.exe …)은 System32 의 것으로: PATH 에 끼워 넣은 같은 이름의 파일을 관리자 권한으로 켜지 않게</summary>
+        public static string SystemExe(string file)
+        {
+            if (string.IsNullOrEmpty(file) || file.IndexOfAny(new[] { '\\', '/', ':' }) >= 0) return file;
+            string n = file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? file : file + ".exe", sys = Environment.SystemDirectory;
+            foreach (var d in new[] { sys, Path.Combine(sys, @"WindowsPowerShell\v1.0"), Path.GetDirectoryName(sys) }) { string f = Path.Combine(d, n); if (File.Exists(f)) return f; }
+            return file;
+        }
         public static int Run(string file, string args, int timeoutMs = 120000) => Run(file, args, out _, timeoutMs);
-        public static void Open(string target) { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch (Exception ex) { Log("열기 실패 " + target + ": " + ex.Message); } }
-        public static void Reveal(string path) { try { Process.Start("explorer.exe", "/select," + Quote(path)); } catch { } }
+        static readonly string Explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        /// <summary>주소 · 파일 · 폴더 열기. 관리자 권한으로 돌고 있으면 탐색기에게 맡겨 브라우저 같은 다른 프로그램이 관리자 권한을 물려받지 않게</summary>
+        public static void Open(string target)
+        {
+            if (IsAdmin && !(target ?? "").EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { try { Process.Start(new ProcessStartInfo(Explorer, "\"" + target.Replace("\"", "%22") + "\"") { UseShellExecute = false }); return; } catch (Exception ex) { Log("열기 실패 " + target + ": " + ex.Message); return; } }
+            try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch (Exception ex) { Log("열기 실패 " + target + ": " + ex.Message); }
+        }
+        public static void Reveal(string path) { try { Process.Start(new ProcessStartInfo(Explorer, "/select," + Quote(path)) { UseShellExecute = false }); } catch { } }
 
         // ── 표시 ──
         public static string Size(double b)
@@ -230,12 +280,12 @@ namespace NowKit
             if (t.Chrome == Chrome.Modern)
             {
                 // 심플 테마: 포인트 색만 앱 색으로
-                var c = Meta.Brand;
-                t.Accent = t.Dark ? Mix(c, Color.White, 0.08) : Mix(c, Color.Black, 0.06);
+                bool own = !Meta.BrandDark.IsEmpty; var c = own && t.Dark ? Meta.BrandDark : Meta.Brand;
+                t.Accent = own ? c : t.Dark ? Mix(c, Color.White, 0.08) : Mix(c, Color.Black, 0.06);
                 t.AccentHover = Mix(t.Accent, Color.White, 0.12);
                 t.SidebarSel = t.Dark ? t.SidebarSel : Mix(c, Color.White, 0.88);
                 t.SidebarSelText = t.Dark ? Color.White : Mix(c, Color.Black, 0.15);
-                t.AccentText = Luma(t.Accent) > 0.62 ? Color.Black : Color.White;
+                t.AccentText = own ? t.Dark ? Color.FromArgb(0x10, 0x11, 0x14) : Color.White : Luma(t.Accent) > 0.62 ? Color.Black : Color.White;
             }
             t.Accent2 = t.Accent; t.Ctl = t.SubText; t.Marker = Mix(t.Surface, t.Accent, t.Dark ? 0.30 : 0.16);
             return t;
@@ -249,12 +299,49 @@ namespace NowKit
         public static event Action RebuildRequested;
         public static void RequestRebuild() => RebuildRequested?.Invoke();
 
+        /// <summary>Main 이 돌려줄 값: 77 = 스스로 업데이트했으니 다시 켜 달라 (자동 실행을 맡은 NowStart 가 봄)</summary>
+        public static int ExitCode;
+
+        /// <summary>다른 곳에서 같은 앱을 또 켰을 때 (창을 보여 줄 것). 뒤 스레드에서 불림</summary>
+        public static event Action ShowRequested;
+        /// <summary>창을 보여 달라는 말을 들은 적이 있음: 아직 창을 만드는 중이었어도 놓치지 않고, 저절로 켜진 창을 숨기지 않게</summary>
+        public static bool ShowAsked;
+        static EventWaitHandle _show;
+        static string ShowName => @"Local\NAMU.LABS." + Meta.Name + Test + ".show";
+        /// <summary>시험(가짜 Windows)에서는 사용자가 켜 둔 진짜 앱과 섞이지 않게 다른 이름을 씀</summary>
+        static readonly string Test = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOWKIT_AUTOSTART_SIM")) || IsAdmin ? "" : ".test" + (uint)StringComparer.OrdinalIgnoreCase.GetHashCode(Environment.GetEnvironmentVariable("NOWKIT_AUTOSTART_SIM"));
+        /// <summary>이미 켜져 있으면 (알림 영역에 숨어 있거나 관리자 권한이어도) 창을 열어 달라고 하고 true</summary>
+        public static bool ShowOther()
+        {
+            try
+            {
+                if (!EventWaitHandle.TryOpenExisting(ShowName, System.Security.AccessControl.EventWaitHandleRights.Modify, out var e)) return false;
+                AllowSetForegroundWindow(-1); using (e) e.Set(); return true;
+            }
+            catch { return false; }
+        }
+        static void ListenShow()
+        {
+            try
+            {
+                // 관리자 권한으로 켜져 있어도 같은 사용자의 보통 권한 프로그램이 '창 열기' 신호만은 보낼 수 있게
+                var s = new System.Security.AccessControl.EventWaitHandleSecurity();
+                using (var id = WindowsIdentity.GetCurrent()) s.AddAccessRule(new System.Security.AccessControl.EventWaitHandleAccessRule(id.User, System.Security.AccessControl.EventWaitHandleRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+                _show = new EventWaitHandle(false, EventResetMode.AutoReset, ShowName, out _, s);
+                ThreadPool.RegisterWaitForSingleObject(_show, (o, t) => { ShowAsked = true; try { ShowRequested?.Invoke(); } catch { } }, null, -1, false);
+            }
+            catch (Exception ex) { Log("창 열기 신호 준비 실패: " + ex.Message); }
+        }
+        [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+
         static Mutex _single;
         /// <summary>이미 켜져 있으면 그 창을 앞으로 가져오고 false</summary>
         public static bool SingleInstance()
         {
-            _single = new Mutex(true, @"Local\NAMU.LABS." + Meta.Name, out bool first);
-            if (first) return true;
+            bool first;
+            try { _single = new Mutex(true, @"Local\NAMU.LABS." + Meta.Name + Test, out first); } catch (UnauthorizedAccessException) { first = false; }   // 관리자 권한으로 켜져 있음
+            if (first) { ListenShow(); return true; }
+            if (ShowOther() || Test.Length > 0) return false;
             try
             {
                 foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExePath)))
@@ -321,7 +408,7 @@ namespace NowKit
             Application.ThreadException += (s, e) => { Log("오류: " + e.Exception); Dialogs.Error(null, "예상하지 못한 오류가 났습니다.\n\n" + e.Exception.Message); };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Log("치명적 오류: " + e.ExceptionObject);
             I18n.Init(Get("lang", "auto"));
-            ApplyTheme();
+            ApplyTheme(); TakeOverDone();
             var ctx = new ApplicationContext();
             Form cur = null;
             Action show = null;

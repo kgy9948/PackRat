@@ -77,15 +77,15 @@ namespace ZipNow
         public static readonly Lab[] All =
         {
             new Lab { Id = "watch", Name = "받은 압축 파일 자동으로 풀기", Risky = true,
-                Desc = "ZipNow 창이 열려 있는 동안 고른 폴더(기본: 다운로드)에 새로 생긴 압축 파일을 풀기 설정대로 바로 풉니다." },
+                Desc = "PackRat 창이 열려 있는 동안 고른 폴더(기본: 다운로드)에 새로 생긴 압축 파일을 풀기 설정대로 바로 풉니다." },
             new Lab { Id = "sniff", Name = "내용을 보고 저장만 하기",
                 Desc = "ZIP 을 만들 때 파일 앞부분을 시험 삼아 압축해 보고, 거의 줄지 않는 파일(확장자로는 모르는 동영상 · 암호화된 파일 등)은 저장만 해서 더 빠르게 만듭니다." },
             new Lab { Id = "nested", Name = "안에 든 압축 파일도 풀기",
                 Desc = "압축 파일을 모두 푼 뒤, 거기서 나온 압축 파일(최대 20개)도 각각 새 폴더에 한 번 더 풉니다." },
             new Lab { Id = "paste", Name = "Ctrl+V 로 바로 압축",
-                Desc = "탐색기에서 복사한 파일 · 폴더를 ZipNow 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다)." },
+                Desc = "탐색기에서 복사한 파일 · 폴더를 PackRat 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다)." },
             new Lab { Id = "quiet", Name = "뒤에서 조용히 작업",
-                Desc = "압축 · 풀기 · 변환하는 동안 ZipNow 를 Windows 의 '백그라운드 모드'(CPU · 디스크 · 메모리 우선순위 낮춤)로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다." },
+                Desc = "압축 · 풀기 · 변환하는 동안 PackRat 을 Windows 의 '백그라운드 모드'(CPU · 디스크 · 메모리 우선순위 낮춤)로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다." },
             new Lab { Id = "motw", Name = "인터넷에서 받은 표시 옮기기",
                 Desc = "인터넷에서 받은 압축 파일(Zone.Identifier 가 붙은 것)을 풀면, 풀린 파일에도 같은 표시를 붙여 Windows 가 실행 전에 경고하게 합니다 (Windows 탐색기와 같은 동작)." },
             new Lab { Id = "longpaths", Name = "긴 경로 켜기 (시스템 설정)", System = true,

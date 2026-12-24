@@ -17,7 +17,7 @@ namespace ZipNow
         public static readonly string[] Steps = { "모양", "탐색기 · 업데이트", "압축", "풀기", "실험실", "준비 완료" };
         static readonly string[] Descs =
         {
-            "ZipNow 에 오신 것을 환영합니다. 몇 가지만 정하면 바로 쓸 수 있습니다 — 아무것도 바꾸지 않고 넘어가면 지금 기본값 그대로입니다.",
+            "PackRat 에 오신 것을 환영합니다. 몇 가지만 정하면 바로 쓸 수 있습니다 — 아무것도 바꾸지 않고 넘어가면 지금 기본값 그대로입니다.",
             "탐색기 오른쪽 클릭 메뉴 · 보내기 · 연결 프로그램, 그리고 자동 업데이트",
             "끌어다 놓기 · 탐색기 메뉴 · 보내기로 압축할 때 쓰는 기본값",
             "압축 파일을 풀 때",
@@ -51,7 +51,7 @@ namespace ZipNow
             _shot = shot;
             T.DpiScale = T.FormScale(this);
             var t = T.Cur;
-            Text = I18n.T("ZipNow 처음 설정");
+            Text = I18n.T("PackRat 처음 설정");
             ShowMinMax = false;
             MaximizeBox = MinimizeBox = false;
             ShowInTaskbar = false;
@@ -180,10 +180,10 @@ namespace ZipNow
         void BuildShell(FlowLayoutPanel f)
         {
             var c = new TCard("탐색기 연결", "현재 사용자에게만 등록합니다 (관리자 권한 필요 없음)");
-            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · ZipNow › 풀기 · 풀고 삭제 · 형식 바꾸기)") { Checked = Shell.MenuOn };
+            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · PackRat › 풀기 · 풀고 삭제 · 형식 바꾸기)") { Checked = Shell.MenuOn };
             var w11 = new TCheck("Windows 11 기본 오른쪽 클릭 메뉴에도 (처음 한 번 관리자 권한)") { Checked = Win11Menu.Supported && Win11Menu.Pref && Win11Menu.Trusted, Enabled = Win11Menu.Supported };
-            var st = new TCheck("보내기 메뉴에 'ZipNow 로 압축'") { Checked = Shell.SendToOn };
-            var ow = new TCheck("'연결 프로그램' 목록에 ZipNow 추가 (.zip · .7z · .rar …)") { Checked = Shell.OpenWithOn };
+            var st = new TCheck("보내기 메뉴에 'PackRat 으로 압축'") { Checked = Shell.SendToOn };
+            var ow = new TCheck("'연결 프로그램' 목록에 PackRat 추가 (.zip · .7z · .rar …)") { Checked = Shell.OpenWithOn };
             if (!_shot)
             {
                 m.CheckedChanged += (s, e) => Shell.PrefMenu = m.Checked;
@@ -197,7 +197,7 @@ namespace ZipNow
                 if (err != null && w11.Checked) w11.Checked = false;
             };
             KitForm.Full(c, m); KitForm.Full(c, w11); KitForm.Full(c, st); KitForm.Full(c, ow);
-            KitForm.Full(c, KitForm.Sub(Kit.Portable ? "포터블 판은 기본으로 꺼져 있습니다 (켜면 이 폴더의 ZipNow 를 등록)." : "설치 판은 기본으로 켜져 있습니다. Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다."));
+            KitForm.Full(c, KitForm.Sub(Kit.Portable ? "포터블 판은 기본으로 꺼져 있습니다 (켜면 이 폴더의 PackRat 을 등록)." : "설치 판은 기본으로 켜져 있습니다. Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다."));
             f.Controls.Add(c);
 
             var up = new TCard("업데이트", "GitHub 릴리스에서 새 버전을 확인합니다");
@@ -207,7 +207,7 @@ namespace ZipNow
             inst.CheckedChanged += (s, e) => Kit.Set("update.install", inst.Checked);
             KitForm.Full(up, auto); KitForm.Full(up, inst);
             f.Controls.Add(up);
-            KitForm.Full(up, KitForm.Sub("ZipNow 는 작업 표시줄 트레이 · 자동 실행 없이, 쓸 때만 켜집니다."));
+            KitForm.Full(up, KitForm.Sub("PackRat 은 작업 표시줄 트레이 · 자동 실행 없이, 쓸 때만 켜집니다."));
         }
 
         // ── ③ 압축 ──
@@ -307,7 +307,7 @@ namespace ZipNow
             foreach (var (k, v) in rows) KitForm.Row(c, k, L.Text(v, false, 520));
             f.Controls.Add(c);
             var h = new TCard("이렇게 쓰세요");
-            KitForm.Full(h, KitForm.Sub("• 파일 · 폴더를 ZipNow 창에 끌어다 놓으면 압축, 압축 파일을 놓으면 풉니다.\n• 탐색기에서 오른쪽 클릭 → 'ZipNow' 메뉴로 바로 압축 · 풀기.\n• 명령 줄: zipnow a 백업.zip 폴더  ·  zipnow x 받은파일.7z\n\n이 마법사는 설정 › 처음 설정 다시 에서 언제든 다시 열 수 있습니다."));
+            KitForm.Full(h, KitForm.Sub("• 파일 · 폴더를 PackRat 창에 끌어다 놓으면 압축, 압축 파일을 놓으면 풉니다.\n• 탐색기에서 오른쪽 클릭 → 'PackRat' 메뉴로 바로 압축 · 풀기.\n• 명령 줄: packrat a 백업.zip 폴더  ·  packrat x 받은파일.7z\n\n이 마법사는 설정 › 처음 설정 다시 에서 언제든 다시 열 수 있습니다."));
             f.Controls.Add(h);
         }
 

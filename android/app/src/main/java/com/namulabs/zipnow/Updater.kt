@@ -107,14 +107,14 @@ object Updater {
     private fun newest(): Release? {
         runCatching { UpdateCore.fromSite(text("$site/releases.json"), System.currentTimeMillis(), betas) }.getOrNull()?.let { return it }
         // 최신 릴리스에 APK 가 없을 수도 있어(PC 만 낸 때) 목록에서 고른다
-        return UpdateCore.best(JSONArray(text("$api/repos/kgy9948/ZipNow/releases?per_page=20")), betas)
+        return UpdateCore.best(JSONArray(text("$api/repos/kgy9948/PackRat/releases?per_page=20")), betas)
     }
 
     private fun connect(u: String): HttpURLConnection {
         if (base.isEmpty() && !u.startsWith("https://")) throw IOException("https only")
         return (URL(u).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000; readTimeout = 20_000
-            setRequestProperty("User-Agent", "ZipNow-Android/" + BuildConfig.VERSION_NAME)
+            setRequestProperty("User-Agent", "PackRat-Android/" + BuildConfig.VERSION_NAME)
             setRequestProperty("Accept", "application/json, */*")
         }
     }
@@ -132,9 +132,9 @@ object Updater {
             val out = file(r.version); val part = File(out.path + ".part")
             try {
                 // releases.json 에는 SHA-256 이 없으므로 GitHub 에서 읽어 봄 (안 되면 크기 · 서명으로 확인)
-                if (r.sha256.isEmpty()) runCatching { UpdateCore.release(JSONObject(text("$api/repos/kgy9948/ZipNow/releases/tags/${r.tag.ifEmpty { "v" + r.version }}"))) }.getOrNull()?.let { if (it.version == r.version) r = r.copy(sha256 = it.sha256, size = if (r.size > 0) r.size else it.size) }
+                if (r.sha256.isEmpty()) runCatching { UpdateCore.release(JSONObject(text("$api/repos/kgy9948/PackRat/releases/tags/${r.tag.ifEmpty { "v" + r.version }}"))) }.getOrNull()?.let { if (it.version == r.version) r = r.copy(sha256 = it.sha256, size = if (r.size > 0) r.size else it.size) }
                 dir().listFiles()?.forEach { it.delete() }
-                if (r.size > 0 && dir().usableSpace < r.size + (20L shl 20)) throw Problem(t("새 ZipNow 를 내려받을 공간이 모자랍니다. '공간 정리' 로 자리를 만든 뒤 다시 눌러 주세요.", "There isn't room for the new ZipNow. Make some with Clean up, then try again."))
+                if (r.size > 0 && dir().usableSpace < r.size + (20L shl 20)) throw Problem(t("새 PackRat 을 내려받을 공간이 모자랍니다. '공간 정리' 로 자리를 만든 뒤 다시 눌러 주세요.", "There isn't room for the new PackRat. Make some with Clean up, then try again."))
                 val c = connect(r.url)
                 try {
                     if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
@@ -169,7 +169,7 @@ object Updater {
     fun skip(r: Release) { sp.edit().putString("skip", r.version).apply(); forget(); open = false }
     private fun forget() { job++; state = State.Idle; needPermission = false; sp.edit().remove("ready").apply(); thread { dir().listFiles()?.forEach { it.delete() } } }
 
-    /** 시스템 설치 창으로 넘김. 'ZipNow 의 앱 설치 허용' 이 꺼져 있으면 먼저 안내 */
+    /** 시스템 설치 창으로 넘김. 'PackRat 의 앱 설치 허용' 이 꺼져 있으면 먼저 안내 */
     fun install(ctx: Context) {
         val s = state as? State.Ready ?: return
         if (!app.packageManager.canRequestPackageInstalls()) { needPermission = true; return }
@@ -182,7 +182,7 @@ object Updater {
                 if (bad != null) { forget(); state = State.Failed(say(bad)); return@post }
                 val u = FileProvider.getUriForFile(app, app.packageName + ".files", s.file)
                 val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                runCatching { ctx.startActivity(i) }.onFailure { state = State.Failed(t("Android 설치 화면이 열리지 않았습니다.", "Android's installer didn't open.")) }
+                AfterUpdate.mark(ctx); runCatching { ctx.startActivity(i) }.onFailure { state = State.Failed(t("Android 설치 화면이 열리지 않았습니다.", "Android's installer didn't open.")) }
             }
         }
     }
@@ -213,14 +213,14 @@ object Updater {
     }
 
     private fun reason(e: Throwable?): String = when (e) {
-        is UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> t("지금은 인터넷이 없어 새 버전이 있는지 알 수 없습니다.", "You're offline, so ZipNow can't tell if there's a new version.")
-        is SocketTimeoutException -> t("받는 곳이 응답하지 않아 그만두었습니다. 조금 있다가 다시 눌러 주세요.", "The server didn't respond, so ZipNow stopped waiting. Try again shortly.")
+        is UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> t("지금은 인터넷이 없어 새 버전이 있는지 알 수 없습니다.", "You're offline, so PackRat can't tell if there's a new version.")
+        is SocketTimeoutException -> t("받는 곳이 응답하지 않아 그만두었습니다. 조금 있다가 다시 눌러 주세요.", "The server didn't respond, so PackRat stopped waiting. Try again shortly.")
         else -> t("새 버전 소식을 읽지 못했습니다. 조금 있다가 다시 눌러 주세요.", "Couldn't read the release news. Try again shortly.") + (e?.message?.takeIf { it.startsWith("HTTP") }?.let { " ($it)" } ?: "")
     }
     private fun say(b: UpdateCore.Bad): String = when (b) {
         UpdateCore.Bad.SIZE, UpdateCore.Bad.HASH -> t("내려받은 묶음이 깨져 있어 버렸습니다. 한 번 더 받아 주세요.", "The download came in damaged and was thrown away. Please fetch it again.")
         UpdateCore.Bad.NOT_APK -> t("내려받은 것이 앱 파일이 아니어서 버렸습니다.", "What arrived isn't an app file, so it was thrown away.")
-        UpdateCore.Bad.PACKAGE, UpdateCore.Bad.SIGNER -> t("서명이 지금 ZipNow 와 달라 설치하지 않고 버렸습니다.", "Its signature differs from this ZipNow, so it was thrown away, not installed.")
+        UpdateCore.Bad.PACKAGE, UpdateCore.Bad.SIGNER -> t("서명이 지금 PackRat 과 달라 설치하지 않고 버렸습니다.", "Its signature differs from this PackRat, so it was thrown away, not installed.")
         UpdateCore.Bad.OLD -> t("이미 같거나 더 새 버전을 쓰고 있어 버렸습니다.", "You already run this version or a newer one, so it was thrown away.")
     }
 }

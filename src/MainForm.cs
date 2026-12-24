@@ -562,7 +562,7 @@ namespace ZipNow
         /// <summary>항목 하나를 임시 폴더에 풀어서 연결된 프로그램으로 열기</summary>
         void OpenEntry(ZEntry e)
         {
-            string tmp = Path.Combine(Path.GetTempPath(), "ZipNow", Math.Abs((_arc.Path + e.Name).GetHashCode()).ToString("x"));
+            string tmp = Path.Combine(Path.GetTempPath(), "PackRat", Math.Abs((_arc.Path + e.Name).GetHashCode()).ToString("x"));
             var r = Ops.ExtractUi(this, _arc.Path, "here", tmp, new[] { e.Name }, false, _arc);
             if (r == null) return;
             var f = Zip.SafeJoin(tmp, e.Name);
@@ -586,10 +586,10 @@ namespace ZipNow
             f.Controls.Add(su);
 
             var c = new TCard("탐색기 연결", "현재 사용자에게만 등록합니다 (관리자 권한 필요 없음)");
-            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · ZipNow › 풀기 · 풀고 삭제 · 형식 바꾸기)") { Checked = Shell.MenuOn };
+            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · PackRat › 풀기 · 풀고 삭제 · 형식 바꾸기)") { Checked = Shell.MenuOn };
             var w11 = new TCheck("Windows 11 기본 오른쪽 클릭 메뉴에도 (처음 한 번 관리자 권한)") { Checked = Win11Menu.Supported && Win11Menu.Pref && Win11Menu.Trusted, Enabled = Win11Menu.Supported };
-            var st = new TCheck("보내기 메뉴에 'ZipNow 로 압축'") { Checked = Shell.SendToOn };
-            var ow = new TCheck("'연결 프로그램' 목록에 ZipNow 추가 (.zip · .7z · .rar …)") { Checked = Shell.OpenWithOn };
+            var st = new TCheck("보내기 메뉴에 'PackRat 으로 압축'") { Checked = Shell.SendToOn };
+            var ow = new TCheck("'연결 프로그램' 목록에 PackRat 추가 (.zip · .7z · .rar …)") { Checked = Shell.OpenWithOn };
             m.CheckedChanged += (s, e) => Shell.PrefMenu = m.Checked;
             st.CheckedChanged += (s, e) => Shell.PrefSendTo = st.Checked;
             ow.CheckedChanged += (s, e) => Shell.PrefOpenWith = ow.Checked;
@@ -600,7 +600,7 @@ namespace ZipNow
                 if (err != null) { Dialogs.Error(this, err); if (w11.Checked) { w11.Checked = false; } }
             };
             Full(c, m); Full(c, w11); Full(c, st); Full(c, ow);
-            Full(c, Sub("Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다. 기본 앱으로 정하려면 Windows 설정 → 기본 앱에서 ZipNow 를 고르세요."));
+            Full(c, Sub("Windows 11 은 위의 '기본 오른쪽 클릭 메뉴에도' 를 켜면 첫 메뉴에도, 아니면 '더 많은 옵션 표시' 안에 나타납니다. 기본 앱으로 정하려면 Windows 설정 → 기본 앱에서 PackRat 을 고르세요."));
             f.Controls.Add(c);
 
             var x = new TCard("풀기");
@@ -643,7 +643,7 @@ namespace ZipNow
             Row(p, "동시에 쓸 코어", th);
             string libs = string.Join(" · ", new[] { (Tar.Lzma, "7z · xz"), (Tar.Zstd, "zstd"), (Tar.Bz2, "bz2") }.Where(x => x.Item1).Select(x => x.Item2));
             var lib = System.Text.RegularExpressions.Regex.Match(Tar.Version, @"libarchive [\d.]+").Value;
-            Full(p, Sub(Tar.Available ? I18n.F("ZIP 은 ZipNow 자체 엔진, 그 밖의 형식은 Windows 에 들어 있는 {0} ({1})", lib, libs) : I18n.T("Windows 의 tar 를 찾지 못해 ZIP · gz 만 다룹니다.")));
+            Full(p, Sub(Tar.Available ? I18n.F("ZIP 은 PackRat 자체 엔진, 그 밖의 형식은 Windows 에 들어 있는 {0} ({1})", lib, libs) : I18n.T("Windows 의 tar 를 찾지 못해 ZIP · gz 만 다룹니다.")));
             f.Controls.Add(p);
 
             // ── 실험실 ──
@@ -686,7 +686,7 @@ namespace ZipNow
                 if (sysOk) Dialogs.Info(this, I18n.T("모두 되돌렸습니다."), I18n.T("실험실"));
                 else Dialogs.Error(this, I18n.T("시스템 값을 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 눌러 주세요."));
             };
-            Full(lab, L.Row(undo, L.Text(I18n.T("실험 기능을 모두 끄고 바꾼 시스템 값을 원래대로 (ZipNow 를 제거할 때도 자동으로 되돌림)"), true, 640)));
+            Full(lab, L.Row(undo, L.Text(I18n.T("실험 기능을 모두 끄고 바꾼 시스템 값을 원래대로 (PackRat 을 제거할 때도 자동으로 되돌림)"), true, 640)));
             f.Controls.Add(lab);
         }
 
@@ -697,9 +697,9 @@ namespace ZipNow
             if (!on) { if (!SysTune.Run("off " + t.Id)) Dialogs.Error(owner, I18n.T("원래 값으로 되돌리지 못했습니다 (관리자 권한을 취소했거나 오류). 다시 해 주세요.")); return SysTune.IsOn(t); }
             string what = I18n.F("바꾸는 값: {0}\n지금: {1} → 켜면: dword:{2}", SysTune.FullName(t), SysTune.Current(t), t.On);
             string body = t.Id == "longpaths"
-                ? I18n.T("좋아지는 점: 경로가 260자를 넘는 파일(폴더가 깊은 압축 파일)을 ZipNow 와 긴 경로를 지원하는 다른 프로그램이 풀고 만들 수 있습니다. 새로 시작한 프로그램부터 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 긴 경로를 모르는 옛 프로그램은 그런 파일을 여전히 열지 못하거나 이상하게 다룰 수 있습니다.")
+                ? I18n.T("좋아지는 점: 경로가 260자를 넘는 파일(폴더가 깊은 압축 파일)을 PackRat 과 긴 경로를 지원하는 다른 프로그램이 풀고 만들 수 있습니다. 새로 시작한 프로그램부터 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 긴 경로를 모르는 옛 프로그램은 그런 파일을 여전히 열지 못하거나 이상하게 다룰 수 있습니다.")
                 : I18n.T("좋아지는 점: 새 파일을 만들 때 NTFS 가 8.3 짧은 이름(PROGRA~1 같은)을 같이 만들지 않아, 파일이 아주 많은 압축 파일을 더 빨리 풉니다. 이미 있는 파일은 그대로이고, 다시 시작한 뒤부터 확실히 적용됩니다.\n\n생길 수 있는 문제: Windows 전체 설정입니다. 8.3 이름에 기대는 아주 옛 프로그램 · 설치 프로그램이 새로 만든 폴더에서 제대로 동작하지 않을 수 있습니다.");
-            string undo = I18n.F("되돌리는 법: 이 항목을 끄거나 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다 (원래 값은 {0} 에 저장). ZipNow 를 제거할 때도 되돌립니다.\n\n관리자 권한(UAC)이 필요합니다.", @"HKLM\" + SysTune.BackupKey);
+            string undo = I18n.F("되돌리는 법: 이 항목을 끄거나 실험실 › 모두 되돌리기 → 저장해 둔 원래 값으로 정확히 돌아갑니다 (원래 값은 {0} 에 저장). PackRat 을 제거할 때도 되돌립니다.\n\n관리자 권한(UAC)이 필요합니다.", @"HKLM\" + SysTune.BackupKey);
             if (!Dialogs.Confirm(owner, what + "\n\n" + body + "\n\n" + undo, "이해했고 켭니다", "취소", true, "🧪 " + I18n.T(it.Name))) return false;
             // 위험이 더 큰 것은 문구 입력으로 한 번 더
             if (t.Id == "no8dot3")

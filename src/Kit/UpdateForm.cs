@@ -135,13 +135,13 @@ namespace NowKit
             _note.Text = note ?? ""; _note.Visible = !string.IsNullOrEmpty(note);
             Notes(_r.Notes);
             _go.Text = I18n.T("지금 업데이트"); _close.Text = I18n.T("나중에");
-            bool has = (Kit.Portable ? _r.PortableUrl : _r.SetupUrl) != null || _demo;
+            bool has = (Updater.UseZip ? _r.PortableUrl : _r.SetupUrl) != null || _demo;
             _go.Visible = _later.Visible = _skip.Visible = has;
             if (!has) _status.Text = I18n.T("이 릴리스에 설치 파일이 없습니다");
             Block();
         }
 
-        long Size_() => _r == null ? 0 : Kit.Portable ? _r.PortableSize : _r.SetupSize;
+        long Size_() => _r == null ? 0 : Updater.UseZip ? _r.PortableSize : _r.SetupSize;
         static string Mb(long b) => b >= 1 << 20 ? (b / 1048576.0).ToString("0.0") + " MB" : Math.Max(1, b / 1024) + " KB";
 
         /// <summary>복사 · 전송처럼 끊으면 안 되는 일을 하는 중이면 이유를 보여 주고 시작하지 않음</summary>
@@ -169,7 +169,7 @@ namespace NowKit
                 if (IsDisposed) return;
                 if (Block()) { Reset(false); return; }   // 받는 사이에 새 작업이 시작됐으면
                 _bar.Value = 1; _close.Enabled = false;
-                _status.Text = I18n.F("{0} 새 버전을 설치하는 중… 끝나면 다시 열립니다.", Kit.Meta.Title);
+                _status.Text = I18n.F(Updater.Relaunch ? "{0} 새 버전을 설치하는 중… 끝나면 다시 열립니다." : "{0} 새 버전을 설치합니다. 앱은 끝나고 다시 열리지 않습니다.", Kit.Meta.Title);
                 string err = await Updater.InstallAsync(() => (_main as IUpdateHost)?.QuitForUpdate());
                 if (err == null || IsDisposed) return;
                 _status.Text = I18n.T(err); Reset(true);

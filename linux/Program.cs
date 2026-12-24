@@ -21,7 +21,7 @@ namespace ZipNow
             if (args.Length > 0 && args[0] == "--open") args = args.Skip(1).ToArray(); bool verb = args.Length > 0 && (args[0] == "--compress" || args[0].StartsWith("--extract-") || args[0].StartsWith("--convert-")); if (verb) NowApp.Single = false;
             var meta = new AppMeta
             {
-                Name = "ZipNow", Repo = "kgy9948/ZipNow", Brand = System.Drawing.Color.FromArgb(0xE8, 0x3E, 0x74), DescKo = "가볍고 빠른 압축 · 풀기", DescEn = "Light, fast archiver", UpdateKo = "열어 둔 압축 파일 창이 닫힙니다. 파일 관리자 메뉴는 다음에 켤 때 새 버전에 맞춰집니다.", UpdateEn = "The open archive window will close. The file manager menu is refreshed the next time ZipNow starts.",
+                Name = "PackRat", Repo = "kgy9948/PackRat", Brand = System.Drawing.Color.FromArgb(0x1F, 0x5B, 0xD8), DescKo = "가볍고 빠른 압축 · 풀기", DescEn = "Light, fast archiver", UpdateKo = "열어 둔 압축 파일 창이 닫힙니다. 파일 관리자 메뉴는 다음에 켤 때 새 버전에 맞춰집니다.", UpdateEn = "The open archive window will close. The file manager menu is refreshed the next time PackRat starts.",
                 Categories = "Utility;Archiving;Compression;", Mime = string.Join(";", Shell.Mimes) + ";", Boot = () => (BootScene.Light, BootScene.Dark, BootScene.Ms, BootScene.Parts),
             };
             if (args.Length > 1 && Own.Contains(args[0]) && (File.Exists(args[0]) || Directory.Exists(args[0]))) { Kit.Meta = meta; I18n.Init(Kit.Get("lang", "auto")); return CliMain(args); }   // 'a' · 'x' 라는 파일이 옆에 있어도 명령으로
@@ -34,10 +34,10 @@ namespace ZipNow
     /// <summary>파일 관리자 메뉴로 부른 작업: 작은 창 하나에 진행만 보이고 끝나면 닫힘</summary>
     sealed class JobWindow : Window
     {
-        protected override Type StyleKeyOverride => typeof(Window); readonly TextBlock _title = L.Bold("ZipNow", 15), _text = L.Text("준비 중…", true); readonly TProgress _bar = new() { Value = -1 }; readonly TButton _cancel; CancellationTokenSource _cts;
+        protected override Type StyleKeyOverride => typeof(Window); readonly TextBlock _title = L.Bold("PackRat", 15), _text = L.Text("준비 중…", true); readonly TProgress _bar = new() { Value = -1 }; readonly TButton _cancel; CancellationTokenSource _cts;
         public JobWindow(string verb, List<string> paths)
         {
-            Title = "ZipNow"; Icon = NowApp.Icon; Width = 440; SizeToContent = SizeToContent.Height; CanResize = false; Background = T.Window; FontFamily = NowApp.Font; WindowStartupLocation = WindowStartupLocation.CenterScreen; _text.MaxLines = 1; _text.TextWrapping = Avalonia.Media.TextWrapping.NoWrap; _text.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
+            Title = "PackRat"; Icon = NowApp.Icon; Width = 440; SizeToContent = SizeToContent.Height; CanResize = false; Background = T.Window; FontFamily = NowApp.Font; WindowStartupLocation = WindowStartupLocation.CenterScreen; _text.MaxLines = 1; _text.TextWrapping = Avalonia.Media.TextWrapping.NoWrap; _text.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
             _cancel = new TButton("취소", BtnKind.Normal, null, () => { if (_cts != null) _cts.Cancel(); else Close(); }) { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right }; Content = new StackPanel { Margin = new Thickness(20, 16, 20, 16), Spacing = 10, Children = { _title, _text, _bar, _cancel } };
             Closing += (s, e) => { if (_cts != null) { e.Cancel = true; _cts.Cancel(); } }; KeyDown += (s, e) => { if (e.Key == Key.Escape) _cts?.Cancel(); }; Ops.Host = Work; Opened += async (s, e) => { int code = 0; try { await Run(verb, paths.Select(Local).Where(p => File.Exists(p) || Directory.Exists(p)).ToList()); } catch (Exception ex) { code = 1; Kit.Log("메뉴 작업 실패: " + ex); await Dialogs.Error(null, Nix.Say(ex)); } Environment.ExitCode = code; Close(); };
         }

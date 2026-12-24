@@ -26,6 +26,9 @@ namespace NowKit
         Control _cur;
         public string Page { get; private set; }
         static string _lastPage;
+        /// <summary>업데이트한 뒤 다시 켜졌을 때: 보던 페이지 · 최소화해 두었는지 (Updater 가 정함)</summary>
+        internal static string StartPage { set => _lastPage = value; }
+        internal static bool StartMin;
         /// <summary>설정 페이지에 앱 고유 카드를 더할 때</summary>
         protected Action<FlowLayoutPanel> ExtraSettings;
 
@@ -41,6 +44,7 @@ namespace NowKit
             ClientSize = new Size(Math.Min(T.Dpi(w), wa.Width - 40), Math.Min(T.Dpi(h), wa.Height - 40));
             MinimumSize = new Size(Math.Min(T.Dpi(760), wa.Width - 40), Math.Min(T.Dpi(520), wa.Height - 40));
             StartPosition = FormStartPosition.CenterScreen;
+            if (StartMin) { StartMin = false; WindowState = FormWindowState.Minimized; }
             KeyPreview = true;
 
             Nav = new TNav { Dock = DockStyle.Left, Footer = Kit.Meta.Title + " v" + Kit.Version + (Kit.Portable ? "\n포터블" : "") + (Kit.IsAdmin ? "\n관리자 권한" : "") };
@@ -80,6 +84,13 @@ namespace NowKit
             if (!NowBoot.Available) return null;
             var c = new TCheck("앱을 켤 때 부팅 애니메이션 보기") { Checked = NowBoot.Wanted };
             c.CheckedChanged += (s, e) => NowBoot.Wanted = c.Checked;
+            return c;
+        }
+        /// <summary>'업데이트한 뒤 다시 켜기' (업데이트 카드를 따로 만드는 앱도 이것을 씀)</summary>
+        public static TCheck RelaunchCheck()
+        {
+            var c = new TCheck("업데이트한 뒤 다시 켜기") { Checked = Kit.GetBool("update.relaunch", true) };
+            c.CheckedChanged += (s, e) => Kit.Set("update.relaunch", c.Checked);
             return c;
         }
         bool _rebuilding;
@@ -181,6 +192,7 @@ namespace NowKit
         /// <summary>DevShot --dlg: 이 페이지에서 열어 볼 대화 상자들 (이름, 여는 동작)</summary>
         public virtual System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Action>> DevDialogs(string page)
         {
+            if (page == "settings" && Kit.Meta.Auto != null) yield return new System.Collections.Generic.KeyValuePair<string, Action>("autostart", () => AutoStart.Edit(this, AutoStart.Demo ?? new AutoState()));
             if (page == "settings") yield return new System.Collections.Generic.KeyValuePair<string, Action>("bugreport", () => Support.BugReport(this));
             if (page == "settings") yield return new System.Collections.Generic.KeyValuePair<string, Action>("palette", () => { using (var pf = new PaletteForm(this, T.Cur.Dark)) pf.ShowDialog(this); });
             if (page == "settings" && Kit.Meta.SelfUpdate) yield return new System.Collections.Generic.KeyValuePair<string, Action>("update", () =>
@@ -329,7 +341,7 @@ namespace NowKit
                 var status = new Label { AutoSize = true, ForeColor = t.SubText, BackColor = Color.Transparent, Text = Updater.Pending != null ? I18n.F("새 버전 v{0} 준비됨", Updater.Pending.VerText) : I18n.F("지금 버전 v{0}", Kit.Version) };
                 var check = new TButton("업데이트 확인", BtnKind.Normal, "\uE895");
                 check.Click += (s, e) => UpdateForm.Open(this);
-                Full(up, auto); Full(up, inst); Full(up, L.Row(check, status));
+                Full(up, auto); Full(up, inst); Full(up, RelaunchCheck()); Full(up, L.Row(check, status));
                 f.Controls.Add(up);
             }
 
