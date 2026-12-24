@@ -104,7 +104,8 @@ internal fun CompressScreen(act: MainActivity) {
         Section(t("형식", "Format")) { Chips(Fmt.creatable.map { it.name to it.label }, Ui.fmt.name) { k -> Ui.fmt = Fmt.valueOf(k) }; Hint(fmtHint(Ui.fmt)) }
         if (!more) QuietButton(if (Ui.fmt == Fmt.ZIP) t("암호 · 압축 수준", "Password · level") else t("압축 수준", "Level"), enabled = Ui.fmt != Fmt.TAR) { more = true }
         if (more && Ui.fmt == Fmt.ZIP) Section(t("암호 (선택)", "Password (optional)")) {
-            Input(Ui.password, { x -> val y = ZipPass.typable(x); badPw = y != x; Ui.password = y }, hint = t("비워 두면 암호 없음", "Leave empty for none"), error = if (badPw) t("암호에는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (한글 · 띄어쓰기 · \" · \\ 는 안 됨).", "Passwords can use English letters, digits and symbols only (no spaces, \" or \\).") else null, visual = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
+            if (badPw) Hint(t("암호에는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (한글 · 띄어쓰기 · \" · \\ 는 안 됨).", "Passwords can use English letters, digits and symbols only (no spaces, \" or \\)."), LocalPal.current.bad)      // 칸 위에: 자판이 떠 있어도 보이게
+            Input(Ui.password, { x -> val y = ZipPass.typable(x); badPw = y != x; Ui.password = y }, hint = t("비워 두면 암호 없음", "Leave empty for none"), visual = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
                 keys = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), trailing = { IconBtn(if (showPw) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, t("암호 보기", "Show password"), tint = p.sub) { showPw = !showPw } })
             Hint(t("AES-256 으로 암호화합니다. 암호를 잊으면 풀 수 없습니다.", "Encrypted with AES-256. A forgotten password can't be recovered."))
         }
