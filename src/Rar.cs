@@ -39,23 +39,30 @@ namespace ZipNow
         public static bool Available => Exe != null;
 
         /// <summary>inputs 를 output(.rar) 로. level 0 = 저장만 ~ 9 = 최대 (RAR 은 0~5)</summary>
-        public static OpResult Create(string output, IList<string> inputs, int level, string password, CancellationToken ct)
+        public static OpResult Create(string output, IList<string> inputs, int level, string password, CancellationToken ct, Excl excl = null)
         {
             if (!Available) throw new NotSupportedException("RAR 로 만들려면 WinRAR 가 필요합니다 (RAR 은 압축 방식이 공개되지 않은 형식).");
             var sw = Stopwatch.StartNew();
             int m = Math.Max(0, Math.Min(5, (level + 1) / 2));
             var args = new List<string> { "a", "-ep1", "-r", "-y", "-idq", "-m" + m };
             if (!string.IsNullOrEmpty(password)) args.Add("-hp" + password);
-            args.Add(Q(output));
+            if (excl != null) foreach (var x in excl.Raw) args.Add(Q("-x*\\" + x.Replace('/', '\\')));
+            // 새 이름으로 만들어 바꿔 넣음 (있던 .rar 에 더해지지 않게)
+            string full = Path.GetFullPath(output), part = Disk.Temp(full, ".rar"); args.Add("--"); args.Add(Q(part));
             args.AddRange(inputs.Select(Q));
             var psi = new ProcessStartInfo(Exe, string.Join(" ", args)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
             using (var p = Process.Start(psi))
             {
                 using (ct.Register(() => { try { p.Kill(); } catch { } }))
                 {
-                    string err = p.StandardError.ReadToEnd(); p.StandardOutput.ReadToEnd(); p.WaitForExit();
+                    try
+                    {
+                    var so = p.StandardOutput.ReadToEndAsync(); string err = p.StandardError.ReadToEnd(); so.Wait(); p.WaitForExit();
                     ct.ThrowIfCancellationRequested();
                     if (p.ExitCode != 0) throw new IOException("Rar.exe: " + (err.Trim().Length > 0 ? err.Trim() : "exit " + p.ExitCode));
+                    Disk.Put(part, full, true);
+                    }
+                    catch { try { File.Delete(part); } catch (IOException) { } throw; }
                 }
             }
             return new OpResult { Output = output, Time = sw.Elapsed };

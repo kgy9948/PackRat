@@ -126,6 +126,8 @@ namespace NowKit
             return r == 0 ? checks.FindIndex(c => c.Checked) : -1;
         }
 
+        /// <summary>작업이 끝나기 전에 창이 닫힘 (Windows 종료 · 작업 관리자): 앱이 뒤처리를 기다릴 자리</summary>
+        public static Action Interrupted;
         /// <summary>오래 걸리는 작업을 진행 창과 함께 (취소 가능). work(progress(0~1, 글), token)</summary>
         public static bool Progress(IWin32Window owner, string title, Func<Action<double, string>, CancellationToken, Task> work, bool cancellable = true)
         {
@@ -157,6 +159,7 @@ namespace NowKit
                 b.FormClosing += (s, e) => { if (!running || e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing) return; e.Cancel = true; Stop(); };
                 var o = Owner(owner);
                 if (o == null) b.ShowDialog(); else b.ShowDialog(o);
+                if (running) { cts.Cancel(); Interrupted?.Invoke(); }   // Windows 가 꺼지는 중: 하던 일이 만들던 파일을 치울 시간을 잠깐 줌
                 if (err != null) { Kit.Log("작업 실패: " + err); Error(owner, err.GetBaseException().Message); }
                 return ok;
             }

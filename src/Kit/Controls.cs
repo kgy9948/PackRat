@@ -28,10 +28,10 @@ namespace NowKit.UI
             using (var p = Theme.RoundRect(r, Math.Max(0, rad - w / 2))) using (var pen = new Pen(Cur.Claude ? Cur.Accent2 : Cur.Pal != null ? Cur.Accent2 : Cur.Text, w)) g.DrawPath(pen, p);
         }
         [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string app, string id);
-        /// <summary>어두운 플러스 · 클로드 에디션에서 굴림 막대도 어둡게 (심플 테마는 예전 그대로)</summary>
+        /// <summary>어두운 테마에서 굴림 막대도 어둡게</summary>
         public static void DarkScroll(Control c)
         {
-            if (!Cur.Dark || (Cur.Pal == null && !Cur.Claude)) return;
+            if (!Cur.Dark) return;
             void Set() { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } }
             if (c.IsHandleCreated) Set(); c.HandleCreated += (s, e) => Set();
         }
@@ -267,9 +267,9 @@ namespace NowKit.UI
                 using (var f = new Font("Segoe MDL2 Assets", Font.Size + 0.5f))
                     TextRenderer.DrawText(g, I18n.T(Icon), f, new Rectangle(x0, 0, iw, Height), fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 tr = new Rectangle(x0 + iw + T.Dpi(6), 0, tw + 2, Height);
-                TextRenderer.DrawText(g, I18n.T(Text), Font, tr, fg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, I18n.T(Text), Font, tr, fg, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
-            else TextRenderer.DrawText(g, I18n.T(Text), Font, tr, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            else TextRenderer.DrawText(g, I18n.T(Text), Font, tr, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             if (Focused && ShowFocusCues) T.Focus(g, new RectangleF(0, 0, Width, Height), rad);
         }
     }
@@ -443,7 +443,7 @@ namespace NowKit.UI
             }
             if (!string.IsNullOrEmpty(Text))
                 TextRenderer.DrawText(g, I18n.T(Text), Font, new Rectangle(gw + T.Dpi(8), 0, Width - gw - T.Dpi(8), Height), Enabled ? t.Text : t.SubText,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             if (Focused && ShowFocusCues) T.Focus(g, new RectangleF(0, 0, Width, Height), T.Dpi(6));
         }
 
@@ -797,7 +797,7 @@ namespace NowKit.UI
                 }
             }
             string text = SelectedItem?.ToString() ?? "";
-            TextRenderer.DrawText(g, I18n.T(text), Font, new Rectangle(T.Dpi(8), 0, Width - bw - T.Dpi(10), Height), fg, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, I18n.T(text), Font, new Rectangle(T.Dpi(8), 0, Width - bw - T.Dpi(10), Height), fg, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
 
         static void DrawChevron(Graphics g, RectangleF r, Color c, float w)
@@ -908,7 +908,7 @@ namespace NowKit.UI
                 g.Clip = clip; using (var pen = new Pen(Theme.Mix(t.Border, t.Ctl, 0.45f))) g.DrawPath(pen, p);
             }
             for (int i = 0; i < _items.Length; i++)
-                TextRenderer.DrawText(g, I18n.T(_items[i]), i == _sel ? t.Bold : Font, Rectangle.Round(new RectangleF(i * sw, 0, sw, Height)), Enabled ? t.Text : t.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, I18n.T(_items[i]), i == _sel ? t.Bold : Font, Rectangle.Round(new RectangleF(i * sw, 0, sw, Height)), Enabled ? t.Text : t.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -945,7 +945,7 @@ namespace NowKit.UI
                     using (var p = Theme.RoundRect(cr, Math.Max(0, rad - 2))) using (var b = new SolidBrush(Color.FromArgb(t.Dark ? 30 : 18, t.Dark ? Color.White : Color.Black))) g.FillPath(b, p);
                 Color fg = sel ? (flatSel && t.Chrome != Chrome.Win7 ? t.AccentText : (t.Chrome == Chrome.Win7 ? Color.Black : t.Accent)) : t.Text;
                 if (!Enabled) fg = t.SubText;
-                TextRenderer.DrawText(g, I18n.T(_items[i]), sel ? t.Bold : Font, Rectangle.Round(cr), fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, I18n.T(_items[i]), sel ? t.Bold : Font, Rectangle.Round(cr), fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
             if (Focused && ShowFocusCues) T.Focus(g, new RectangleF(0, 0, Width, Height), rad);
         }
@@ -1231,8 +1231,8 @@ namespace NowKit.UI
             {
                 if (_box) using (var p = Theme.RoundRect(r, T.Dpi(ClaudeLook.ObjectRadius))) { using (var b = new SolidBrush(t.Surface)) g.FillPath(b, p); using (var pen = new Pen(t.Border)) g.DrawPath(pen, p); }
                 else if (!NoRule) using (var b = new SolidBrush(t.Border)) g.FillRectangle(b, 0, 0, Width, Math.Max(1, (int)T.DpiScale));
-                if (!string.IsNullOrEmpty(Title)) TextRenderer.DrawText(g, I18n.T(Title), t.CardTitle, _title, t.Text, TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
-                if (!string.IsNullOrEmpty(Subtitle)) TextRenderer.DrawText(g, I18n.T(Subtitle), t.Small, _subR, t.SubText, TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
+                if (!string.IsNullOrEmpty(Title)) TextRenderer.DrawText(g, I18n.T(Title), t.CardTitle, _title, t.Text, TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                if (!string.IsNullOrEmpty(Subtitle)) TextRenderer.DrawText(g, I18n.T(Subtitle), t.Small, _subR, t.SubText, TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
                 return;
             }
             switch (t.Chrome)
@@ -1297,7 +1297,7 @@ namespace NowKit.UI
             var t = T.Cur;
             return new Label
             {
-                Text = s, AutoSize = true, ForeColor = sub ? t.SubText : t.Text, BackColor = Color.Transparent,
+                Text = s, UseMnemonic = false, AutoSize = true, ForeColor = sub ? t.SubText : t.Text, BackColor = Color.Transparent,
                 Font = sub ? t.Small : t.Font, MaximumSize = new Size(T.Dpi(maxWidth), 0), Margin = new Padding(0, T.Dpi(2), 0, T.Dpi(4))
             };
         }

@@ -114,7 +114,14 @@ namespace NowKit
                 try { if (File.Exists(SetPath)) t = File.GetLastWriteTimeUtc(SetPath); } catch { }
                 if (_set != null && t == _setTime) return _set;
                 Dictionary<string, object> d = null;
-                try { d = File.Exists(SetPath) ? MiniJson.Obj(MiniJson.Parse(File.ReadAllText(SetPath, Encoding.UTF8))) : null; } catch { d = null; }
+                for (int i = 0; i < 4 && d == null && File.Exists(SetPath); i++) { if (i > 0) Thread.Sleep(30); try { d = MiniJson.Obj(MiniJson.Parse(File.ReadAllText(SetPath, Encoding.UTF8))); } catch (IOException) { } catch { break; } if (_set != null) break; }
+                if (d == null && _set == null && File.Exists(SetPath))
+                {
+                    // 처음 읽는데 깨져 있음 (쓰는 도중에 PC 가 꺼진 것 등): 깨진 것은 남겨 두고, 바로 전에 저장한 것으로
+                    try { File.Copy(SetPath, SetPath + ".broken", true); } catch { }
+                    try { if (File.Exists(SetPath + ".bak")) d = MiniJson.Obj(MiniJson.Parse(File.ReadAllText(SetPath + ".bak", Encoding.UTF8))); } catch { }
+                    Log("설정 파일이 깨져 있어 " + (d != null ? "바로 전에 저장한 것으로 이어 갑니다" : "처음 값으로 시작합니다"));
+                }
                 if (d != null || _set == null) _set = d ?? new Dictionary<string, object>();   // 읽다 실패하면 (쓰는 중) 지금 것을 유지
                 _setTime = t;
                 return _set;
@@ -130,8 +137,10 @@ namespace NowKit
             try
             {
                 string tmp = SetPath + ".tmp";
-                File.WriteAllText(tmp, MiniJson.Write(S), new UTF8Encoding(false));
-                if (File.Exists(SetPath)) File.Replace(tmp, SetPath, null); else File.Move(tmp, SetPath);
+                var b = new UTF8Encoding(false).GetBytes(MiniJson.Write(S));
+                using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None)) { f.Write(b, 0, b.Length); f.Flush(true); }      // 바꿔 넣기 전에 디스크까지: 전원이 나가도 빈 파일이 되지 않게
+                if (!File.Exists(SetPath)) File.Move(tmp, SetPath);
+                else for (int i = 0; ; i++) try { File.Replace(tmp, SetPath, SetPath + ".bak"); break; } catch (IOException) when (i < 5) { Thread.Sleep(30); if (!File.Exists(SetPath)) { File.Move(tmp, SetPath); break; } }      // 백신 · 동기화가 잠깐 붙잡고 있을 때
                 try { _setTime = File.GetLastWriteTimeUtc(SetPath); } catch { }   // our own write is not "changed by someone else"
             }
             catch (Exception ex) { Log("설정 저장 실패: " + ex.Message); }
@@ -409,6 +418,8 @@ namespace NowKit
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Log("치명적 오류: " + e.ExceptionObject);
             I18n.Init(Get("lang", "auto"));
             ApplyTheme(); TakeOverDone();
+            // 첫 창도 화면 배율대로: 창의 위 여백(제목 표시줄 높이)은 창 스스로 배율을 정하기 전에 정해짐
+            using (var c = new Control()) T.DpiScale = T.FormScale(c);
             var ctx = new ApplicationContext();
             Form cur = null;
             Action show = null;
@@ -435,6 +446,12 @@ namespace NowKit
                 if (d != T.Cur.Dark) RequestRebuild();
             };
             show();
+            // 이미 켜져 있을 때 또 켜면 그 창을 앞으로. 스스로 맡는 앱(알림 영역에서 도는 앱)은 그대로 둠
+            if (ShowRequested == null) ShowRequested += () =>
+            {
+                var f = cur; if (f == null || f.IsDisposed || !f.IsHandleCreated) return;
+                try { f.BeginInvoke((Action)(() => { if (f.IsDisposed) return; if (!f.Visible) f.Show(); if (f.WindowState == FormWindowState.Minimized) f.WindowState = FormWindowState.Normal; f.Activate(); })); } catch (InvalidOperationException) { }
+            };
             Application.Run(ctx);
         }
 

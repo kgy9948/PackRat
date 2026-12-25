@@ -1,4 +1,4 @@
-// ZIP 이 아닌 형식 (7z · tar · gz · xz · bz2 · zst · rar · 암호 ZIP …) 은 Windows 에 들어 있는 tar.exe (libarchive) 로
+// ZIP 이 아닌 형식 (7z · tar · gz · xz · bz2 · zst · rar …): Windows 에 들어 있는 libarchive 를 직접 (La). 부를 수 없는 PC 에서만 tar.exe 로
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -17,7 +17,7 @@ namespace ZipNow
         public static string Exe => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "tar.exe");
         static string _ver;
         /// <summary>"bsdtar 3.8.9 - libarchive 3.8.9 zlib/… liblzma/… bz2lib/… libzstd/…" (없으면 "")</summary>
-        public static string Version { get { if (_ver == null) { try { _ver = File.Exists(Exe) && Kit.Run(Exe, "--version", out var o, 10000) == 0 ? o.Trim() : ""; } catch { _ver = ""; } } return _ver; } }
+        public static string Version { get { if (_ver == null) { if (La.Ok) return _ver = La.Version; try { _ver = File.Exists(Exe) && Kit.Run(Exe, "--version", out var o, 10000) == 0 ? o.Trim() : ""; } catch { _ver = ""; } } return _ver; } }
         public static bool Available => Version.Length > 0;
         public static bool Lzma => Version.Contains("liblzma");
         public static bool Bz2 => Version.Contains("bz2lib");
@@ -62,11 +62,56 @@ namespace ZipNow
         }
 
         static string Q(string s) => Kit.Quote(s);
+        static readonly string[] Singles = { ".gz", ".bz2", ".xz", ".zst", ".lz4", ".lzma" };
+        /// <summary>이름 없는 한 파일 압축일 수 있는 확장자 (a.txt.gz). 안에 tar 가 들었으면 tar 로 봄</summary>
+        static bool Single(string p) => Singles.Any(e => p.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>libarchive 로 목록. 한 파일 압축이면 a.Kind = Gz1</summary>
+        public static void Open(Arc a)
+        {
+            var l = new List<ZEntry>(); a.Kind = ArcKind.Tar; a.Entries = l; string warn = null; void W(string m) { if (warn == null) warn = m; }
+            bool one = Single(a.Path) && !La.TarInside(a.Path);
+            if (!one) try { La.Read(a.Path, a.Password, false, (e, _) => { if (e.Name.Length > 0) l.Add(e); }, CancellationToken.None, W); }
+            catch (LaException ex) when (l.Count > 0) { warn = ex.Message; }   // 뒤쪽이 깨짐: 읽은 데까지 보여 줌
+            if (one)
+            {
+                l.Add(new ZEntry { NoSize = true });
+                var fi = new FileInfo(a.Path); l[0].Name = Path.GetFileNameWithoutExtension(a.Path); l[0].CSize = fi.Length; l[0].Time = fi.LastWriteTime; if (a.Path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)) l[0].USize = Archive.GzSize(a.Path); a.Kind = ArcKind.Gz1; return;
+            }
+            if (warn != null) a.Broken = warn;
+        }
+
+        /// <summary>libarchive 로 풀기 · 검사: 항목이 나오는 차례대로 Sink 에</summary>
+        public static OpResult Extract(Arc a, string dest, Func<ZEntry, bool> only, Conflict conflict, Prog prog, CancellationToken ct, bool test)
+        {
+            var sw = Stopwatch.StartNew(); var res = new OpResult { Output = dest }; var sink = new Sink(dest, conflict, res, test); bool raw = a.Kind == ArcKind.Gz1; var sel = a.Entries.Where(e => !e.IsDir && (only == null || only(e))).ToList(); sink.Room(sel); int seen = 0;
+            long total = Math.Max(1, sel.Sum(e => e.USize)), done = 0; var outs = new Dictionary<string, string>(StringComparer.Ordinal); var left = a.Entries.GroupBy(e => e.Name).ToDictionary(g => g.Key, g => new Queue<ZEntry>(g));
+            void Each(ZEntry e, Func<Stream, long> copy)
+            {
+                if (raw) { e.Name = a.Entries[0].Name; e.Time = a.Entries[0].Time; } if (e.Name.Length == 0) return; seen++; if (a.Kind == ArcKind.Zip && left.TryGetValue(e.Name, out var was) && was.Count > 0) { e.Time = was.Peek().Time; e.Attr = was.Peek().Attr; } if (only != null && !only(e)) return; if (e.IsDir) { sink.Dir(e); return; }
+                uint k = e.Mode & 0xF000; if (e.Link != null) { sink.Link(e); return; } if (k != 0 && k != 0x8000) { lock (res) res.Notes.Add(e.Name + ": " + I18n.T("장치 파일이라 건너뜀")); sink.Skip(); return; }
+                try { if (sink.File_(e, o => copy(new Meter(o, n => { done += n; prog?.Invoke(Math.Min(done, total), total, e.Name); }))) && e.Out != null) { outs[e.Name] = e.Out; if (left.TryGetValue(e.Name, out var q) && q.Count > 0) q.Dequeue().Out = e.Out; } }
+                catch (Exception ex) when (ex is InvalidDataException || ex is LaException) { sink.Error(e.Name, ex.Message); }
+                catch (Exception ex) when ((ex is IOException || ex is UnauthorizedAccessException) && !Disk.Full(ex)) { sink.Error(e.Name, ex.Message); }
+            }
+            try { La.Read(a.Path, a.Password, raw, Each, ct, m => { if (!res.Errors.Contains(m)) res.Errors.Add(m); }); }
+            catch (LaException ex) { if (!res.Errors.Any(x => x.Contains(ex.Message))) res.Errors.Add(ex.Message); if (seen < a.Entries.Count) res.Errors.Add(I18n.F("여기서부터는 읽지 못했습니다: 항목 {0}개 중 {1}개까지", a.Entries.Count, seen)); }
+            catch (IOException ex) when (Disk.Full(ex)) { throw new IOException(I18n.F("디스크가 가득 차 멈췄습니다. 파일 {0}개까지 풀었습니다.", res.Files), ex); }
+            sink.Finish(outs); res.Time = sw.Elapsed; return res;
+        }
+        sealed class Meter : Stream
+        {
+            readonly Stream _s; readonly Action<int> _n; public Meter(Stream s, Action<int> n) { _s = s; _n = n; } public override void Write(byte[] b, int o, int c) { _s.Write(b, o, c); _n(c); }
+            public override bool CanRead => false; public override bool CanSeek => false; public override bool CanWrite => true; public override long Length => throw new NotSupportedException(); public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { } public override int Read(byte[] b, int o, int c) => throw new NotSupportedException(); public override long Seek(long o, SeekOrigin s) => throw new NotSupportedException(); public override void SetLength(long v) => throw new NotSupportedException();
+        }
+
         static string Pass(string pw) => string.IsNullOrEmpty(pw) ? "" : " --passphrase " + Q(pw);
 
         /// <summary>목록 (tar -tv). 크기는 tar 가 알려 주는 원래 크기</summary>
-        public static List<ZEntry> List(string path, string password = null)
+        public static List<ZEntry> List(string path, string password, out string broken)
         {
+            int bad = 0; broken = null;
             var psi = new ProcessStartInfo(Exe, "-tvf " + Q(path) + Pass(password)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.Default, StandardErrorEncoding = Encoding.Default };
             var list = new List<ZEntry>();
             string err;
@@ -79,7 +124,7 @@ namespace ZipNow
                 while ((l = p.StandardOutput.ReadLine()) != null)
                 {
                     var m = rx.Match(l);
-                    if (!m.Success) continue;
+                    if (!m.Success) { if (l.Trim().Length > 0) bad++; continue; }
                     string name = m.Groups[6].Value; int arrow = name.IndexOf(" -> ", StringComparison.Ordinal); if (m.Groups[1].Value[0] == 'l' && arrow > 0) name = name.Substring(0, arrow);
                     var e = new ZEntry { Name = name.Replace('\\', '/'), IsDir = m.Groups[1].Value[0] == 'd', USize = long.Parse(m.Groups[2].Value), CSize = -1 };
                     if (e.IsDir && !e.Name.EndsWith("/")) e.Name += "/";
@@ -89,6 +134,7 @@ namespace ZipNow
                 p.WaitForExit();
                 err = errTask.Result.Trim();
                 if (p.ExitCode != 0 && list.Count == 0) throw new InvalidDataException(Friendly(err));
+                if (p.ExitCode != 0 || bad > 0) broken = Friendly(err);   // 읽지 못한 줄이 있으면 온전한 목록이 아님
             }
             return list;
         }
@@ -104,9 +150,13 @@ namespace ZipNow
             catch { return default; }
         }
 
+        internal const string NoCrypt = "암호가 걸린 7z · RAR 은 PackRat 이 풀 수 없습니다 (암호 ZIP 만 됨). 7-Zip 같은 프로그램으로 풀어 주세요";
         public static string Friendly(string err)
         {
             if (string.IsNullOrWhiteSpace(err)) return "압축 파일을 읽지 못했습니다";
+            if (err.IndexOf("Crypto codec", StringComparison.OrdinalIgnoreCase) >= 0 || err.IndexOf("encryption support unavailable", StringComparison.OrdinalIgnoreCase) >= 0 || err.IndexOf("encrypted data is not", StringComparison.OrdinalIgnoreCase) >= 0 || err.IndexOf("ncrypted file is unsupported", StringComparison.OrdinalIgnoreCase) >= 0) return NoCrypt;
+            if (err.IndexOf("Unsupported ZIP compression", StringComparison.OrdinalIgnoreCase) >= 0) return "이 압축 방식은 PackRat 이 풀 수 없습니다 (Deflate64 등). 7-Zip 같은 프로그램으로 풀어 주세요";
+            if (err.IndexOf("No space left", StringComparison.OrdinalIgnoreCase) >= 0) return "디스크에 남은 공간이 없습니다";
             if (err.IndexOf("passphrase", StringComparison.OrdinalIgnoreCase) >= 0 || err.IndexOf("encrypt", StringComparison.OrdinalIgnoreCase) >= 0) return "암호가 필요하거나 틀렸습니다";
             if (err.IndexOf("Unrecognized archive format", StringComparison.OrdinalIgnoreCase) >= 0) return "지원하지 않는 형식이거나 손상된 압축 파일입니다";
             if (err.IndexOf("Truncated", StringComparison.OrdinalIgnoreCase) >= 0) return "압축 파일이 잘렸습니다 (다운로드가 덜 됐거나 손상됨)";
@@ -129,7 +179,21 @@ namespace ZipNow
             else if (ext.EndsWith(".xz")) { opts.Add("xz:compression-level=" + Math.Max(0, level)); opts.Add("xz:threads=" + th); }
             else if (ext.EndsWith(".bz2")) opts.Add("bzip2:compression-level=" + Math.Max(1, level));
             else if (ext.EndsWith(".zst")) { opts.Add("zstd:compression-level=" + (level <= 1 ? 1 : level >= 9 ? 19 : level * 2)); opts.Add("zstd:threads=" + th); }
-            string part = output + ".part";
+            if (!string.IsNullOrEmpty(password)) throw new NotSupportedException("이 형식은 암호를 걸 수 없습니다. ZIP 을 쓰세요.");
+            string part = Disk.Temp(Path.GetFullPath(output));
+            if (La.Ok)
+            {
+                string f = ext.EndsWith(".gz") ? "gzip" : ext.EndsWith(".xz") ? "xz" : ext.EndsWith(".bz2") ? "bzip2" : ext.EndsWith(".zst") ? "zstd" : null; string full = Path.GetFullPath(output); res.Packed = new Dictionary<string, KeyValuePair<long, DateTime>>(StringComparer.OrdinalIgnoreCase);
+                var items = Zip.Gather(inputs, output, res, ct, excl); long sum = Math.Max(1, items.Where(i => !i.Dir).Sum(i => i.Size)), at = 0;
+                try
+                {
+                    La.Write(part, items, f, opts.Count > 0 ? string.Join(",", opts) : null, ext == ".7z", res, (k, name) => { at += k; prog?.Invoke(Math.Min(at, sum), sum, name); }, ct);
+                    if (File.Exists(full)) { var a = new Arc { Path = part }; Open(a); var t = Extract(a, null, null, Conflict.Skip, null, ct, true); if (a.Broken != null || t.Errors.Count > 0 || t.Files != res.Files) throw new IOException(I18n.F("만든 압축 파일을 다시 읽어 보니 문제가 있어, 있던 파일을 그대로 두었습니다: {0}", a.Broken ?? t.Errors.FirstOrDefault() ?? "")); }
+                    Disk.Put(part, full, true);
+                }
+                catch { try { File.Delete(part); } catch (IOException) { } throw; }
+                res.Time = sw.Elapsed; return res;
+            }
             var sb = new StringBuilder("-cvf " + Q(part) + " " + fmt + filt);
             if (opts.Count > 0) sb.Append(" --options " + Q(string.Join(",", opts)));
             sb.Append(Pass(password));
@@ -146,10 +210,9 @@ namespace ZipNow
                 int code = Run(sb.ToString(), name => { n++; prog?.Invoke(n, Math.Max(1, fileCount), name); }, ct, out var err);
                 if (code != 0) { try { File.Delete(part); } catch { } throw new IOException(Friendly(err)); }
                 if (err.Length > 0) res.Errors.AddRange(err.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0));
-                if (File.Exists(output)) File.Delete(output);
-                File.Move(part, output);
+                Disk.Put(part, Path.GetFullPath(output), true);
             }
-            catch (OperationCanceledException) { try { File.Delete(part); } catch { } throw; }
+            catch { try { File.Delete(part); } catch { } throw; }
             res.Files = fileCount; res.Bytes = totalBytes; res.Time = sw.Elapsed;
             return res;
         }

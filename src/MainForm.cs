@@ -67,10 +67,24 @@ namespace ZipNow
             {
                 bool first = _pendingOpen == null && !SetupWizard.Done && !DevShot.On;   // 파일을 열려고 켠 때는 다음에 (그 파일부터)
                 if (_pendingOpen != null) { var p = _pendingOpen; _pendingOpen = null; OpenArchive(p); }
-                SyncWatch();
+                SyncWatch(); _ready = true; BeginInvoke(new Action(() => AskEdits(false)));   // 지난번에 열어 고친 채 남은 파일도
                 if (first) BeginInvoke(new Action(RunSetup));
             };
+            Activated += (s, e) => { if (_ready) BeginInvoke(new Action(() => AskEdits(false))); };
             FormClosed += (s, e) => { _fsw?.Dispose(); _fsw = null; _wt?.Dispose(); _wt = null; };
+        }
+
+        bool _ready;
+        protected override void OnFormClosing(FormClosingEventArgs e)   // 업데이트를 설치하기 전에 먼저 물음
+        {
+            if (!e.Cancel && e.CloseReason != CloseReason.WindowsShutDown && e.CloseReason != CloseReason.TaskManagerClosing && _ready && !Rebuilding && !AskEdits(true)) e.Cancel = true;
+            base.OnFormClosing(e);
+        }
+        /// <summary>안에서 연 파일을 고쳤으면 다시 넣을지 물음. 반환: 창을 닫아도 되는지</summary>
+        bool AskEdits(bool closing)
+        {
+            if (IsDisposed || DevShot.On || !closing && (Ops.Busy > 0 || Application.OpenForms.Count > 1)) return true;
+            string mine = null; bool ok = Edits.Ask(this, closing, z => mine = z); if (mine != null && !closing && _arc != null && string.Equals(_arc.Path, mine, StringComparison.OrdinalIgnoreCase)) Reopen(); return ok;
         }
 
         // ── 실험실: Ctrl+V 로 바로 압축 ──
@@ -153,7 +167,7 @@ namespace ZipNow
                 {
                     string msg = I18n.F("🧪 받은 {0} 을(를) 자동으로 풀었습니다 — {1}", Path.GetFileName(ready), Ops.Summary(r));
                     _recent.Add((msg, r.Output));
-                    Banner(msg, ("열기", () => Kit.Open(r.Output), true), ("닫기", () => Banner(null), false));
+                    Banner(msg, ("열기", () => Shell.Show(r.Output), true), ("닫기", () => Banner(null), false));
                 }
             }
             finally { _watching = false; }
@@ -221,7 +235,7 @@ namespace ZipNow
                 foreach (var (text, path) in _recent.AsEnumerable().Reverse().Take(6))
                 {
                     var open = new TButton("열기", BtnKind.Normal, ""); var p = path;
-                    open.Click += (s, e) => { if (File.Exists(p)) Kit.Reveal(p); else Kit.Open(p); };
+                    open.Click += (s, e) => { if (File.Exists(p)) Shell.Reveal(p); else Shell.Show(p); };
                     Full(rc, L.Row(open, L.Text(text, false, 620)));
                 }
                 f.Controls.Add(rc);
@@ -239,7 +253,7 @@ namespace ZipNow
 
         void HandleDrop(string[] files)
         {
-            if (files.All(Archive.IsArchive)) { foreach (var p in files) Extract(p); return; }
+            if (files.All(f => File.Exists(f) && Labs.ArchiveName(f))) { foreach (var p in files) Extract(p); return; }
             Compress(files);
         }
 
@@ -257,17 +271,17 @@ namespace ZipNow
             if (msg == null) return;
             if (rs.Count > 1) msg = I18n.F("압축 파일 {0}개를 만들었습니다 — 각각 따로", rs.Count);
             var last = rs.Last().Output;
-            Banner(msg, ("폴더에서 보기", () => Kit.Reveal(last), true), ("닫기", () => Banner(null), false));
+            Banner(msg, ("폴더에서 보기", () => Shell.Reveal(last), true), ("닫기", () => Banner(null), false));
             if (Page == "home") RefreshPage();
         }
 
         void Extract(string path)
         {
             var r = Ops.ExtractUi(this, path, null, null, null, false);
-            if (r == null) return;
+            if (r == null || r.Files == 0) return;
             string msg = I18n.F("{0} 풀었음 — {1}", Path.GetFileName(path), Ops.Summary(r));
             _recent.Add((msg, r.Output));
-            Banner(msg, ("열기", () => Kit.Open(r.Output), true), ("닫기", () => Banner(null), false));
+            Banner(msg, ("열기", () => Shell.Show(r.Output), true), ("닫기", () => Banner(null), false));
             if (Page == "home") RefreshPage();
         }
 
@@ -438,9 +452,9 @@ namespace ZipNow
             allB.Click += (s, e) =>
             {
                 var r = Ops.ExtractUi(this, _arc.Path, null, null, null, true, _arc);
-                if (r == null) return;
+                if (r == null || r.Files == 0) return;
                 if (!File.Exists(_arc.Path)) { _arc = null; RefreshPage(); }   // '다 푼 뒤 휴지통으로' 가 켜져 있으면 원본이 없어짐
-                Banner(I18n.F("풀었음 — {0}", Ops.Summary(r)), ("열기", () => Kit.Open(r.Output), true), ("닫기", () => Banner(null), false));
+                Banner(I18n.F("풀었음 — {0}", Ops.Summary(r)), ("열기", () => Shell.Show(r.Output), true), ("닫기", () => Banner(null), false));
             };
             convB.Click += (s, e) =>
             {
@@ -456,7 +470,7 @@ namespace ZipNow
             };
             selB.Click += (s, e) => ExtractSelected(list);
             testB.Click += (s, e) => Ops.TestUi(this, _arc);
-            revB.Click += (s, e) => Kit.Reveal(_arc.Path);
+            revB.Click += (s, e) => Shell.Reveal(_arc.Path);
             infoB.Click += (s, e) =>
             {
                 int enc = _arc.Entries.Count(x => x.Encrypted);
@@ -494,23 +508,26 @@ namespace ZipNow
             string msg = I18n.F("{0} 만듦 — {1} → {2} · {3}초", Path.GetFileName(r.Output), Kit.Size(old), Kit.Size(size), r.Time.TotalSeconds.ToString("0.0")) + (r.Verified == true ? "  ·  " + I18n.T("검사 통과") : "");
             _recent.Add((msg, r.Output));
             var outp = r.Output;
-            Banner(msg, ("열기", () => OpenArchive(outp), true), ("폴더에서 보기", () => Kit.Reveal(outp), false), ("닫기", () => Banner(null), false));
+            Banner(msg, ("열기", () => OpenArchive(outp), true), ("폴더에서 보기", () => Shell.Reveal(outp), false), ("닫기", () => Banner(null), false));
         }
 
         void DropOnBrowse(string[] fs)
         {
-            if (Editable && (fs.Length > 1 || !Archive.IsArchive(fs[0])) && Dialogs.Choose(this, I18n.F("{0}개 항목을 {1} 에 넣을까요, 새 압축 파일로 만들까요?", fs.Length, Path.GetFileName(_arc.Path)), "이 ZIP 에 넣기", "새로 압축") == 0) AddToZip(fs);
-            else if (Archive.IsArchive(fs[0])) OpenArchive(fs[0]);
+            bool Arcs(string f) => File.Exists(f) && Labs.ArchiveName(f);   // .docx · .apk 처럼 속이 ZIP 인 문서 · 앱은 압축할 파일로 봄
+            if (Editable && (fs.Length > 1 || !Arcs(fs[0])) && Dialogs.Choose(this, I18n.F("{0}개 항목을 {1} 에 넣을까요, 새 압축 파일로 만들까요?", fs.Length, Path.GetFileName(_arc.Path) + (_dir.Length > 0 ? " › " + _dir.Replace("/", " › ") : "")), "이 ZIP 에 넣기", "새로 압축") == 0) AddToZip(fs);
+            else if (fs.Length == 1 && Arcs(fs[0])) OpenArchive(fs[0]);
+            else if (fs.All(Arcs)) foreach (var f in fs) Extract(f);
             else Compress(fs);
         }
 
         /// <summary>고른 줄의 항목 이름 (폴더는 안의 파일 전부)</summary>
-        List<string> SelNames(TList list)
+        List<string> SelNames(TList list, bool folders = false)
         {
             var r = new List<string>();
             foreach (var row in list.SelectedRows)
             {
                 if (row.Tag is ZEntry z) r.Add(z.Name);
+                else if (row.Tag is DirTag g && folders) r.Add(g.Path + "/");
                 else if (row.Tag is DirTag d) r.AddRange(_arc.Entries.Where(x => x.Name.StartsWith(d.Path + "/", StringComparison.OrdinalIgnoreCase)).Select(x => x.Name));
             }
             return r.Distinct().ToList();
@@ -530,9 +547,9 @@ namespace ZipNow
         {
             if (!Editable) return;
             var path = _arc.Path;
-            if (!Ops.UpdateUi(this, path, files, null, null)) return;
+            var done = Ops.UpdateUi(this, path, files, _dir.Length > 0 ? _dir : null, null); if (done == null) return;
             Reopen();
-            Banner(I18n.F("{0}개 항목을 {1} 에 넣었습니다", files.Count, Path.GetFileName(path)), ("닫기", () => Banner(null), false));
+            Banner(I18n.F("{0}개 항목을 {1} 에 넣었습니다", done.Files, Path.GetFileName(path)), ("닫기", () => Banner(null), false));
         }
 
         void DeleteFromZip(TList list)
@@ -542,31 +559,32 @@ namespace ZipNow
             if (names.Count == 0) { Dialogs.Info(this, "지울 항목을 고르세요 (Ctrl · Shift 로 여러 개)."); return; }
             if (!Dialogs.Confirm(this, I18n.F("{0} 에서 {1}개 항목을 지울까요? 되돌릴 수 없습니다.", Path.GetFileName(_arc.Path), names.Count), "지우기", "취소", true)) return;
             var path = _arc.Path;
-            if (!Ops.UpdateUi(this, path, null, null, names)) return;
+            if (Ops.UpdateUi(this, path, null, null, names) == null) return;
             Reopen();
             Banner(I18n.F("{0} 에서 {1}개 항목을 지웠습니다", Path.GetFileName(path), names.Count), ("닫기", () => Banner(null), false));
         }
 
         void ExtractSelected(TList list)
         {
-            var names = SelNames(list);
+            var names = SelNames(list, true);
             if (names.Count == 0) { Dialogs.Info(this, "풀 항목을 고르세요 (Ctrl · Shift 로 여러 개)."); return; }
             using (var d = new FolderBrowserDialog { Description = I18n.F("{0}개 항목을 풀 폴더", names.Count), SelectedPath = Path.GetDirectoryName(_arc.Path) })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 var r = Ops.ExtractUi(this, _arc.Path, "here", d.SelectedPath, names, true, _arc);
-                if (r != null) Banner(I18n.F("풀었음 — {0}", Ops.Summary(r)), ("닫기", () => Banner(null), false));
+                if (r != null && r.Files > 0) Banner(I18n.F("풀었음 — {0}", Ops.Summary(r)), ("닫기", () => Banner(null), false));
             }
         }
 
         /// <summary>항목 하나를 임시 폴더에 풀어서 연결된 프로그램으로 열기</summary>
         void OpenEntry(ZEntry e)
         {
-            string tmp = Path.Combine(Path.GetTempPath(), "PackRat", Math.Abs((_arc.Path + e.Name).GetHashCode()).ToString("x"));
-            var r = Ops.ExtractUi(this, _arc.Path, "here", tmp, new[] { e.Name }, false, _arc);
-            if (r == null) return;
-            var f = Zip.SafeJoin(tmp, e.Name);
-            if (f != null && File.Exists(f)) Kit.Open(f);
+            string tmp = Edits.NewDir();
+            var r = Ops.ExtractUi(this, _arc.Path, "here", tmp, new[] { e.Name }, false, _arc, 1);
+            var f = e.Out; if (r == null || f == null || !File.Exists(f)) { Disk.Wipe(tmp); return; }
+            Labs.CopyZone(_arc.Path, new[] { f });   // 인터넷에서 받은 것이면 Windows 가 실행 전에 알리게
+            Edits.Track(tmp, _arc.Path, e.Name, f, Editable, e.NoSize ? -1 : e.USize, e.Time);
+            if (!DevShot.On) Shell.Show(f);
         }
 
         /// <summary>처음 설정 마법사 (처음 켤 때 · 설정 › 처음 설정 다시)</summary>

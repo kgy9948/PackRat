@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 엔진 시험: dotnet run -c Release [이름 일부]. 창 · 레지스트리 · 휴지통은 건드리지 않음. 7-Zip(7z)이 있으면 둘째 확인에 씀 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework><LangVersion>latest</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>ZipNow</RootNamespace><AssemblyName>PackTests</AssemblyName><StartupObject>ZipNow.PackTests</StartupObject><ApplicationManifest>../app.manifest</ApplicationManifest><Version>1.0.0</Version>
+    <DebugType>none</DebugType><NoWarn>CS0108</NoWarn><AppConfig>../App.config</AppConfig><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Windows.Forms" /><Reference Include="System.Drawing" /><Reference Include="System.Net.Http" /><Reference Include="System.IO.Compression" /><Reference Include="System.IO.Compression.FileSystem" /><Reference Include="Microsoft.VisualBasic" />
+    <Compile Include="../src/**/*.cs" LinkBase="src" />
+    <EmbeddedResource Include="../src/i18n_en.tsv" LogicalName="i18n_en.tsv" /><EmbeddedResource Include="../src/Kit/kit.i18n_en.tsv" LogicalName="kit.i18n_en.tsv" />
+  </ItemGroup>
+</Project>

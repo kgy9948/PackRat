@@ -13,16 +13,10 @@ using Sc = SharpCompress.Compressors;
 
 namespace ZipNow
 {
-    public sealed partial class ZEntry
-    {
-        public uint Mode; public string Link; public bool Hard, Ae2; public int Real, Aes, Eng, DosTime; public string Out;
-        public bool IsLink => (Mode & St.Fmt) == St.Lnk || Link != null;
-    }
-
     public static partial class Zip
     {
         static Zip() { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }   // CP949 이름
-        sealed partial class Item { public uint Mode; public byte[] Data; }
+        internal sealed partial class Item { public uint Mode; public byte[] Data; }
         sealed partial class Done { public bool Enc; public int Real; }
 
         // ── 넣을 것 모으기 (ZIP · tar · 7z 공용) ──
@@ -48,7 +42,7 @@ namespace ZipNow
             }
             return list;
         }
-        static List<Item> Collect(IEnumerable<string> inputs, List<string> errors, CancellationToken ct, Excl excl = null) => Walk(inputs, errors, ct, excl).Select(s => new Item
+        internal static List<Item> Collect(string input, OpResult res, CancellationToken ct, Excl excl) => Walk(new[] { input }, res.Errors, ct, excl).Select(s => new Item
         {
             Full = s.Full, Name = s.Rel, Dir = s.St.IsDir, Time = s.St.Time, Mode = s.St.Mode, Attr = s.St.IsDir ? FileAttributes.Directory : (s.St.Mode & 0x92) == 0 ? FileAttributes.ReadOnly : FileAttributes.Normal,
             Data = s.Link == null ? null : Encoding.UTF8.GetBytes(s.Link), Size = s.Link != null ? Encoding.UTF8.GetByteCount(s.Link) : s.St.IsDir ? 0 : s.St.Size,
@@ -62,12 +56,12 @@ namespace ZipNow
             bool mem = it.Size <= 64L << 20; Stream dst = mem ? d.Mem = new MemoryStream((int)Math.Min(it.Size / 2 + 1024, 64 << 20)) : File.Create(d.Temp = temp());
             try
             {
-                using var src = it.Data != null ? (Stream)new MemoryStream(it.Data) : new FileStream(it.Full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+                using var src = it.Data != null ? (Stream)new MemoryStream(it.Data) : Open(it);
                 var buf = new byte[1 << 20]; long rd = 0; int n; d.Enc = true; d.Real = level == Level.Store || it.Data != null ? 0 : 8;
                 using (var a = new AesOut(dst, password))
                 {
                     var z = d.Real == 8 ? new DeflateStream(a, level == Level.Fast ? CompressionLevel.Fastest : CompressionLevel.Optimal, true) : (Stream)a;
-                    while ((n = src.Read(buf, 0, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); z.Write(buf, 0, n); rd += n; if (it.Data == null) step(n); } if (z != a) z.Dispose();
+                    while ((n = Get(src, buf, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); z.Write(buf, 0, n); rd += n; if (it.Data == null) step(n); } if (z != a) z.Dispose();
                 }
                 it.Size = rd; d.Method = 99; d.CSize = dst.Length;
             }
@@ -76,7 +70,6 @@ namespace ZipNow
         static partial void ExtraSize(Done d, ref int n) { if (d.Enc) n = 11; }
         static partial void WriteExtra(BinaryWriter w, Done d) { if (!d.Enc) return; w.Write((ushort)0x9901); w.Write((ushort)7); w.Write((ushort)2); w.Write((ushort)0x4541); w.Write((byte)3); w.Write((ushort)d.Real); }   // AE-2 · AES-256
         static partial void HostAttr(Done d, ref int host, ref uint attr) { uint m = d.It.Mode; if (m == 0) return; host = 0x0300; attr |= m << 16; }
-        static partial void Keep(Item it, ZEntry from) => it.Mode = from.Mode;
 
         // ── 읽기 ──
         static partial void ReadMore(ZEntry z, byte[] cd, int p)

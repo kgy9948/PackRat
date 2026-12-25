@@ -51,6 +51,37 @@ namespace ZipNow
 #if !LINUX   // 리눅스 판: linux/Labs.cs
     public static class Bin
     {
+        /// <summary>시험할 때 진짜 휴지통 대신 옮겨 둘 폴더 (null = 진짜)</summary>
+        public static string TestDir = Shell.Test ? Path.Combine(Kit.DataDir, "test-bin") : null;
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool GetVolumePathNameW(string p, System.Text.StringBuilder b, int n);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool GetVolumeNameForVolumeMountPointW(string mp, System.Text.StringBuilder n, int l);
+
+        /// <summary>휴지통으로 보내면 정말 휴지통에 남는지. 바로 지워지는 자리(네트워크 · USB · 휴지통을 끈 드라이브 · 휴지통보다 큼)면 그 까닭, 괜찮으면 null</summary>
+        public static string Cannot(string path)
+        {
+            if (TestDir != null) return null; string no = I18n.T("이 드라이브에는 휴지통이 없어 바로 지워집니다");
+            try
+            {
+                path = Path.GetFullPath(path); if (path.StartsWith(@"\\")) return no; if (path.Length >= 255) return I18n.T("경로가 너무 길어 휴지통에 넣을 수 없습니다"); if (path.TrimEnd('\\').Length < 3) return I18n.T("드라이브 전체는 보낼 수 없습니다");
+                var v = new System.Text.StringBuilder(1024); if (!GetVolumePathNameW(path, v, v.Capacity)) return no; if (new DriveInfo(v.ToString().Substring(0, 1)).DriveType != DriveType.Fixed) return no;
+                foreach (var h in new[] { Registry.CurrentUser, Registry.LocalMachine }) using (var k = h.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer")) if (k?.GetValue("NoRecycleFiles") is int n && n != 0) return no;
+                var g = new System.Text.StringBuilder(261); if (!GetVolumeNameForVolumeMountPointW(v.ToString(), g, 261)) return no; string s = g.ToString(); int a = s.IndexOf('{'), b = s.IndexOf('}');
+                if (a > 0 && b > a) using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + s.Substring(a, b - a + 1)))
+                {
+                    if (k?.GetValue("NukeOnDelete") is int off && off != 0) return no;
+                    if (k?.GetValue("MaxCapacity") is int mb && mb >= 0 && Bigger(path, (long)mb << 20)) return I18n.T("휴지통보다 커서 바로 지워집니다");
+                }
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is System.Security.SecurityException) { return ex.Message; }
+        }
+        static bool Bigger(string path, long max)
+        {
+            if (File.Exists(path)) return new FileInfo(path).Length > max; long n = 0; var st = new Stack<string>(); st.Push(path);
+            while (st.Count > 0) foreach (var f in new DirectoryInfo(st.Pop()).GetFileSystemInfos()) if (f is FileInfo i) { if ((n += i.Length) > max) return true; } else if ((f.Attributes & FileAttributes.ReparsePoint) == 0) st.Push(f.FullName);
+            return false;
+        }
+
         /// <summary>파일 · 폴더를 휴지통으로 (되살릴 수 있음). 실패한 것의 오류 목록</summary>
         public static List<string> Recycle(IEnumerable<string> paths)
         {
@@ -59,6 +90,7 @@ namespace ZipNow
             {
                 try
                 {
+                    if (TestDir != null) { Directory.CreateDirectory(TestDir); string to = Path.Combine(TestDir, Path.GetFileName(p.TrimEnd('\\')) + "." + Guid.NewGuid().ToString("N").Substring(0, 6)); if (File.Exists(p)) File.Move(p, to); else Directory.Move(p, to); continue; }
                     if (File.Exists(p)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(p, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                     else if (Directory.Exists(p)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(p, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                 }

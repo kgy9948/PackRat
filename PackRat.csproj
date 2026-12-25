@@ -7,6 +7,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
     <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>disable</Nullable>
     <AssemblyName>PackRat</AssemblyName>
     <RootNamespace>ZipNow</RootNamespace>
@@ -14,7 +15,7 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>1.11.1</Version>
+    <Version>1.11.2</Version>
     <Product>PackRat</Product>
     <Company>NAMU.LABS</Company>
     <AssemblyTitle>PackRat</AssemblyTitle>
@@ -23,7 +24,7 @@
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <DefaultItemExcludes>$(DefaultItemExcludes);linux/**</DefaultItemExcludes><!-- 리눅스 배포 폴더의 .NET DLL 을 참조로 잡지 않게 -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);linux/**;tests/**</DefaultItemExcludes><!-- 리눅스 배포 폴더의 .NET DLL 을 참조로 잡지 않게 -->
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
@@ -37,7 +38,7 @@
     <Reference Include="Microsoft.VisualBasic" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Remove="docs\**;bin\**;obj\**" />
+    <Compile Remove="tests\**;docs\**;bin\**;obj\**" />
     <EmbeddedResource Include="src\i18n_en.tsv" LogicalName="i18n_en.tsv" />
     <EmbeddedResource Include="src\Kit\kit.i18n_en.tsv" LogicalName="kit.i18n_en.tsv" />
     <EmbeddedResource Include="icons\*.png" LogicalName="icon.%(Filename).png" />

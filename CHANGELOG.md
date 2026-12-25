@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.11.2 (2026-12-26) — 파일을 잃을 수 있던 문제 고침 · Fixes for ways to lose files
+- **4 GB 가 넘거나 파일이 65,535개가 넘는 ZIP 이 빈 것으로 보이던 문제를 고쳤습니다.** 그런 ZIP 에 파일을 넣으면 안에 있던 것이 모두 사라졌고, 검사는 이상이 없다고 했습니다. PackRat 으로 만든 큰 ZIP 자체는 온전하니 그대로 여시면 됩니다
+- ZIP 을 고칠 때는 새 파일을 옆에 만들고, 처음부터 끝까지 다시 읽어 확인한 뒤에만 바꿉니다. 리눅스 · macOS 에서 만든 ZIP 의 권한 · 링크 · 설명도 그대로 남습니다
+- 풀 때도 다 풀고 확인한 뒤에 제 이름으로 바꿉니다. 압축 파일이 깨졌거나 도중에 멈춰도 있던 파일이 남습니다. 깨진 파일은 읽은 데까지 '(손상)' 을 붙여 따로 남깁니다
+- 잘리거나 목록이 깨진 ZIP 은 찾아낸 파일만이라도 풀고, 온전하지 않다고 알립니다. 잘린 .gz, 내용이 바뀐 .tar.gz 도 이제 알아챕니다
+- 서로 다른 폴더에서 고른 같은 이름의 파일이 하나만 들어가던 것, 압축 파일 안의 같은 이름(대소문자만 다른 것 등)이 하나만 풀리던 것: 이제 (2) 를 붙여 모두 남깁니다
+- **압축한 뒤 원본을 휴지통으로**: 압축 파일을 다시 읽어 모든 파일이 들어 있을 때만 보냅니다. 빼고 압축한 것 · 링크 · 그사이 바뀐 파일이 있거나 휴지통이 없는 드라이브(USB · 네트워크)면 원본을 두고 까닭을 알려 줍니다. 푼 뒤 압축 파일을 보낼 때도 같습니다
+- **압축 파일 안에서 연 파일을 고치면** ZIP 에 다시 넣을지 물어봅니다. 다시 넣을 수 없는 형식이면 읽기 전용으로 엽니다
+- 암호 ZIP 은 암호가 틀리면 바로 다시 묻습니다. 7z · tar 에 암호를 주면 암호 없이 만들어지던 명령줄의 문제를 고쳤습니다
+- Windows 를 끄는 동안 압축하고 있었으면 만들던 파일을 치우고 끝냅니다
+- 관리자 권한으로 풀 때 고른 항목과 폴더를 그대로 이어받습니다. .docx · .apk 를 압축하려고 놓으면 풀리던 것, 포터블판을 켜면 설치한 PackRat 의 탐색기 메뉴가 그쪽으로 바뀌던 것도 고쳤습니다
+- 7z · tar 계열에서 특수한 글자가 든 이름이 빠지거나 바뀌지 않습니다. 이미 켜져 있을 때 또 켜면 그 창이 앞으로 나옵니다
+
+---
+- **ZIP files over 4 GB or with more than 65,535 files were shown as empty.** Adding a file to one threw everything else away, and the test said it was fine. Big ZIPs made with PackRat are intact, so just open them again
+- Changing a ZIP now writes a new file next to it, reads it back completely and only then swaps. Permissions, links and comments of ZIPs made on Linux or macOS stay
+- Extracting also swaps files in only after they are complete and checked. If the archive is damaged or you stop, the existing file stays. What could be read of a damaged file is kept with "(damaged)" in its name
+- Cut or damaged ZIPs: the files that can be found are extracted, and you are told it is not complete. Cut .gz and altered .tar.gz files are noticed now
+- Files with the same name picked from different folders, and equal names inside an archive (such as differing only in case), are all kept with (2) added; before, only one survived
+- **Originals to the Recycle Bin after compressing** happens only after reading the archive back and finding every file in it. If names were left out, links or changed files are there, or the drive has no Recycle Bin (USB, network), the originals stay and you are told why. The same goes for archives after extracting
+- **If you change a file opened from inside an archive**, PackRat asks whether to put it back into the ZIP. Where that is not possible it opens read-only
+- A wrong ZIP password is asked for again right away. On the command line, a password with 7z or tar no longer makes an archive without one
+- When Windows shuts down while compressing, the unfinished file is removed
+- Extracting as administrator keeps the chosen entries and folder. Dropping .docx or .apk files to compress no longer extracts them, and starting a portable copy no longer takes over the Explorer menu of the installed PackRat
+- 7z and tar archives keep names with special characters. Starting PackRat again brings the open window to the front
+
 ## 1.11.1 (2026-12-25) — 창 크기와 업데이트 고침 · Window size and update fixes
 - 최대화하거나 최소화한 창을 되돌릴 때마다 창이 길어져 파일 목록 아래쪽이 화면 밖으로 나가던 문제를 고쳤습니다
 - 앱 안에서 업데이트하면 지금 쓰는 PackRat 이 그 자리에서 바뀝니다. 모든 사용자용으로 폴더를 직접 골라 설치했을 때 사용자 폴더에 하나 더 깔리고 쓰던 것은 옛 버전으로 남던 문제를 고쳤습니다 (PC)

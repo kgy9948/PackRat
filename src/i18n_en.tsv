@@ -322,3 +322,69 @@ Windows 11 에서 설치 판만 쓸 수 있습니다.	Only available in the inst
 Windows 11 메뉴를 등록하지 못했습니다: 	Couldn't register the Windows 11 menu: 
 암호에는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (한글 · 띄어쓰기 · " · \ 는 안 됨).	Passwords can use English letters, digits and symbols only (no spaces, " or \).
 새 파일에 걸 암호를 정해 주세요.	Choose a password for the new file.
+압축 파일에 없는 항목: {0}	Not in the archive: {0}
+검사할 파일이 하나도 없습니다 (빈 압축 파일)	There was no file to check (empty archive)
+압축 파일에 문제가 있어, 있던 파일은 덮어쓰지 않고 옆에 (2) 로 풀었습니다. 풀린 파일도 확인해 주세요	The archive has a problem, so existing files were kept and the new ones saved next to them as (2). Please check the extracted files too
+링크라 풀지 않았습니다	link, not extracted
+크기가 맞지 않습니다 (잘렸거나 여러 조각을 이어 붙인 gz)	Size does not match (cut off, or a gz made of several parts)
+압축할 파일이 없습니다.	There is nothing to compress.
+만들 수 없는 형식입니다: {0} (.zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar)	This format can't be made: {0} (.zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar)
+검사: 넣은 파일은 {0}개인데 압축 파일에서 {1}개만 확인했습니다	Check: {0} files went in, but only {1} could be checked in the archive
+압축 파일을 끝까지 확인하지 못했습니다	the archive could not be checked completely
+압축 파일에 없거나 그 뒤에 바뀐 파일이 있습니다: {0}	a file is not in the archive or changed since: {0}
+다른 폴더를 가리키는 링크가 들어 있습니다: {0}	contains a link to another folder: {0}
+푼 파일은 {0}개인데 {1}개만 넣었습니다	{0} files were extracted but only {1} packed
+'{0}' 을(를) 고쳤습니다. {1} 안의 파일도 고친 것으로 바꿀까요?	You changed '{0}'. Put the changed file back into {1}?
+바꾸기	Replace
+따로 저장…	Save elsewhere…
+버리기	Discard
+나중에	Later
+{1} 에서 연 '{0}' 을(를) 고쳤지만, 그 압축 파일에는 다시 넣을 수 없습니다. 따로 저장할까요?	You changed '{0}', opened from {1}, but it can't be put back into that archive. Save it elsewhere?
+이 드라이브에는 휴지통이 없어 바로 지워집니다	this drive has no Recycle Bin, so it would be deleted for good
+경로가 너무 길어 휴지통에 넣을 수 없습니다	the path is too long for the Recycle Bin
+드라이브 전체는 보낼 수 없습니다	a whole drive can't be moved there
+휴지통보다 커서 바로 지워집니다	larger than the Recycle Bin, so it would be deleted for good
+압축하는 동안 파일이 줄어들었습니다	The file became shorter while it was being compressed
+ — 압축 파일 안의 이 파일은 온전하지 않습니다	 — this file is not complete in the archive
+디스크가 가득 차 압축을 멈췄습니다. 만들던 파일은 지웠습니다.	The disk is full. Compressing stopped and the unfinished file was removed.
+압축은 끝났지만 알아 둘 것이 있습니다:	Compressed, but please note:
+… {0}개 더	… {0} more
+만든 압축 파일이 이 안에 있습니다	the new archive is inside it
+원본 {0}개는 휴지통으로 보내지 않고 그대로 두었습니다:\n\n{1}	{0} originals were kept and not moved to the Recycle Bin:\n\n{1}
+암호를 확인하는 중…	Checking the password…
+암호가 틀렸습니다. 다시 입력하세요.	Wrong password. Please try again.
+암호가 틀렸습니다	Wrong password
+찾아낸 항목 {0}개만 보입니다. 푼 파일이 온전한지 확인해 주세요.	Only the {0} entries that were found are shown. Please check the extracted files.
+고른 항목이 너무 많아 관리자 권한으로 넘길 수 없습니다. 다른 폴더에 푼 뒤 옮겨 주세요.	Too many entries are selected to hand over as administrator. Extract to another folder and move them.
+다 풀었지만 알아 둘 것이 있습니다:	Extracted, but please note:
+풀지 않은 항목이 {0}개 있습니다	{0} entries were not extracted
+압축 파일은 휴지통으로 보내지 않고 그대로 두었습니다: {0}	The archive was kept and not moved to the Recycle Bin: {0}
+{0} 뒤에는 {1}~{2} 사이의 숫자를 주세요: {3}	{0} needs a number from {1} to {2}: {3}
+{0} 뒤에 값이 없습니다	{0} needs a value
+모르는 옵션입니다: {0}	Unknown option: {0}
+암호가 비어 있습니다. 암호 없이 만들려면 -p 를 빼세요.	The password is empty. Leave out -p to make an archive without one.
+이 형식은 암호를 걸 수 없습니다. ZIP 을 쓰세요.	This format can't have a password. Use ZIP.
+남은 공간이 모자라 풀지 않았습니다 (필요 {0}, 남음 {1}).	Not extracted: not enough free space ({0} needed, {1} free).
+안전하지 않은 경로라 건너뜀	skipped (unsafe path)
+같은 이름이 이미 있어 '{0}' (으)로 풀었습니다	the name was taken, saved as '{0}'
+같은 이름의 폴더가 있어 건너뜀	skipped (a folder has this name)
+(손상)	(damaged)
+읽은 데까지 '{0}' (으)로 남겼습니다	what could be read was saved as '{0}'
+있던 파일은 그대로 두었습니다	the existing file was kept
+링크라 풀지 않았습니다 (가리키는 곳: {0})	link, not extracted (points to {0})
+장치 파일이라 건너뜀	skipped (device file)
+여기서부터는 읽지 못했습니다: 항목 {0}개 중 {1}개까지	The rest could not be read: got as far as entry {1} of {0}
+디스크가 가득 차 멈췄습니다. 파일 {0}개까지 풀었습니다.	Stopped because the disk is full. {0} files were extracted.
+암호가 걸린 7z · RAR 은 PackRat 이 풀 수 없습니다 (암호 ZIP 만 됨). 7-Zip 같은 프로그램으로 풀어 주세요	PackRat can't extract 7z or RAR files with a password (only ZIP). Please use a program like 7-Zip
+이 압축 방식은 PackRat 이 풀 수 없습니다 (Deflate64 등). 7-Zip 같은 프로그램으로 풀어 주세요	PackRat can't extract this compression method (Deflate64 and others). Please use a program like 7-Zip
+디스크에 남은 공간이 없습니다	The disk is full
+만든 압축 파일을 다시 읽어 보니 문제가 있어, 있던 파일을 그대로 두었습니다: {0}	The new archive did not read back correctly, so the existing file was kept: {0}
+{0}: 같은 이름이 또 있어 '{1}' (으)로 넣었습니다	{0}: the name was taken, packed as '{1}'
+{0}: 만들고 있는 압축 파일 자신이라 뺐습니다	{0}: left out because it is the archive being made
+{0}: 압축하는 동안 바뀌었습니다 (읽은 때의 내용으로 넣음)	{0}: changed while being compressed (packed as it was read)
+다시 읽어 확인하는 중…	Reading it back to check…
+고친 압축 파일을 다시 읽어 보니 달라서 원본을 그대로 두었습니다: {0}	The changed archive did not read back correctly, so the original was kept: {0}
+만든 압축 파일을 확인하지 못했습니다 (항목 {0}개 중 {1}개).	The new archive could not be checked ({1} of {0} entries).
+압축 파일의 목록이 손상되었습니다. 찾아낸 항목만 보입니다	The archive's file list is damaged. Only the entries that were found are shown
+여러 조각으로 나뉜 ZIP 입니다. PackRat 은 나뉜 ZIP 을 풀 수 없습니다.	This ZIP is split into several parts. PackRat can't extract split ZIPs.
+{0}: 다른 폴더를 가리키는 링크라 빈 폴더로 넣었습니다 (안의 파일은 넣지 않음)	{0}: a link to another folder, packed as an empty folder (its files are not included)

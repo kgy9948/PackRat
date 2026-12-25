@@ -16,7 +16,12 @@ namespace ZipNow
     public static class Shell
     {
         // 레지스트리 이름표(ZipNow.*)는 옛 이름 그대로: 사용자가 고른 기본 앱이 이 ProgID 를 가리키고, 등록된 메뉴도 이어받음. 보이는 글자만 새 이름
+        /// <summary>시험 중 (NOWKIT_AUTOSTART_SIM): 레지스트리 · 보내기 · 휴지통을 건드리지 않음</summary>
+        public static readonly bool Test = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOWKIT_AUTOSTART_SIM"));
         const string Cls = @"Software\Classes\";
+        /// <summary>파일 · 폴더 열기 · 탐색기에서 보기 (시험 중에는 기록만: 다른 프로그램을 켜지 않게)</summary>
+        public static void Show(string p) { if (Test) Kit.Log("[시험] 열기 " + p); else Kit.Open(p); }
+        public static void Reveal(string p) { if (Test) Kit.Log("[시험] 위치 " + p); else Kit.Reveal(p); }
         static string Exe => Kit.ExePath;
         static readonly string[] Assoc = { ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".tbz2", ".xz", ".txz", ".zst", ".tzst", ".cab", ".iso" };
 
@@ -39,6 +44,7 @@ namespace ZipNow
 
         public static void SetMenu(bool on)
         {
+            if (Test) return;
             foreach (var root in new[] { "*", "Directory" }) Del(root + @"\shell\ZipNow.Compress");
             foreach (var e in Assoc) foreach (var v in new[] { "ZipNow.Smart", "ZipNow.Folder", "ZipNow.Open", "ZipNow" }) Del(@"SystemFileAssociations\" + e + @"\shell\" + v);
             if (on)
@@ -87,12 +93,14 @@ namespace ZipNow
 
         public static void SetSendTo(bool on)
         {
+            if (Test) return;
             try { foreach (var f in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "*.lnk")) if (string.Equals(ShellLink.Target(f), Exe, StringComparison.OrdinalIgnoreCase)) File.Delete(f); } catch { }
             if (on) ShellLink.Create(SendToPath, Exe, "--compress", "PackRat", Exe);
         }
 
         public static void SetOpenWith(bool on)
         {
+            if (Test) return;
             Del("ZipNow.Archive");
             foreach (var n in new[] { "PackRat", "ZipNow" }) Del(@"Applications\" + n + ".exe");
             foreach (var e in Assoc) try { using (var k = Registry.CurrentUser.OpenSubKey(Cls + e + @"\OpenWithProgids", true)) k?.DeleteValue("ZipNow.Archive", false); } catch { }
@@ -139,19 +147,21 @@ namespace ZipNow
         /// <summary>설치 위치가 바뀌었으면(업데이트 · 재설치) 켜 둔 연결의 경로를 새로 씀</summary>
         public static void Refresh()
         {
+            // 이 PackRat 이 켜 둔 연결만 고침: 포터블이나 다른 자리의 PackRat 을 켰다고, 설치한 PackRat 의 메뉴가 그쪽을 가리키게 되지 않게
+            if (Test) return;
             try
             {
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"*\shell\ZipNow.Compress\command"))
-                    if (k != null && !((k.GetValue("") as string) ?? "").Contains(Exe)) SetMenu(true);
+                    if (PrefMenu && k != null && !((k.GetValue("") as string) ?? "").Contains(Exe)) SetMenu(true);
                 // 예전 판의 풀기 메뉴(하위 메뉴 없이 두 줄)면 새 하위 메뉴로
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"SystemFileAssociations\.zip\shell\ZipNow.Smart"))
-                    if (k != null) SetMenu(true);
+                    if (PrefMenu && k != null) SetMenu(true);
                 // 옛 이름이 적힌 메뉴 · 연결 프로그램 · 보내기는 새 이름으로
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"SystemFileAssociations\.zip\shell\ZipNow"))
-                    if (k != null && k.GetValue("MUIVerb") as string != "PackRat") SetMenu(true);
+                    if (PrefMenu && k != null && k.GetValue("MUIVerb") as string != "PackRat") SetMenu(true);
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"ZipNow.Archive\shell\open\command")) using (var a = Registry.CurrentUser.OpenSubKey(Cls + @"Applications\PackRat.exe"))
-                    if (k != null && (a == null || !((k.GetValue("") as string) ?? "").Contains(Exe))) SetOpenWith(true);
-                foreach (var f in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "*ZipNow*.lnk"))
+                    if (PrefOpenWith && k != null && (a == null || !((k.GetValue("") as string) ?? "").Contains(Exe))) SetOpenWith(true);
+                if (PrefSendTo) foreach (var f in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "*ZipNow*.lnk"))
                 {
                     var t = ShellLink.Target(f); if (!string.IsNullOrEmpty(t) && File.Exists(t) && !string.Equals(t, Exe, StringComparison.OrdinalIgnoreCase)) continue;
                     File.Delete(f); SetSendTo(true);
@@ -176,12 +186,14 @@ namespace ZipNow
                 {
                     try
                     {
-                        using (var c = new NamedPipeClientStream(".", "ZipNow.collect." + id, PipeDirection.Out))
+                        using (var c = new NamedPipeClientStream(".", "ZipNow.collect." + id, PipeDirection.InOut))
                         {
                             c.Connect(2500);
                             var b = Encoding.UTF8.GetBytes(string.Join("\n", mine));
-                            c.Write(b, 0, b.Length); c.Flush();
-                            return null;
+                            var len = BitConverter.GetBytes(b.Length); c.Write(len, 0, 4); c.Write(b, 0, b.Length); c.Flush();
+                            // 받았다는 답이 와야 끝냄: 받는 쪽이 막 그만두던 참이면 혼자 처리 (고른 파일이 말없이 빠지지 않게)
+                            var ack = c.ReadAsync(new byte[1], 0, 1); if (ack.Wait(2500) && ack.Result == 1) return null;
+                            return mine.ToList();
                         }
                     }
                     catch { return mine.ToList(); }   // 모으는 쪽이 이미 끝남 → 혼자 처리
@@ -192,13 +204,18 @@ namespace ZipNow
                     int idle = 0;
                     while (idle < 2)
                     {
-                        using (var s = new NamedPipeServerStream("ZipNow.collect." + id, PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
+                        using (var s = new NamedPipeServerStream("ZipNow.collect." + id, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
                         {
                             var ar = s.BeginWaitForConnection(null, null);
                             if (!ar.AsyncWaitHandle.WaitOne(idle == 0 ? 600 : 300)) { idle++; try { s.Dispose(); } catch { } continue; }
                             s.EndWaitForConnection(ar);
                             idle = 0;
-                            using (var r = new StreamReader(s, Encoding.UTF8)) foreach (var l in r.ReadToEnd().Split('\n')) if (l.Trim().Length > 0) all.Add(l.Trim());
+                            var got = System.Threading.Tasks.Task.Run(() =>
+                            {
+                                byte[] Take(int n) { var b = new byte[n]; int at = 0, k; while (at < n && (k = s.Read(b, at, n - at)) > 0) at += k; return at == n ? b : null; }
+                                var h = Take(4); int size = h == null ? 0 : BitConverter.ToInt32(h, 0); if (size <= 0 || size > 1 << 20) return null; var d = Take(size); if (d == null) return null; s.WriteByte(1); s.Flush(); return Encoding.UTF8.GetString(d);
+                            });
+                            if (got.Wait(2500) && got.Result != null) foreach (var l in got.Result.Split('\n')) if (l.Trim().Length > 0) all.Add(l.Trim());
                         }
                     }
                 }
