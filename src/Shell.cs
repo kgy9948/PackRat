@@ -177,7 +177,7 @@ namespace ZipNow
         /// <summary>같은 명령으로 거의 동시에 뜬 다른 ZipNow 들의 경로를 모은다. null = 이 프로세스는 넘겨주고 끝낼 것</summary>
         public static List<string> Collect(string verb, IEnumerable<string> mine)
         {
-            string id = verb.Trim('-') + "." + System.Diagnostics.Process.GetCurrentProcess().SessionId;
+            string id = verb.Trim('-') + "." + System.Diagnostics.Process.GetCurrentProcess().SessionId + (Test ? ".test" : "");
             using (var mx = new Mutex(false, @"Local\NAMU.LABS.ZipNow.collect." + id))
             {
                 bool owner = false;

@@ -361,7 +361,11 @@ class Transfer(private val spec: JobSpec, private val host: JobHost, private val
         }, ctl)
         map.keys.forEach { errors += it.substringAfterLast('/') + " — " + w("압축 파일에서 찾지 못했습니다", "not found in the archive") }
         times.asReversed().forEach { (p, t) -> p.fs.setTime(p.path, t) }
-        if (move && errors.isEmpty() && skipped == 0 && fs.writable && fs is Packed) fs.edit(emptyList(), g.map { it.item.src.path }.toSet(), emptyMap(), ctl)
+        if (move && errors.isEmpty() && skipped == 0 && fs.writable && fs is Packed) {
+            val gone = g.map { it.item.src.path }.toSet()
+            if (fs.hides(gone)) errors += w("꺼내지 못한 것(같은 이름 · 링크)이 있어 압축 파일 안의 것은 그대로 두었습니다", "Some things couldn't be taken out (same name, links), so the ones in the archive were kept")
+            else fs.edit(emptyList(), gone, emptyMap(), ctl)
+        }
     }
 
     /* ── 압축 파일에 넣기 ── */

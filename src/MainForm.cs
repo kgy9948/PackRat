@@ -190,6 +190,9 @@ namespace ZipNow
             dz.Click += (s, e) => PickFiles();
             dz.Margin = new Padding(0, 0, 0, T.Dpi(12));
             f.Controls.Add(dz);
+            // 창이 좁으면 놓는 곳도 좁아짐 (오른쪽이 잘리지 않게)
+            void Fit() { if (!dz.IsDisposed && f.ClientSize.Width > 0) dz.Width = Math.Max(T.Dpi(260), Math.Min(T.Dpi(720), f.ClientSize.Width - f.Padding.Horizontal - dz.Margin.Horizontal - T.Dpi(24))); }
+            f.SizeChanged += (s, e) => Fit(); dz.HandleCreated += (s, e) => Fit(); Fit();
             var b1 = new TButton("파일 고르기…", BtnKind.Normal, ""); b1.Click += (s, e) => PickFiles();
             var b2 = new TButton("폴더 고르기…", BtnKind.Normal, ""); b2.Click += (s, e) => PickFolder();
             var b3 = new TButton("압축 파일 열기…", BtnKind.Primary, ""); b3.Click += (s, e) => PickArchive();
@@ -219,9 +222,10 @@ namespace ZipNow
                     e == ".tar.zst" ? "tar.zst: 빠르고 압축률도 좋음. 여러 코어 사용." : e == ".tar.xz" ? "tar.xz: 압축률이 좋고 여러 코어 사용." :
                     "tar 계열: 리눅스 · macOS 와 주고받을 때.");
             }
-            fc.SelectedIndexChanged += (s, e) => { Fmt = fmts[fc.SelectedIndex].ext; Note(); };
-            lv.SelectedIndexChanged += (s, e) => Lv = LevelVals[Math.Max(0, lv.SelectedIndex)];
-            Note();
+            void Note2() { Note(); if (fmts[Math.Max(0, fc.SelectedIndex)].ext == ".zip" && lv.SelectedIndex == 3) note.Text += " " + I18n.T("ZIP 은 '최대' 도 '보통' 과 같게 압축합니다. 더 작게 만들려면 7z 를 고르세요."); }
+            fc.SelectedIndexChanged += (s, e) => { Fmt = fmts[fc.SelectedIndex].ext; Note2(); };
+            lv.SelectedIndexChanged += (s, e) => { Lv = LevelVals[Math.Max(0, lv.SelectedIndex)]; Note2(); };
+            Note2();
             var each = new TSegment(new[] { I18n.T("하나로 묶기"), I18n.T("각각 따로") }) { SelectedIndex = Ops.Each ? 1 : 0 };
             each.SelectedIndexChanged += (s, e) => Kit.Set("compress.each", each.SelectedIndex == 1 ? (object)true : null);
             Row(c, "형식", fc); Row(c, "압축 수준", lv); Row(c, "여러 개를 놓으면", each); Row(c, "암호 (선택)", pw);
@@ -390,11 +394,12 @@ namespace ZipNow
             p.Controls.Add(body); p.Controls.Add(status); p.Controls.Add(pathRow); p.Controls.Add(line); p.Controls.Add(bar);
 
             // 폴더 모으기 (항목 이름의 앞부분 + 폴더 항목)
-            var dirs = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var dirs = new SortedSet<string>(StringComparer.OrdinalIgnoreCase); var sums = new Dictionary<string, (long us, long cs, int n)>(StringComparer.OrdinalIgnoreCase);   // 폴더마다 합계를 한 번만 셈 (수만 개짜리도 바로 열리게)
             foreach (var en in _arc.Entries)
             {
                 string d = en.IsDir ? en.Name.TrimEnd('/') : Parent(en.Name);
-                while (d.Length > 0 && dirs.Add(d)) d = Parent(d);
+                for (string x = d; x.Length > 0 && dirs.Add(x); x = Parent(x)) { }
+                if (!en.IsDir) for (string x = d; x.Length > 0; x = Parent(x)) { sums.TryGetValue(x, out var v); sums[x] = (v.us + en.USize, v.cs + Math.Max(0, en.CSize), v.n + 1); }
             }
             if (_dir.Length > 0 && !dirs.Contains(_dir)) _dir = "";
             var nodes = new Dictionary<string, TreeNode>(StringComparer.OrdinalIgnoreCase);
@@ -421,10 +426,8 @@ namespace ZipNow
                 {
                     foreach (var d in dirs.Where(x => string.Equals(Parent(x), _dir, StringComparison.OrdinalIgnoreCase)))
                     {
-                        string pre = d + "/";
-                        var under = _arc.Entries.Where(x => !x.IsDir && x.Name.StartsWith(pre, StringComparison.OrdinalIgnoreCase)).ToList();
-                        long us = under.Sum(x => x.USize), cs = under.Sum(x => Math.Max(0, x.CSize));
-                        var tag = new DirTag { Path = d, Size = us, Files = under.Count };
+                        sums.TryGetValue(d, out var sum); long us = sum.us, cs = sum.cs;
+                        var tag = new DirTag { Path = d, Size = us, Files = sum.n };
                         rows.Add(new TRow(tag, Leaf(d), Kit.Size(us), cs > 0 ? Kit.Size(cs) : "", us > 0 && cs > 0 ? (cs * 100 / us) + "%" : "", "")
                             .K("0" + Leaf(d).ToLowerInvariant(), -1L, -1L, -1L, DateTime.MinValue));
                     }
@@ -637,8 +640,10 @@ namespace ZipNow
 
             var z = new TCard("압축", "끌어다 놓기 · 탐색기 메뉴 · 보내기로 압축할 때");
             var ex = new TInput(T.Dpi(420)); ex.Box.Text = Ops.ExcludeText;
-            ex.Box.Leave += (s, e) => { var v = ex.Box.Text.Trim(); Kit.Set("exclude", v == Ops.DefaultExclude ? null : (object)v); };
-            var exReset = new TButton("기본값", BtnKind.Normal, ""); exReset.Click += (s, e) => { ex.Box.Text = Ops.DefaultExclude; Kit.Set("exclude", null); };
+            // 적은 것은 칸을 떠나지 않고 창을 닫아도 남게
+            string typed = null; void SaveEx() { if (typed == null) return; var v = typed.Trim(); typed = null; Kit.Set("exclude", v == Ops.DefaultExclude ? null : (object)v); }
+            ex.Box.TextChanged += (s, e) => typed = ex.Box.Text; ex.Box.Leave += (s, e) => SaveEx(); ex.Box.HandleDestroyed += (s, e) => SaveEx();
+            var exReset = new TButton("기본값", BtnKind.Normal, ""); exReset.Click += (s, e) => { ex.Box.Text = Ops.DefaultExclude; typed = null; Kit.Set("exclude", null); };
             Row(z, "빼고 압축할 이름", L.Row(ex, exReset));
             Full(z, Sub("; 로 구분, * ? 를 쓸 수 있습니다. 예: *.tmp; node_modules; .git; build/*.obj — 폴더 안에서 찾은 항목에만 적용 (직접 고른 파일은 그대로)."));
             var vf = new TCheck("압축한 뒤 바로 검사 (다시 읽어 CRC 확인)") { Checked = Ops.VerifyAfter };

@@ -13,8 +13,8 @@ android {
         applicationId = "com.namulabs.zipnow"
         minSdk = 26
         targetSdk = 35
-        versionCode = ((findProperty("verCode") as String?) ?: "8").toInt()              // -PverCode · -PverName: 업데이트 시험용 "다음 버전" 을 만들 때만
-        versionName = (findProperty("verName") as String?) ?: "1.10.0"
+        versionCode = ((findProperty("verCode") as String?) ?: "9").toInt()              // -PverCode · -PverName: 업데이트 시험용 "다음 버전" 을 만들 때만
+        versionName = (findProperty("verName") as String?) ?: "1.10.1"
         buildConfigField("boolean", "BETA", "false")          // 사전 릴리스로 내는 판 (정보에 '베타' 로 보임)
         buildConfigField("String", "UPDATE_BASE", "\"" + ((findProperty("updateBase") as String?) ?: "") + "\"")   // 업데이트 시험용 주소 (배포판은 빈칸)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

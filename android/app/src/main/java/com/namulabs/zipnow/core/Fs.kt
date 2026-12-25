@@ -94,6 +94,8 @@ interface Bulk {
 interface Packed {
     /** verify = 새 압축 파일을 처음부터 끝까지 다시 읽어 본 뒤에만 바꾼다 (원본을 지울 이동에서) */
     fun edit(add: List<Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl, verify: Boolean = false)
+    /** 이 경로들을 꺼낸 뒤 지우면 꺼내지 못한 내용까지 사라지는지 (같은 이름이 둘 · 링크) → 옮기기여도 압축 파일 안의 것은 남긴다 */
+    fun hides(paths: Set<String>): Boolean = false
     class Add(val src: VPath?, val path: String, val dir: Boolean, val size: Long, val time: Long)
 }
 

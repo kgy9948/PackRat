@@ -31,7 +31,8 @@ namespace ZipNow
         {
             if (string.IsNullOrEmpty(password)) password = null; if (password != null && !Tar.CanLock(ext)) ext = ".zip"; if (output == null && !CanWrite(Path.GetDirectoryName(Path.GetFullPath(paths[0])) ?? "/")) { string d = await Dialogs.Confirm(owner, I18n.F("{0} 에 쓸 수 없습니다. 압축 파일을 둘 다른 폴더를 고를까요?", KitWindow.Tilde(Path.GetDirectoryName(Path.GetFullPath(paths[0])))), "폴더 고르기…") ? await Files.Folder(owner, "압축 파일을 둘 폴더", Kit.Home) : null; if (d == null) return null; output = Zip.Unique(Path.Combine(d, Path.GetFileName(Archive.DefaultOutput(paths, ext)))); }
             var groups = output == null && Each && paths.Count > 1 ? paths.Select(p => (IList<string>)new[] { p }).ToList() : new List<IList<string>> { paths }; if (groups.Count == 1) output ??= Archive.DefaultOutput(paths, ext);
-            var excl = Excl.Parse(ExcludeText); bool verify = VerifyAfter; var res = new List<OpResult>();
+            var excl = Excl.Parse(ExcludeText); bool verify = VerifyAfter || RecycleInputs;   // 원본을 치우려면 반드시 다시 읽어 확인
+            var res = new List<OpResult>();
             bool ok = await Run(owner, groups.Count == 1 ? I18n.F("압축: {0}", Path.GetFileName(output)) : I18n.F("압축: {0}개 각각", groups.Count), async (pr, ct) =>
             {
                 for (int i = 0; i < groups.Count; i++)
@@ -44,7 +45,18 @@ namespace ZipNow
             foreach (var r in bad) await Dialogs.Info(owner, I18n.F(r.Verified == false ? "{0} 을(를) 만들었지만 검사에서 문제가 나왔습니다:\n\n{2}" : "{0} 을(를) 만들었지만 {1}개 항목을 넣지 못했습니다:\n\n{2}", Path.GetFileName(r.Output), r.Errors.Count, Lines(r.Errors)), "압축");
             if (RecycleInputs)
             {
-                var gone = new List<string>(); for (int i = 0; i < res.Count; i++) { var r = res[i]; if (r.Errors.Count > 0 || r.Verified == false || !File.Exists(r.Output)) continue; string f = Path.GetFullPath(r.Output); gone.AddRange(groups[i].Select(Path.GetFullPath).Where(p => !f.StartsWith(Zip.NoSlash(p) + "/", StringComparison.Ordinal) && p != f)); }
+                var gone = new List<string>(); var stay = new List<string>(); var junk = DefaultExclude.Split(';').Select(x => x.Trim()).ToArray();
+                for (int i = 0; i < res.Count; i++)
+                {
+                    var r = res[i]; if (r.Errors.Count > 0 || r.Verified != true || !File.Exists(r.Output)) continue; string f = Path.GetFullPath(r.Output);
+                    foreach (var p in groups[i].Select(Path.GetFullPath).Distinct())
+                    {
+                        if (p == f || f.StartsWith(Zip.NoSlash(p) + "/", StringComparison.Ordinal)) { stay.Add(p + ": " + I18n.T("만든 압축 파일이 이 안에 있습니다")); continue; }
+                        var why = await Task.Run(() => Archive.Unsafe(r, p, junk)); if (why != null) stay.Add(p + ": " + why); else gone.Add(p);
+                    }
+                }
+                if (stay.Count > 0) await Dialogs.Info(owner, I18n.F("원본 {0}개는 휴지통으로 보내지 않고 그대로 두었습니다:\n\n{1}", stay.Count, string.Join("\n", stay.Take(10))), "압축");
+               
                 var errs = await Task.Run(() => Bin.Recycle(gone)); if (errs.Count > 0) await Dialogs.Error(owner, I18n.F("원본 {0}개를 휴지통으로 보내지 못했습니다:\n\n{1}", errs.Count, string.Join("\n", errs.Take(10)))); if (bad.Count > 0) await Dialogs.Info(owner, "오류가 있었던 압축 파일의 원본은 휴지통으로 보내지 않았습니다.", "압축");
             }
             return res;
@@ -71,7 +83,8 @@ namespace ZipNow
             if (depth == 0 && names == null)
             {
                 if (Labs.On("nested")) foreach (var p in arc.Entries.Where(e => !e.IsDir && Labs.ArchiveName(e.Name)).Select(e => e.Out ?? Zip.SafeJoin(dest, e.Name)).Where(p => p != null && File.Exists(p)).Distinct().Take(20).ToList()) await Extract(owner, p, "folder", null, null, false, null, depth + 1);
-                if ((recycle ?? RecycleArchive) && File.Exists(arc.Path)) { var errs = await Task.Run(() => Bin.Recycle(Tar.Parts(arc.Path))); if (errs.Count > 0) await Dialogs.Error(owner, I18n.F("압축 파일을 휴지통으로 보내지 못했습니다:\n\n{0}", string.Join("\n", errs))); }
+                if ((recycle ?? RecycleArchive) && File.Exists(arc.Path) && (res.Skipped > 0 || arc.Broken != null || res.Files < arc.FileCount)) await Dialogs.Info(owner, I18n.F("압축 파일은 휴지통으로 보내지 않고 그대로 두었습니다: {0}", I18n.F("풀지 않은 항목이 {0}개 있습니다", Math.Max(res.Skipped, arc.FileCount - res.Files))), "풀기");
+                else if ((recycle ?? RecycleArchive) && File.Exists(arc.Path)) { var errs = await Task.Run(() => Bin.Recycle(Tar.Parts(arc.Path))); if (errs.Count > 0) await Dialogs.Error(owner, I18n.F("압축 파일을 휴지통으로 보내지 못했습니다:\n\n{0}", string.Join("\n", errs))); }
             }
             if (openAfter && OpenAfter) Kit.Open(dest); return res;
         }

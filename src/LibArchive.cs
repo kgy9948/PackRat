@@ -54,12 +54,20 @@ namespace ZipNow
         static string Clean(string s) { if (s == null) return ""; s = s.Replace('\\', '/'); while (s.StartsWith("./")) s = s.Substring(2); return s; }
 
         /// <summary>한 파일 압축(.gz · .xz …) 안에 tar 가 들었는지: 풀어 본 첫 512바이트의 체크섬으로</summary>
-        public static bool TarInside(string path)
+        [DllImport(L, CallingConvention = C)] static extern int archive_filter_code(IntPtr a, int n);
+        static bool Magic(string path)
+        {
+            var b = new byte[6]; using (var f = new FileStream(Disk.L(Path.GetFullPath(path)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) f.Read(b, 0, 6);
+            return b[0] == 0x1F && b[1] == 0x8B && b[2] == 8 || b[0] == 'B' && b[1] == 'Z' && b[2] == 'h' || b[0] == 0xFD && b[1] == '7' && b[2] == 'z' || b[0] == 0x28 && b[1] == 0xB5 && b[2] == 0x2F && b[3] == 0xFD || b[0] == 4 && b[1] == 0x22 && b[2] == 0x4D && b[3] == 0x18 || b[0] == 0x5D && b[1] == 0 && b[2] == 0;
+        }
+        const string NotOne = "지원하지 않는 형식이거나 손상된 압축 파일입니다";
+        /// <summary>null = 압축된 파일이 아님 (머리가 깨졌거나 이름만 .gz)</summary>
+        public static bool? TarInside(string path)
         {
             _zip = false; var a = archive_read_new();
             try
             {
-                archive_read_support_filter_all(a); archive_read_support_format_raw(a); if (archive_read_open_filename_w(a, Disk.L(Path.GetFullPath(path)), (IntPtr)(1 << 17)) < Warn || archive_read_next_header(a, out _) < Warn) return false;
+                archive_read_support_filter_all(a); archive_read_support_format_raw(a); if (archive_read_open_filename_w(a, Disk.L(Path.GetFullPath(path)), (IntPtr)(1 << 17)) < Warn || archive_read_next_header(a, out _) < Warn || archive_filter_code(a, 0) == 0) return Magic(path) ? false : (bool?)null;   // 압축은 맞지만 잘림: 풀 때 어디까지 읽었는지 말함
                 var b = new byte[512]; int n = 0; while (n < 512) { long k; fixed (byte* p = b) k = archive_read_data(a, p + n, (IntPtr)(512 - n)).ToInt64(); if (k <= 0) return false; n += (int)k; }
                 int sum = 0, want = 0; for (int i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : b[i]; for (int i = 148; i < 156; i++) if (b[i] >= '0' && b[i] <= '7') want = want * 8 + b[i] - '0'; else if (want > 0) break; return sum == want && b[0] != 0;
             }
@@ -77,7 +85,7 @@ namespace ZipNow
                 if (Gz.Is(path)) { gz = new Gz(path); Check(a, archive_read_open(a, IntPtr.Zero, null, gz.Feed, null)); } else Check(a, archive_read_open_filename_w(a, Disk.L(Path.GetFullPath(path)), (IntPtr)(1 << 17))); var buf = new byte[1 << 20]; int skipped = 0;
                 while (true)
                 {
-                    ct.ThrowIfCancellationRequested(); int r = archive_read_next_header(a, out var e); if (r == Eof) break; if (r == Retry) continue; if (r == Failed && ++skipped < 1000) { warn?.Invoke(Err(a)); continue; } Check(a, r);
+                    ct.ThrowIfCancellationRequested(); int r = archive_read_next_header(a, out var e); if (r == Eof) break; if (r == Retry) continue; if (r == Failed && ++skipped < 1000) { warn?.Invoke(Err(a)); continue; } Check(a, r); if (raw && gz == null && archive_filter_code(a, 0) == 0) throw new LaException(NotOne);
                     int f = archive_format(a), kind = f & 0xFF0000; bool bytes = kind == 0x10000 || kind == 0x30000 && f != 0x30002 && f != 0x30003; uint m = archive_entry_mode(e) & 0xFFFF;
                     string hard = Name(archive_entry_hardlink_w(e), archive_entry_hardlink(e), bytes), link = (m & 0xF000) == 0xA000 ? Name(archive_entry_symlink_w(e), archive_entry_symlink(e), bytes) : null; bool sized = archive_entry_size_is_set(e) != 0 && !raw;
                     var z = new ZEntry { Name = raw ? "data" : Clean(Name(archive_entry_pathname_w(e), archive_entry_pathname(e), bytes)), Mode = m, IsDir = (m & 0xF000) == 0x4000, USize = sized ? Math.Max(0, archive_entry_size(e)) : 0, NoSize = !sized, CSize = -1, Encrypted = archive_entry_is_encrypted(e) != 0, Hard = !string.IsNullOrEmpty(hard), Link = !string.IsNullOrEmpty(hard) ? Clean(hard) : link, Eng = 1 };

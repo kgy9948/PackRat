@@ -42,7 +42,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
     override val key = "arc:" + Uri.encode(box?.key ?: uri.toString())
     @Volatile var info = info0; private set
     @Volatile private var kids: Map<String, Map<String, Ent>> = build(info0)
-    override val writable get() = !nested && box != null && box.fs.writable && when (info.fmt) { Fmt.ZIP -> true; Fmt.SEVENZ -> !info.encrypted; Fmt.TAR, Fmt.TGZ, Fmt.TXZ, Fmt.TBZ2 -> true; else -> false }
+    override val writable get() = !nested && info.broken == null && box != null && box.fs.writable && when (info.fmt) { Fmt.ZIP -> true; Fmt.SEVENZ -> !info.encrypted; Fmt.TAR, Fmt.TGZ, Fmt.TXZ, Fmt.TBZ2 -> true; else -> false }
 
     private fun build(i: ArchiveInfo): Map<String, Map<String, Ent>> {
         val m = HashMap<String, LinkedHashMap<String, Ent>>().apply { put("/", LinkedHashMap()) }
@@ -88,6 +88,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
         } catch (e: Throwable) { f.delete(); throw e }
     }
     override fun write(path: String): OutputStream = throw IOException(w("압축 파일 안에는 복사로 넣어 주세요", "Copy files in to change an archive"))
+    override fun hides(paths: Set<String>) = info.links > 0 && paths.any { stat(it)?.dir == true } || info.twice.any { t -> paths.any { p -> "/$t" == p || "/$t".startsWith("$p/") } }
     override fun mkdir(path: String) { if (stat(path)?.dir != true) edit(listOf(Packed.Add(null, path, true, 0, System.currentTimeMillis())), emptySet(), emptyMap(), Ctl()) }
     override fun delete(path: String) = edit(emptyList(), setOf(path), emptyMap(), Ctl())
     override fun move(from: String, to: String, replace: Boolean): Boolean {
@@ -111,8 +112,9 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
                 else -> rebuildTar(out, add, remove, rename, ctl)
             }
             val now = list(ctx, Uri.fromFile(out), info.password, Prog())
-            if (now.files != expect) throw IOException(w("새로 만든 압축 파일이 맞지 않아 원래 것을 그대로 두었습니다", "The rebuilt archive didn't check out, so the original was kept"))
-            if (verify) runBlocking { val p = Prog(); ctl.onCancel = { p.cancelled = true }; ctl.phase = w("새 압축 파일을 확인하는 중", "Checking the new archive"); try { test(ctx, now, info.password, p) } finally { ctl.onCancel = null } }.let { if (!it.ok) throw IOException(w("새로 만든 압축 파일에 문제가 있어 원래 것을 그대로 두었습니다", "The rebuilt archive has errors, so the original was kept")) }
+            if (now.broken != null || now.files != expect) throw IOException(w("새로 만든 압축 파일이 맞지 않아 원래 것을 그대로 두었습니다", "The rebuilt archive didn't check out, so the original was kept"))
+            // 바꾸기 전에 새 압축 파일을 늘 처음부터 끝까지 다시 읽어 본다
+            if (expect > 0) runBlocking { val p = Prog(); ctl.onCancel = { p.cancelled = true }; ctl.phase = w("새 압축 파일을 확인하는 중", "Checking the new archive"); try { test(ctx, now, info.password, p) } finally { ctl.onCancel = null } }.let { if (!it.ok) throw IOException(w("새로 만든 압축 파일에 문제가 있어 원래 것을 그대로 두었습니다", "The rebuilt archive has errors, so the original was kept")) }
             ctl.check()
             if (!local) box.fs.write(part.path).use { o -> out.inputStream().use { i -> val b = ByteArray(1 shl 18); while (true) { ctl.check(); val n = i.read(b); if (n < 0) break; o.write(b, 0, n) } }; box.fs.sync(o) }
             else java.io.RandomAccessFile(out, "rw").use { it.fd.sync() }
@@ -189,7 +191,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
         var files = 0; val names = HashSet<String>(); val b = ByteArray(1 shl 17)
         fun pump(i: InputStream, o: OutputStream, count: Boolean) { while (true) { ctl.check(); val k = i.read(b); if (k < 0) break; o.write(b, 0, k); if (count) ctl.add(k.toLong()) } }
         BufferedInputStream(ctx.contentResolver.openInputStream(uri)!!, 1 shl 17).use { raw -> tarOut(BufferedOutputStream(out.outputStream(), 1 shl 17), info.fmt, 1).use { z ->
-            val tin = TarArchiveInputStream(decompress(info.fmt, raw), "UTF-8")
+            val dec = decompress(info.fmt, raw); val tin = TarArchiveInputStream(dec, "UTF-8")
             while (true) {
                 ctl.check()
                 val te = tin.nextEntry ?: break
@@ -205,6 +207,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
                 }
                 z.putArchiveEntry(te); if (te.size > 0) pump(tin, z, false); z.closeArchiveEntry()
             }
+            drain(dec, null)   // 원래 것이 끝까지 온전한지 (gz 확인값까지)
             for (a in add) {
                 ctl.check()
                 if (!names.add(a.path)) { if (a.dir) continue else throw Exists(a.path) }

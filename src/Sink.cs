@@ -63,18 +63,15 @@ namespace ZipNow
         {
             replace = false; string p = Zip.SafeJoin(_dest, e.Name);
             if (p == null || !Into(Path.GetDirectoryName(p))) { Error(e.Name, "안전하지 않은 경로라 건너뜀"); Skip(); return null; }
-            lock (_mine)
-            {
-                if (_mine.Contains(p)) { string q = Free(p); Note(e.Name, I18n.F("같은 이름이 이미 있어 '{0}' (으)로 풀었습니다", Path.GetFileName(q))); p = q; }
-                else
-                {
-                    int k = Disk.Kind(p);
-                    if (k == 2) { Error(e.Name, "같은 이름의 폴더가 있어 건너뜀"); Skip(); return null; }
-                    if (k == 1) { if (_conflict == Conflict.Skip) { Skip(); return null; } if (_conflict == Conflict.Rename) p = Free(p); else replace = true; }
-                }
-                _mine.Add(p); return p;
-            }
+            // 자리는 잠근 채 맡아 두고, 디스크를 보는 일은 밖에서 (여러 스레드가 서로 기다리지 않게)
+            bool first; lock (_mine) { first = _mine.Add(p); if (!first) { string q = Free(p); Note(e.Name, I18n.F("같은 이름이 이미 있어 '{0}' (으)로 풀었습니다", Path.GetFileName(q))); _mine.Add(q); return q; } }
+            int k = Fresh(Path.GetDirectoryName(p)) ? 0 : Disk.Kind(p);
+            if (k == 2) { Error(e.Name, "같은 이름의 폴더가 있어 건너뜀"); Skip(); return null; }
+            if (k == 1) { if (_conflict == Conflict.Skip) { Skip(); return null; } if (_conflict == Conflict.Rename) lock (_mine) { p = Free(p); _mine.Add(p); } else replace = true; }
+            return p;
         }
+        /// <summary>이번에 만든 폴더면 우리가 놓은 것 말고는 아무것도 없음 (그 안의 새 폴더와 이름이 겹치면 다시 봄)</summary>
+        bool Fresh(string dir) { lock (_dirs) return _new.Contains(dir); }
         void Note(string name, string text) { lock (Res) Res.Notes.Add(name + ": " + text); }
         string Free(string path)
         {
@@ -94,12 +91,12 @@ namespace ZipNow
                 long n;
                 if (e.USize >= 0 && e.USize < Small && !e.Cut && !e.NoSize)
                 {
-                    mem = new MemoryStream((int)e.USize); n = copy(mem); made = true;
+                    mem = new MemoryStream((int)e.USize); n = copy(mem); if (!replace) tmp = p; made = true;   // 내용을 이미 확인했고 한 번에 쓰므로, 새 파일은 바로 제 이름으로
                     using (var f = new FileStream(Disk.L(tmp), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1)) { f.Write(mem.GetBuffer(), 0, (int)mem.Length); Stamp(f, e); }
                 }
                 else { made = true; using (var f = new FileStream(Disk.L(tmp), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)) { n = copy(f); f.Flush(); Stamp(f, e); } }
                 if (replace) { uint a = Disk.Attr(p); if (a != 0xFFFFFFFF && (a & 0x10) != 0) throw new IOException("같은 이름의 폴더가 있어 건너뜀"); }
-                Disk.Put(tmp, p, replace); put = true; uint at = e.DosAttr & 0x27u; if ((at & 7) != 0) Disk.SetAttr(p, at);
+                if (tmp != p) Disk.Put(tmp, p, replace); put = true; uint at = e.DosAttr & 0x27u; if ((at & 7) != 0) Disk.SetAttr(p, at);
                 lock (Res) { Res.Files++; Res.Bytes += n; } e.Out = p; return true;
             }
             catch (Exception ex) when (ex is InvalidDataException || ex is LaException) { Save(e, p, tmp, mem, ex, replace); put = mem == null; return false; }

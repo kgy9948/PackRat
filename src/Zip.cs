@@ -263,9 +263,24 @@ namespace ZipNow
         /// </summary>
         public static OpResult Update(string path, IList<string> inputs, string folder, IList<string> remove, Level level, Prog prog, CancellationToken ct, int threads = 0, Excl excl = null, string rename = null)
         {
+            // 같은 ZIP 을 여러 PackRat 이 한꺼번에 고치면 차례로 (나중에 끝난 것이 먼저 넣은 것을 지우지 않게)
+            string full = System.IO.Path.GetFullPath(path), key = Names == StringComparer.Ordinal ? full : full.ToUpperInvariant(); var kb = Encoding.UTF8.GetBytes(key);
+            using (var mx = new Mutex(false, "NAMU.LABS.PackRat.zip." + Crc32.Update(0, kb, 0, kb.Length).ToString("x8") + "." + kb.Length))
+            {
+                bool mine = false;
+                try
+                {
+                    while (!mine) { ct.ThrowIfCancellationRequested(); try { mine = mx.WaitOne(200); } catch (AbandonedMutexException) { mine = true; } }
+                    return Update_(path, inputs, folder, remove, level, prog, ct, threads, excl, rename);
+                }
+                finally { if (mine) mx.ReleaseMutex(); }
+            }
+        }
+        static OpResult Update_(string path, IList<string> inputs, string folder, IList<string> remove, Level level, Prog prog, CancellationToken ct, int threads = 0, Excl excl = null, string rename = null)
+        {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var res = new OpResult { Output = path };
-            var old = List(path, out byte[] about);
+            var was = new FileInfo(path); long size0 = was.Length; var time0 = was.LastWriteTimeUtc; var old = List(path, out byte[] about);
             if (old.Any(e => e.Encrypted)) throw new IOException(NowKit.I18n.T("암호가 걸린 ZIP 은 고칠 수 없습니다."));
             if (!CanNative(old)) throw new IOException(NowKit.I18n.T("이 ZIP 은 PackRat 이 고칠 수 없는 압축 방식을 씁니다."));
             folder = (folder ?? "").Replace('\\', '/').Trim('/');
@@ -372,6 +387,8 @@ namespace ZipNow
                     }
                 }
                 if (added.Count > 0) { var mine = fresh.Skip(fresh.Count - added.Count).ToList(); var t = Extract(part, null, mine, null, Conflict.Skip, null, ct, true, threads); if (t.Errors.Count > 0 || t.Files != mine.Count(e => !e.IsDir)) throw new IOException(NowKit.I18n.F("고친 압축 파일을 다시 읽어 보니 달라서 원본을 그대로 두었습니다: {0}", t.Errors.FirstOrDefault() ?? "")); }
+                // 읽은 뒤에 다른 프로그램이 이 ZIP 을 바꿨으면 덮지 않음
+                var now = new FileInfo(path); if (!now.Exists || now.Length != size0 || now.LastWriteTimeUtc != time0) throw new IOException(NowKit.I18n.T("고치는 동안 다른 프로그램이 이 압축 파일을 바꿨습니다. 그대로 두었으니 다시 해 주세요."));
                 Disk.Swap(part, path);
                 res.Removed = removed;
             }

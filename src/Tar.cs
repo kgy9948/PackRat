@@ -70,7 +70,7 @@ namespace ZipNow
         public static void Open(Arc a)
         {
             var l = new List<ZEntry>(); a.Kind = ArcKind.Tar; a.Entries = l; string warn = null; void W(string m) { if (warn == null) warn = m; }
-            bool one = Single(a.Path) && !La.TarInside(a.Path);
+            bool? tar = Single(a.Path) ? La.TarInside(a.Path) : true; if (tar == null) throw new InvalidDataException("지원하지 않는 형식이거나 손상된 압축 파일입니다"); bool one = tar == false;
             if (!one) try { La.Read(a.Path, a.Password, false, (e, _) => { if (e.Name.Length > 0) l.Add(e); }, CancellationToken.None, W); }
             catch (LaException ex) when (l.Count > 0) { warn = ex.Message; }   // 뒤쪽이 깨짐: 읽은 데까지 보여 줌
             if (one)

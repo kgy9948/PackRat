@@ -1,5 +1,33 @@
 # Changelog
 
+## Android 1.10.1 — 파일을 잃을 수 있던 문제 고침 · Fixes for ways to lose files
+- 고른 폴더에 풀며 덮어쓸 때, 다 풀고 확인한 뒤에만 있던 파일을 바꿉니다. 도중에 멈추거나 압축 파일이 깨졌어도 있던 파일이 남습니다
+- 압축 파일을 고치면 새 파일을 늘 처음부터 끝까지 다시 읽어 확인한 뒤에 바꿉니다
+- 목록이 깨졌거나 잘린 압축 파일은 그렇다고 알리고, 고치지 못하게 막습니다. 내용이 바뀐 .tar.gz 도 알아챕니다. 하나가 깨진 ZIP 에서 나머지는 풀립니다
+- 안에 같은 이름이 둘 있거나 링크가 있는 폴더를 옮겨 꺼내면, 꺼내지 못한 것이 사라지지 않게 압축 파일 안의 것을 남깁니다
+- 읽을 수 없는 폴더가 있으면 압축이 '완료' 가 아니라 '일부를 넣지 못했습니다' 로 나옵니다
+
+---
+- Overwriting while extracting into a folder you picked now replaces a file only after the new one is complete and checked. If you stop or the archive is damaged, the existing file stays
+- A changed archive is always read back from start to end before it replaces the old one
+- Archives that are cut off or have a damaged file list say so and can't be edited. Altered .tar.gz files are noticed, and the good files of a damaged ZIP are still extracted
+- Moving something out keeps it in the archive if a second file of the same name or a link could not be taken out
+- If a folder can't be read, compressing reports "Some items were left out" instead of "Compressed"
+
+## 1.11.3 (2026-12-26) — 마무리 고침 · Follow-up fixes
+- 작은 파일이 아주 많은 ZIP 을 다시 빠르게 풉니다 (1.11.2 에서 느려졌던 것)
+- 폴더와 파일이 수만 개인 압축 파일도 바로 열립니다
+- 한 ZIP 에 여러 번 한꺼번에 넣거나 지우면 일부가 빠지던 것을 고쳤습니다. 이제 차례로 고치고, 그사이 다른 프로그램이 바꾼 ZIP 은 덮지 않습니다
+- 앞부분이 깨진 .tar.gz · .tar.xz 등을 멀쩡한 파일로 보던 것을 고쳤습니다
+- '빼고 압축할 이름' 을 적고 바로 창을 닫아도 남습니다. 좁은 창에서 끌어다 놓는 곳이 잘리지 않습니다
+
+---
+- ZIPs with very many small files extract fast again (1.11.2 had become slower)
+- Archives with tens of thousands of folders and files open at once
+- Several changes to one ZIP at the same time no longer lose some of them. They run one after another, and a ZIP that another program changed meanwhile is not overwritten
+- .tar.gz, .tar.xz and similar files with a damaged beginning are no longer taken for good ones
+- "Names to leave out" stay even if you close the window right after typing, and the drop area is no longer cut off in a narrow window
+
 ## 1.11.2 (2026-12-26) — 파일을 잃을 수 있던 문제 고침 · Fixes for ways to lose files
 - **4 GB 가 넘거나 파일이 65,535개가 넘는 ZIP 이 빈 것으로 보이던 문제를 고쳤습니다.** 그런 ZIP 에 파일을 넣으면 안에 있던 것이 모두 사라졌고, 검사는 이상이 없다고 했습니다. PackRat 으로 만든 큰 ZIP 자체는 온전하니 그대로 여시면 됩니다
 - ZIP 을 고칠 때는 새 파일을 옆에 만들고, 처음부터 끝까지 다시 읽어 확인한 뒤에만 바꿉니다. 리눅스 · macOS 에서 만든 ZIP 의 권한 · 링크 · 설명도 그대로 남습니다

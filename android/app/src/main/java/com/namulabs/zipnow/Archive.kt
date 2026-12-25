@@ -70,7 +70,11 @@ class ArchiveInfo(
     val links: Int = 0,
     /** 이 압축 파일에 맞는 ZIP 암호 바이트 (암호 글자 → 바이트). 한 번 찾으면 다시 쓴다 */
     @Volatile internal var zipKey: Pair<String, ByteArray>? = null,
+    /** 목록이 온전하지 않으면 그 까닭 (잘림 · 개수가 맞지 않음). 이런 파일은 고치지 않고, 풀거나 검사하면 꼭 알린다 */
+    val broken: String? = null,
 ) {
+    /** 같은 자리에 항목이 둘 이상인 경로 */
+    val twice: Set<String> by lazy { val s = HashSet<String>(); entries.filter { !it.dir }.mapNotNull { if (s.add(it.path)) null else it.path }.toSet() }
     val files get() = entries.count { !it.dir }
     val unpacked get() = entries.sumOf { if (it.dir || it.size < 0) 0L else it.size }
 }
@@ -247,17 +251,38 @@ fun singleName(archive: String): String {
 
 class Unsupported(msg: String) : IOException(msg)
 
+/** ZIP 의 끝 레코드에 적힌 항목 수. 끝 레코드가 없으면 -1. ZIP64(4GB · 65,535개 넘음)도 */
+internal fun zipCount(ch: SeekableByteChannel): Long {
+    fun at(pos: Long, n: Int): ByteBuffer? { if (pos < 0 || pos + n > ch.size()) return null; val b = ByteBuffer.allocate(n).order(java.nio.ByteOrder.LITTLE_ENDIAN); ch.position(pos); while (b.hasRemaining()) if (ch.read(b) < 0) return null; b.flip(); return b }
+    val keep = ch.position()
+    try {
+        val n = minOf(ch.size(), 65557L).toInt(); val b = at(ch.size() - n, n) ?: return -1
+        val i = (n - 22 downTo 0).firstOrNull { b.getInt(it) == 0x06054b50 && it + 22 + (b.getShort(it + 20).toInt() and 0xFFFF) == n } ?: (n - 22 downTo 0).firstOrNull { b.getInt(it) == 0x06054b50 } ?: return -1
+        val end = ch.size() - n + i
+        at(end - 20, 20)?.let { l -> if (l.getInt(0) == 0x07064b50) for (p in longArrayOf(l.getLong(8), end - 76)) at(p, 56)?.let { z -> if (z.getInt(0) == 0x06064b50) return z.getLong(32) } }
+        return b.getShort(i + 10).toLong() and 0xFFFF
+    } finally { ch.position(keep) }
+}
+
+/** 압축된 흐름을 끝까지 읽는다: tar 의 끝 표시 뒤에 있는 gz 의 확인값(CRC)까지 봐야 깨진 것을 안다 */
+internal fun drain(i: InputStream, prog: Prog?) { val b = ByteArray(1 shl 16); while (true) { prog?.check(); if (i.read(b) < 0) return } }
+
+private fun cutText(e: Exception) = t("압축 파일이 잘렸거나 손상되어 뒤쪽을 읽지 못했습니다", "The archive is cut off or damaged, so the rest couldn't be read") + (e.message?.let { " ($it)" } ?: "")
+
 /** 압축 파일을 열어 항목 목록 만들기 */
 fun list(ctx: Context, uri: Uri, password: String?, prog: Prog): ArchiveInfo {
     val (name, size) = displayName(ctx, uri)
     prog.phase = t("여는 중", "Opening"); prog.cur = name
     val fmt = detect(ctx, uri, name)
     val out = ArrayList<Entry>()
-    var cp949 = false; var links = 0
+    var cp949 = false; var links = 0; var broken: String? = null
     when (fmt) {
         Fmt.ZIP -> openSeek(ctx, uri, prog).use { s ->
             openZip(s).use { zf ->
-                for (ze in zf.entries.toList()) { prog.check(); val (e, cp) = zipEntryOf(ze); if (cp) cp949 = true; e?.let { out += it } }
+                val all = zf.entries.toList(); val said = zipCount(s.ch)
+                // 비었다고 적혀 있는데 내용이 있거나, 적힌 개수와 다르면 목록을 믿지 않는다
+                if (said != all.size.toLong() && said != (all.size.toLong() and 0xFFFF) || all.isEmpty() && s.ch.size() > 22) broken = t("압축 파일의 목록이 손상되어 일부만 보일 수 있습니다", "The archive's file list is damaged, so some files may be missing")
+                for (ze in all) { prog.check(); val (e, cp) = zipEntryOf(ze); if (cp) cp949 = true; e?.let { out += it } }
             }
         }
         Fmt.SEVENZ -> openSeek(ctx, uri, prog).use { s ->
@@ -291,18 +316,22 @@ fun list(ctx: Context, uri: Uri, password: String?, prog: Prog): ArchiveInfo {
         Fmt.TAR, Fmt.TGZ, Fmt.TXZ, Fmt.TBZ2 -> {
             prog.total = size; prog.phase = t("목록 읽는 중", "Reading the list")
             ctx.contentResolver.openInputStream(uri)!!.use { raw ->
-                val tin = TarArchiveInputStream(decompress(fmt, BufferedInputStream(CountIn(raw, prog), 1 shl 16)), "UTF-8")
-                while (true) {
-                    val te = tin.nextEntry ?: break
-                    if (te.odd()) { links++; continue }
-                    val p = cleanPath(te.name) ?: continue
-                    out += Entry(p, te.isDirectory, if (te.isDirectory) 0 else te.size, -1, te.modTime?.time ?: 0, false)
-                }
+                val dec = decompress(fmt, BufferedInputStream(CountIn(raw, prog), 1 shl 16))
+                val tin = TarArchiveInputStream(dec, "UTF-8")
+                try {
+                    while (true) {
+                        val te = tin.nextEntry ?: break
+                        if (te.odd()) { links++; continue }
+                        val p = cleanPath(te.name) ?: continue
+                        out += Entry(p, te.isDirectory, if (te.isDirectory) 0 else te.size, -1, te.modTime?.time ?: 0, false)
+                    }
+                    drain(dec, prog)
+                } catch (e: IOException) { if (e is CancelledIO || out.isEmpty()) throw e; broken = cutText(e) }   // 읽은 데까지 보여 준다
             }
         }
     }
     val enc = out.any { it.encrypted }
-    return ArchiveInfo(uri, name, size, fmt, out, enc, cp949, password, links)
+    return ArchiveInfo(uri, name, size, fmt, out, enc, cp949, password, links, broken = broken)
 }
 
 /** 내용이 없는 것 (심볼릭 링크 · 장치 · 파이프) */
@@ -403,6 +432,7 @@ suspend fun read(ctx: Context, info: ArchiveInfo, password: String?, want: (Entr
                         prog.cur = e.path
                         sink(e) { out -> if (te.isLink) throw EntryError(e.path + t(" — '${te.linkName}' 을(를) 가리키는 하드 링크라 풀지 못했습니다", " — a hard link to '${te.linkName}', can't be extracted")); if (!e.dir) copy(tin, out, prog) }
                     }
+                    drain(dec, prog)
                 }
             }
         }
@@ -493,7 +523,8 @@ class FileDest(private val root: File) : Dest {
         val parent = dirFile(path.substringBeforeLast('/', ""))
         var f = File(parent, path.substringAfterLast('/'))
         if (f.exists()) {
-            val c = always ?: Work.askClash(path).let { (c, all) -> if (all) always = c; c }
+            // 이번에 푼 파일이면 (압축 파일 안의 같은 이름) 묻지 않고 둘 다 남긴다
+            val c = if (f.path.lowercase() in mine) Clash.RENAME else always ?: Work.askClash(path).let { (c, all) -> if (all) always = c; c }
             when (c) {
                 Clash.SKIP -> { skipped++; return null }
                 Clash.OVERWRITE -> if (f.isDirectory) f = File(parent, unique(parent, f.name))
@@ -505,6 +536,7 @@ class FileDest(private val root: File) : Dest {
         return p.outputStream()
     }
     private var cur: Pair<File, File>? = null
+    private val mine = HashSet<String>()
     /** 한 번에 하나씩 쓰므로 임시 이름은 하나면 된다 */
     private val part by lazy { root.mkdirs(); File(root, com.namulabs.zipnow.core.Guard.PART + "x-" + System.nanoTime().toString(36)).also { com.namulabs.zipnow.core.Leftover.begin(com.namulabs.zipnow.core.VPath(com.namulabs.zipnow.core.LocalFs, it.path)) } }
     override fun end(ok: Boolean, time: Long) {
@@ -512,7 +544,7 @@ class FileDest(private val root: File) : Dest {
         if (!ok) { p.delete(); return }
         if (time > 0) p.setLastModified(time)
         try { java.nio.file.Files.move(p.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE) } catch (e: Exception) { p.delete(); throw IOException(t("쓸 수 없음: ", "Can't write: ") + f.name, e) }
-        written++
+        mine += f.path.lowercase(); written++
     }
 }
 
@@ -579,7 +611,26 @@ class SafDest(private val ctx: Context, private val tree: Uri, rootId: String? =
     }
 
     private var fresh: Uri? = null
-    override fun end(ok: Boolean, time: Long) { if (ok) written++ else fresh?.let { runCatching { DocumentsContract.deleteDocument(cr, it) } }; fresh = null }
+    private class Swap(val old: Uri, val parent: String, val name: String)
+    private var swap: Swap? = null
+    private val mine = HashSet<String>()
+    /** 덮어쓰기는 옆에 다 쓴 뒤에 바꾼다: 있던 것의 이름을 바꿔 두고 → 새것에 제 이름 → 있던 것을 지움. 어디서 멈춰도 둘 중 하나는 남는다 */
+    override fun end(ok: Boolean, time: Long) {
+        val f = fresh; val s = swap; fresh = null; swap = null
+        if (!ok) { f?.let { runCatching { DocumentsContract.deleteDocument(cr, it) } }; return }
+        if (s != null && f != null) {
+            val m = children(s.parent, dirs[s.parent]!!); val aside = "old-" + System.nanoTime().toString(36) + "-" + s.name
+            val bak = runCatching { DocumentsContract.renameDocument(cr, s.old, aside) ?: s.old }.getOrNull()
+            val now = if (bak == null) null else runCatching { DocumentsContract.renameDocument(cr, f, s.name) ?: f }.getOrNull()
+            if (now == null) {
+                if (bak != null) runCatching { DocumentsContract.renameDocument(cr, bak, s.name) }.getOrNull()?.let { m[s.name.lowercase()] = Node(it, false) }
+                runCatching { DocumentsContract.deleteDocument(cr, f) }
+                throw IOException(t("이 폴더에서는 안전하게 덮어쓸 수 없어 있던 파일을 그대로 두었습니다: ", "This folder can't replace files safely, so the existing one was kept: ") + s.name)
+            }
+            runCatching { DocumentsContract.deleteDocument(cr, bak!!) }; m[s.name.lowercase()] = Node(now, false)
+        }
+        written++
+    }
     override suspend fun file(path: String): OutputStream? {
         val parent = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
@@ -588,15 +639,16 @@ class SafDest(private val ctx: Context, private val tree: Uri, rootId: String? =
         var target: Uri? = null
         var nm = name
         if (ex != null) {
-            val c = always ?: Work.askClash(path).let { (c, all) -> if (all) always = c; c }
+            val c = if ("$parent/$name".lowercase() in mine) Clash.RENAME else always ?: Work.askClash(path).let { (c, all) -> if (all) always = c; c }
             when (c) {
                 Clash.SKIP -> { skipped++; return null }
                 Clash.OVERWRITE -> if (!ex.dir) target = ex.uri else nm = unique(parent, name)
                 Clash.RENAME -> nm = unique(parent, name)
             }
         }
-        val os = if (target != null) (runCatching { cr.openOutputStream(target, "wt") }.getOrNull() ?: cr.openOutputStream(target, "w"))
-                 else create(parent, "application/octet-stream", nm, false).let { fresh = it; cr.openOutputStream(it, "w") }
+        mine += "$parent/$nm".lowercase()
+        if (target != null) { swap = Swap(target, parent, name); nm = "new-" + System.nanoTime().toString(36) + "-" + name }
+        val os = create(parent, "application/octet-stream", nm, false).let { fresh = it; cr.openOutputStream(it, "w") }
         return os ?: throw IOException(t("쓸 수 없음: ", "Can't write: ") + path)
     }
 }
@@ -617,18 +669,31 @@ suspend fun extract(ctx: Context, info: ArchiveInfo, password: String?, dest: De
         val tops = info.entries.map { it.path.substringBefore('/') }.toSet()
         if (tops.size > 1) prefix = dest.newDir(baseName(info.name)) + "/"
     }
-    val errors = ArrayList<String>()
+    val errors = ArrayList<String>(); info.broken?.let { errors += it }
     val times = HashMap<String, Long>(); wanted.forEach { if (it.time > 0) times[it.path] = it.time }
-    read(ctx, info, password, want, prog) { e, pump ->
-        val rel = prefix + (if (base.isNotEmpty() && e.path.startsWith("$base/")) e.path.substring(base.length + 1) else e.path)
-        if (e.dir) { dest.dir(rel); return@read }
-        val os = dest.file(rel) ?: return@read
-        var ok = false
-        try {
-            BufferedOutputStream(CountOut(os, prog), 1 shl 16).use { pump(it) }
-            ok = true
-        } catch (x: EntryError) { errors += x.message ?: rel } finally { dest.end(ok, times[e.path] ?: 0) }
+    var seen = 0; val all = wanted.count { !it.dir }
+    try {
+        read(ctx, info, password, want, prog) { e, pump ->
+            val rel = prefix + (if (base.isNotEmpty() && e.path.startsWith("$base/")) e.path.substring(base.length + 1) else e.path)
+            if (e.dir) { dest.dir(rel); return@read }
+            seen++
+            val os = dest.file(rel) ?: return@read
+            var ok = false
+            try {
+                BufferedOutputStream(CountOut(os, prog), 1 shl 16).use { pump(it) }
+                ok = true
+            } catch (x: EntryError) { errors += x.message ?: rel }
+            catch (x: IOException) {
+                // ZIP 은 파일마다 따로라 하나가 깨져도 나머지는 풀 수 있다. 취소 · 암호 · 공간 부족은 거기서 멈춘다
+                if (prog.cancelled || x is CancelledIO || x is NeedPassword || info.fmt != Fmt.ZIP || info.encrypted || com.namulabs.zipnow.core.Transfer.full(x)) throw x
+                errors += rel + " — " + (x.message ?: x.javaClass.simpleName)
+            } finally { try { dest.end(ok, times[e.path] ?: 0) } catch (x: IOException) { if (com.namulabs.zipnow.core.Transfer.full(x)) throw x; errors += x.message ?: rel } }   // 하나를 제 이름으로 못 바꿔도 나머지는 계속
+        }
+    } catch (x: IOException) {
+        if (prog.cancelled || x is CancelledIO || x is NeedPassword || x is Unsupported || com.namulabs.zipnow.core.Transfer.full(x) || seen == 0) throw x
+        if (info.broken == null) errors += cutText(x)
     }
+    if (seen < all) errors += t("파일 ${all}개 중 ${seen}개까지만 읽었습니다", "Read only $seen of $all files")
     val where = prefix.trimEnd('/').ifEmpty { null }
     val msg = buildString {
         append(t("파일 ${dest.written}개를 풀었습니다", "Extracted ${nf(dest.written)}"))
@@ -642,14 +707,19 @@ suspend fun extract(ctx: Context, info: ArchiveInfo, password: String?, dest: De
 suspend fun test(ctx: Context, info: ArchiveInfo, password: String?, prog: Prog): Outcome {
     prog.total = info.unpacked.takeIf { it > 0 } ?: -1
     prog.phase = t("검사하는 중", "Testing")
-    val errors = ArrayList<String>()
+    val errors = ArrayList<String>(); info.broken?.let { errors += it }
     var n = 0
-    read(ctx, info, password, { true }, prog) { e, pump ->
-        if (e.dir) return@read
-        try { pump(CountOut(NullOut, prog)); n++ }
-        catch (x: EntryError) { errors += x.message ?: e.path }
-        catch (x: IOException) { if (prog.cancelled || x is NeedPassword) throw x; errors += e.path + " — " + (x.message ?: x.javaClass.simpleName) }
-    }
+    try {
+        read(ctx, info, password, { true }, prog) { e, pump ->
+            if (e.dir) return@read
+            try { pump(CountOut(NullOut, prog)); n++ }
+            catch (x: EntryError) { errors += x.message ?: e.path }
+            catch (x: IOException) { if (prog.cancelled || x is NeedPassword) throw x; errors += e.path + " — " + (x.message ?: x.javaClass.simpleName) }
+        }
+    } catch (x: IOException) { if (prog.cancelled || x is CancelledIO || x is NeedPassword || x is Unsupported) throw x; if (info.broken == null) errors += cutText(x) }
+    // 하나도 보지 않았거나 목록보다 적게 봤으면 '문제 없음' 이 아니다
+    if (errors.isEmpty() && n == 0) errors += t("검사할 파일이 하나도 없습니다 (빈 압축 파일)", "There was no file to check (empty archive)")
+    if (errors.isEmpty() && n < info.files) errors += t("파일 ${info.files}개 중 ${n}개만 확인했습니다", "Only $n of ${info.files} files could be checked")
     return if (errors.isEmpty()) Outcome(true, t("문제 없음", "No errors found"), t("파일 ${n}개를 모두 확인했습니다.", "All $n files checked OK."))
-           else Outcome(false, t("손상된 항목이 있습니다", "Damaged items found"), t("${errors.size}개 항목에 오류", "${errors.size} items failed"), errors)
+           else Outcome(false, t("손상된 항목이 있습니다", "Damaged items found"), t("${errors.size}개 문제", if (errors.size == 1) "1 problem" else "${errors.size} problems"), errors)
 }

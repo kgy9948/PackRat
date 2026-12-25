@@ -75,6 +75,17 @@ def t_edit():
     time.sleep(1); n = os.path.basename(f); open(f, 'w').write('changed by hand'); [(u.SendMessageW(main, 6, k, 0), time.sleep(.3)) for k in (0, 1)]; is_('asks to put it back', a.wait('고친 것으로 바꿀까요', 8), a.text()); a.shot('edit'); a.click('바꾸기'); time.sleep(3)
     q = zipfile.ZipFile(z); is_('changed file is in the ZIP, the rest stays', q.read(n) == b'changed by hand' and len(q.namelist()) == 2 and q.testzip() is None); q.close()
     open(f, 'w').write('second'); u.PostMessageW(main, 0x112, 0xF060, 0); is_('closing asks', a.wait('고친 것으로 바꿀까요', 8), a.text()); a.click('바꾸기'); c = a.end(); q = zipfile.ZipFile(z); is_('saved while closing', q.read(n) == b'second', c); is_('copy cleaned up', not os.path.exists(f))
+def t_settings():
+    a = App('settings', ''); os.makedirs(a.dir, exist_ok=True); z = a.dir + '/m.zip'
+    with zipfile.ZipFile(z, 'w') as f: [f.writestr('d%d/s%d/f.txt' % (i % 40, i), 'x') for i in range(20000)]
+    a.start('--open "%s"' % z); t = time.time(); is_('20,000 folders open quickly', a.wait('파일 20,000개', 30), a.text()); is_('in time', time.time() - t < 25, time.time() - t); main = max(a.p.tops(400), key=lambda h: desk.rect(h)[2]); a.click('설정'); is_('settings', a.wait('빼고 압축할 이름'), a.text()[:300])
+    e = [c for c, t in kids(main) if '.EDIT.' in cls(c).upper() and 'Thumbs.db' in t]; is_('box', bool(e)); [u.PostMessageW(e[0], 0x102, ord(x), 1) for x in 'zz;']; time.sleep(1); u.PostMessageW(main, 0x112, 0xF060, 0); a.end(); is_('typed names are kept when the window is closed at once', 'zz;' in json.load(open(a.data + '/settings.json', encoding='utf-8-sig')).get('exclude', ''), open(a.data + '/settings.json', encoding='utf-8').read())
+def t_many():
+    a = App('many', '', **{'format': '.zip'}); n = 24; [w(a.dir + '/f%02d.txt' % i, str(i)) for i in range(n)]; ps = []
+    for i in range(n): a.start('--compress "%s"' % (a.dir + '/f%02d.txt' % i)); ps.append(a.p)
+    t = time.time()
+    while any(p.code() is None for p in ps) and time.time() - t < 40: time.sleep(.2)
+    zs = [x for x in os.listdir(a.dir) if x.endswith('.zip')]; names = [m for z in zs for m in zipfile.ZipFile(a.dir + '/' + z).namelist()]; is_('24 files picked in Explorer: all packed, once', sorted(names) == ['f%02d.txt' % i for i in range(n)], (zs, len(names))); is_('one archive', len(zs) == 1, zs); [p.code() is None and p.kill() for p in ps]
 def cls(c): b = C.create_unicode_buffer(200); u.GetClassNameW(c, b, 200); return b.value
 def t_shutdown():
     a = App('shutdown', '', **{'format': '.zip', 'level': 0}); d = a.dir + '/big'; w(d + '/a.txt', 'a'); f = open(d + '/big.bin', 'wb'); [f.write(os.urandom(1 << 20) * 8) for _ in range(120)]; f.close(); a.start('--compress "%s"' % d); is_('running', a.wait('big.bin') or a.wait('취소', 5), a.text()); time.sleep(.3)

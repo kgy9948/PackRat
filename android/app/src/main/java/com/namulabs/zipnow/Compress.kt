@@ -74,7 +74,7 @@ fun pickOf(ctx: Context, uri: Uri, tree: Boolean): Pick {
 }
 
 /** 고른 파일 · 폴더를 압축 항목 목록으로 펼친다 */
-fun gather(ctx: Context, picks: List<Pick>, prog: Prog): List<Src> {
+fun gather(ctx: Context, picks: List<Pick>, prog: Prog, missed: MutableList<String> = ArrayList()): List<Src> {
     val out = ArrayList<Src>()
     val used = HashSet<String>()
     fun uniq(name: String): String {
@@ -90,13 +90,13 @@ fun gather(ctx: Context, picks: List<Pick>, prog: Prog): List<Src> {
         if (p.uri.scheme == "file") {
             val f = File(p.uri.path!!)
             if (!p.tree) out += Src(p.uri, top, f.length(), f.lastModified().takeIf { it > 0 } ?: System.currentTimeMillis(), false)
-            else { out += Src(null, top, 0, f.lastModified(), true); walkFile(f, top, out, prog) }
+            else { out += Src(null, top, 0, f.lastModified(), true); walkFile(f, top, out, prog, missed) }
         } else if (!p.tree) {
             val (_, size) = displayName(ctx, p.uri)
             out += Src(p.uri, top, size, lastModified(ctx, p.uri), false)
         } else {
             out += Src(null, top, 0, System.currentTimeMillis(), true)
-            walk(ctx, p.uri, folderDocId(ctx, p.uri), top, out, prog)
+            walk(ctx, p.uri, folderDocId(ctx, p.uri), top, out, prog, missed)
         }
     }
     return out
@@ -108,31 +108,44 @@ private fun lastModified(ctx: Context, uri: Uri): Long = runCatching {
     }
 }.getOrNull()?.takeIf { it > 0 } ?: System.currentTimeMillis()
 
+/** 정리한 이름이 겹치면 (2) 를 붙인다: 압축 파일 안에 같은 이름이 둘 생기지 않게 */
+private fun one(name: String?, used: MutableSet<String>): String {
+    val n0 = name?.let { cleanPath(it) }?.replace('/', '_') ?: "_"
+    if (used.add(n0)) return n0
+    val dot = n0.lastIndexOf('.').let { if (it <= 0) n0.length else it }; var i = 2
+    while (true) { val n = "${n0.substring(0, dot)} ($i)${n0.substring(dot)}"; if (used.add(n)) return n; i++ }
+}
+private fun unread(prefix: String) = prefix + t(" — 폴더를 읽을 수 없습니다", " — the folder can't be read")
+
 /** 진짜 폴더 (모든 파일 접근) 펼치기 */
-private fun walkFile(dir: File, prefix: String, out: MutableList<Src>, prog: Prog) {
-    val kids = dir.listFiles() ?: return
+private fun walkFile(dir: File, prefix: String, out: MutableList<Src>, prog: Prog, missed: MutableList<String>) {
+    val kids = dir.listFiles() ?: run { missed += unread(prefix); return }
+    val used = HashSet<String>()
     val dirs = ArrayList<Pair<File, String>>()
     for (f in kids.sortedBy { it.name.lowercase() }) {
         prog.check()
-        val name = cleanPath(f.name)?.replace('/', '_') ?: continue
+        val name = one(f.name, used)
         val path = "$prefix/$name"
         if (f.isDirectory) { out += Src(null, path, 0, f.lastModified(), true); dirs += f to path }
         else if (f.isFile) out += Src(Uri.fromFile(f), path, f.length(), f.lastModified().takeIf { it > 0 } ?: System.currentTimeMillis(), false)
         prog.cur = path
     }
-    for ((f, path) in dirs) walkFile(f, path, out, prog)
+    for ((f, path) in dirs) walkFile(f, path, out, prog, missed)
 }
 
-private fun walk(ctx: Context, tree: Uri, docId: String, prefix: String, out: MutableList<Src>, prog: Prog) {
+private fun walk(ctx: Context, tree: Uri, docId: String, prefix: String, out: MutableList<Src>, prog: Prog, missed: MutableList<String>) {
+    val used = HashSet<String>()
     val q = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
     val dirs = ArrayList<Pair<String, String>>()
-    ctx.contentResolver.query(q, arrayOf(
+    val rows = runCatching { ctx.contentResolver.query(q, arrayOf(
         DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
         DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE,
-        DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c ->
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null) }.getOrNull()
+    if (rows == null) missed += unread(prefix)
+    rows?.use { c ->
         while (c.moveToNext()) {
             prog.check()
-            val id = c.getString(0); val name = cleanPath(c.getString(1) ?: continue)?.replace('/', '_') ?: continue
+            val id = c.getString(0); val name = one(c.getString(1), used)
             val path = "$prefix/$name"
             val time = if (c.isNull(4)) System.currentTimeMillis() else c.getLong(4)
             if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
@@ -144,7 +157,7 @@ private fun walk(ctx: Context, tree: Uri, docId: String, prefix: String, out: Mu
             prog.cur = path
         }
     }
-    for ((id, path) in dirs) walk(ctx, tree, id, path, out, prog)
+    for ((id, path) in dirs) walk(ctx, tree, id, path, out, prog, missed)
 }
 
 /** 수준(0 빠르게 · 1 보통 · 2 작게) → 각 형식의 값 */
@@ -159,7 +172,7 @@ fun defaultArchiveName(picks: List<Pick>): String {
 
 /** 압축하기: 고른 것들 → out(만들어 둔 문서) */
 suspend fun compress(ctx: Context, picks: List<Pick>, fmt: Fmt, level: Int, password: String?, out: Uri, outName: String, prog: Prog): Outcome {
-    val srcs = gather(ctx, picks, prog)
+    val missed = ArrayList<String>(); val srcs = gather(ctx, picks, prog, missed)
     val files = srcs.count { !it.dir }
     prog.total = srcs.sumOf { if (it.dir || it.size < 0) 0L else it.size }.takeIf { it > 0 } ?: -1
     prog.phase = t("압축하는 중", "Compressing")
@@ -177,8 +190,8 @@ suspend fun compress(ctx: Context, picks: List<Pick>, fmt: Fmt, level: Int, pass
     }
     val (_, size) = displayName(ctx, out)
     val ratio = if (size in 1 until prog.total) " · " + (size * 100 / prog.total) + "%" else ""
-    return Outcome(true, t("압축 완료", "Compressed"),
-        "$outName\n" + t("파일 ${files}개 · ", "$files files · ") + sizeText(prog.total) + " → " + sizeText(size) + ratio)
+    return Outcome(missed.isEmpty(), if (missed.isEmpty()) t("압축 완료", "Compressed") else t("일부를 넣지 못했습니다", "Some items were left out"),
+        "$outName\n" + t("파일 ${files}개 · ", "$files files · ") + sizeText(prog.total) + " → " + sizeText(size) + ratio, missed)
 }
 
 private fun openOut(ctx: Context, uri: Uri): OutputStream =

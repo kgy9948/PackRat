@@ -99,7 +99,7 @@ namespace ZipNow
         /// <summary>만들기. ext = .7z · .tar.gz … / level 0(저장) ~ 9</summary>
         public static OpResult Create(string output, IList<string> inputs, string ext, int level, string password, Prog prog, CancellationToken ct, int fileCount, long totalBytes, Excl excl = null) => OnThread(() =>
         {
-            var sw = Stopwatch.StartNew(); var res = new OpResult { Output = output }; string part = output + ".part"; bool pw = !string.IsNullOrEmpty(password); if (pw && !CanLock(ext)) throw new NotSupportedException(ext == ".7z" ? "암호 걸린 7z 를 만들려면 7-Zip 이 필요합니다 (7zip 또는 p7zip 꾸러미). ZIP 은 그대로 암호를 걸 수 있습니다." : "이 형식은 암호를 걸 수 없습니다. ZIP 을 쓰세요.");
+            var sw = Stopwatch.StartNew(); var res = new OpResult { Output = output }; string part = Disk.Temp(Path.GetFullPath(output)); bool pw = !string.IsNullOrEmpty(password); if (pw && !CanLock(ext)) throw new NotSupportedException(ext == ".7z" ? "암호 걸린 7z 를 만들려면 7-Zip 이 필요합니다 (7zip 또는 p7zip 꾸러미). ZIP 은 그대로 암호를 걸 수 있습니다." : "이 형식은 암호를 걸 수 없습니다. ZIP 을 쓰세요.");
             if (ext == ".7z" && !Lzma) throw new NotSupportedException("7z 를 만들려면 libarchive 나 7-Zip 이 필요합니다 (libarchive13 또는 7zip 꾸러미).");
             if (ext is not (".7z" or ".tar" or ".tar.gz" or ".tar.bz2" or ".tar.xz" or ".tar.zst")) throw new NotSupportedException("만들 수 없는 형식입니다: " + ext);
             var items = Zip.Walk(inputs, res.Errors, ct, excl); long total = Math.Max(1, items.Where(i => i.St.IsReg).Sum(i => i.St.Size)), done = 0; void Step(long n, string name) { done += n; prog?.Invoke(done, total, name); }
@@ -113,6 +113,8 @@ namespace ZipNow
                 }
                 else if (ext == ".tar.xz") XzPipe(part, items, level, res, Step, ct);
                 else Managed.Write(part, items, ext, level, res, Step, ct);
+                // 넣은 원본 적어 두기 (원본을 치우기 전에 견줌): 그사이 바뀌었거나 오류가 난 것은 빼고
+                res.Packed = new(StringComparer.Ordinal); foreach (var i in items) if (i.St.IsReg && Nix.Stat(i.Full, true) is { } now && now.Size == i.St.Size && now.Time == i.St.Time && !res.Errors.Any(x => x.StartsWith(i.Full, StringComparison.Ordinal))) res.Packed[i.Full] = new(i.St.Size, i.St.Time);
                 File.Move(part, output, true);
             }
             catch { try { File.Delete(part); } catch (IOException) { } throw; }

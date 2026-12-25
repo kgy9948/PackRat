@@ -388,3 +388,5 @@ Windows 11 메뉴를 등록하지 못했습니다: 	Couldn't register the Window
 압축 파일의 목록이 손상되었습니다. 찾아낸 항목만 보입니다	The archive's file list is damaged. Only the entries that were found are shown
 여러 조각으로 나뉜 ZIP 입니다. PackRat 은 나뉜 ZIP 을 풀 수 없습니다.	This ZIP is split into several parts. PackRat can't extract split ZIPs.
 {0}: 다른 폴더를 가리키는 링크라 빈 폴더로 넣었습니다 (안의 파일은 넣지 않음)	{0}: a link to another folder, packed as an empty folder (its files are not included)
+ZIP 은 '최대' 도 '보통' 과 같게 압축합니다. 더 작게 만들려면 7z 를 고르세요.	For ZIP, Max compresses the same as Normal. Choose 7z for smaller files.
+고치는 동안 다른 프로그램이 이 압축 파일을 바꿨습니다. 그대로 두었으니 다시 해 주세요.	Another program changed this archive in the meantime. It was left as it is, please try again.

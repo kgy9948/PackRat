@@ -10,7 +10,7 @@
 ## 기능
 - ZIP 자체 엔진: 파일마다 다른 코어에서 동시에 압축 · 동시에 풀기, ZIP64(4 GB 넘는 파일 · 6만 5천 개 넘는 항목), UTF-8 이름, 옛 한국어(CP949) 이름 자동 인식, CRC 검사, 이미 압축된 파일(jpg · mp4 · zip …)은 저장만
 - 7z · tar.gz · tar.zst · tar.xz · tar.bz2 · tar 만들기, rar · cab · iso 등 풀기 — Windows 에 들어 있는 tar(libarchive) 사용
-- ZIP 암호(AES-256) 만들기 · 풀기
+- ZIP 암호(AES-256) 만들기 · 풀기 (암호가 걸린 7z · RAR 과 여러 조각으로 나뉜 압축 파일은 풀 수 없습니다)
 - 똑똑하게 풀기: 맨 위 항목이 하나면 그 자리에, 여럿이면 새 폴더에. 같은 이름은 묻기 · 덮어쓰기 · 건너뛰기 · 이름 바꾸기
 - 탐색기 오른쪽 클릭 메뉴 · 보내기 · 연결 프로그램 (여러 파일을 골라도 압축 파일 하나로)
 - 압축 파일 창: 큰 아이콘 도구 모음(새로 압축 · 열기 · 풀기 · 골라 풀기 · 넣기 · 지우기 · 검사 · 위치 보기 · 정보), 폴더 트리 · 경로 줄 · 파일 종류 아이콘
@@ -72,7 +72,7 @@ packrat formats
 공용 코드 `src\Kit` 는 NowKit(NAMU.LABS 공용 UI · 업데이트 · CLI)에서 옵니다.
 
 ## English
-PackRat is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It can convert between formats, leave out names by pattern, verify right after compressing and optionally move originals to the Recycle Bin, plus opt-in Labs features (auto-extract downloads, store-by-content, nested extraction, Ctrl+V to compress). It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. A short, skippable first-run setup wizard (also in Settings › Run setup again) walks through look, Explorer integration, updates, compression, extraction and Labs. Windows 10/11.
+PackRat is a small archiver with its own multi-core ZIP engine (parallel compression and extraction, ZIP64, UTF-8 and legacy CP949 names, CRC checks) plus 7z and tar.* creation and rar/cab/iso extraction through the libarchive-based tar built into Windows. It can convert between formats, leave out names by pattern, verify right after compressing and optionally move originals to the Recycle Bin, plus opt-in Labs features (auto-extract downloads, store-by-content, nested extraction, Ctrl+V to compress). It has a drop-to-compress window, an archive browser that can add and delete ZIP entries without recompressing the rest, Explorer right-click and Send to menus, AES-256 ZIP passwords and a full CLI. It can't extract 7z or RAR files with a password, or archives split into parts. A short, skippable first-run setup wizard (also in Settings › Run setup again) walks through look, Explorer integration, updates, compression, extraction and Labs. Windows 10/11.
 
 Themes: Auto, Simple light/dark, Light Plus / Dark Plus with palettes you can make and share, and Claude Edition light/dark with its own layout.
 

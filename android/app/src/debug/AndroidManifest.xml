@@ -3,5 +3,7 @@
     <!-- 시험 빌드에만 있음: adb 로 화면 열기 · 작업 넣기 (배포판에는 들어가지 않음) -->
     <application android:usesCleartextTraffic="true" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedAttribute">
         <receiver android:name="com.namulabs.zipnow.DebugReceiver" android:exported="true" />
+        <!-- 폴더 고르기(SAF)로 푸는 것을 시험하는 문서 제공자 -->
+        <provider android:name="com.namulabs.zipnow.TestDocs" android:authorities="${applicationId}.testdocs" android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS" />
     </application>
 </manifest>
