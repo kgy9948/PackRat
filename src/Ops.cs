@@ -104,7 +104,8 @@ namespace ZipNow
             Dialogs.Progress(owner, I18n.F("여는 중: {0}", Path.GetFileName(path)), async (pr, ct) =>
             {
                 pr(-1, "목록을 읽는 중…");
-                await Task.Run(() => { try { a = Archive.Open(path); } catch (Exception ex) { err = ex.GetBaseException().Message; } });
+                var t = Task.Run(() => { try { a = Archive.Open(path); } catch (Exception ex) { err = ex.GetBaseException().Message; } });
+                await Task.WhenAny(t, Task.Delay(-1, ct)); ct.ThrowIfCancellationRequested();   // 목록 읽기는 도중에 멈출 수 없어, 취소하면 기다리지 않고 닫음
             });
             if (a == null && err != null && err.Contains("암호"))
             {

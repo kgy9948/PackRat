@@ -136,21 +136,25 @@ namespace NowKit
                 var lbl = new Label { AutoSize = true, ForeColor = t.Text, BackColor = Color.Transparent, Text = "준비 중…", Margin = new Padding(0, 0, 0, T.Dpi(8)) };
                 var bar = new TProgress(420);
                 b.Body.Controls.Add(lbl); b.Body.Controls.Add(bar);
-                if (cancellable) b.AddButton("취소", -1, BtnKind.Normal).Click += (s, e) => cts.Cancel();
+                bool ok = false, running = true; Exception err = null; TButton stop = null;
+                // 취소를 눌러도 하던 일이 정말 멈출 때까지 창을 둔다: 먼저 닫으면 뒤에서 설치가 계속되는데 끝난 것처럼 보임
+                b.CanClose = _ => !running;
+                if (cancellable) { stop = b.AddButton("취소", 0, BtnKind.Normal); stop.Click += (s, e) => Stop(); }
+                void Stop() { if (!running || !cancellable || cts.IsCancellationRequested) return; cts.Cancel(); stop.Enabled = false; lbl.Text = I18n.T("취소하는 중… 지금 하던 것만 마치고 멈춥니다."); }
                 b.FitHeight();
-                bool ok = false; Exception err = null;
                 b.Shown += async (s, e) =>
                 {
                     try
                     {
-                        await work((p, m) => { try { b.BeginInvoke(new Action(() => { if (p >= 0) bar.Value = p; if (m != null) lbl.Text = I18n.T(m); })); } catch { } }, cts.Token);
+                        await work((p, m) => { try { b.BeginInvoke(new Action(() => { if (p >= 0) bar.Value = p; if (m != null && !cts.IsCancellationRequested) lbl.Text = I18n.T(m); })); } catch { } }, cts.Token);
                         ok = !cts.IsCancellationRequested;
                     }
                     catch (OperationCanceledException) { }
-                    catch (Exception ex) { err = ex; }
+                    catch (Exception ex) { if (cts.IsCancellationRequested) Kit.Log("취소한 뒤: " + ex.Message); else err = ex; }
+                    running = false;
                     try { if (!b.IsDisposed) { b.Result = ok ? 0 : -1; b.Close(); } } catch { }
                 };
-                b.FormClosing += (s, e) => { if (b.Result == -1 && !cts.IsCancellationRequested) cts.Cancel(); };
+                b.FormClosing += (s, e) => { if (!running || e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing) return; e.Cancel = true; Stop(); };
                 var o = Owner(owner);
                 if (o == null) b.ShowDialog(); else b.ShowDialog(o);
                 if (err != null) { Kit.Log("작업 실패: " + err); Error(owner, err.GetBaseException().Message); }

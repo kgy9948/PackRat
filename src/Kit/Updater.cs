@@ -25,6 +25,16 @@ namespace NowKit
         public DateTime Published;   // 릴리스 날짜 (API 로 읽었을 때만)
         public string VerText => Ver?.ToString(3) ?? Tag;
         public List<KeyValuePair<string, string>> Assets = new List<KeyValuePair<string, string>>();
+        /// <summary>사전 릴리스 (베타)</summary>
+        public bool Pre;
+        /// <summary>파일 이름 → 크기 · SHA-256 (소문자, 모르면 null)</summary>
+        public Dictionary<string, KeyValuePair<long, string>> Info = new Dictionary<string, KeyValuePair<long, string>>();
+        /// <summary>릴리스 JSON 의 파일 하나 (이름 · 주소 · 크기 · 확인 값)</summary>
+        public void Add(object asset)
+        {
+            string n = MiniJson.Str(asset, "name") ?? ""; Assets.Add(new KeyValuePair<string, string>(n, MiniJson.Str(asset, "browser_download_url")));
+            Info[n] = new KeyValuePair<long, string>((long)MiniJson.Num(asset, 0, "size"), Updater.Digest(asset));
+        }
     }
 
     public static class Updater
@@ -58,7 +68,7 @@ namespace NowKit
                 return s.Certificates.Find(System.Security.Cryptography.X509Certificates.X509FindType.FindByThumbprint, root, false).Count > 0;
             }
         }
-        static string Digest(object asset) { var m = Regex.Match(MiniJson.Str(asset, "digest") ?? "", "^sha256:([0-9a-fA-F]{64})$"); return m.Success ? m.Groups[1].Value.ToLowerInvariant() : null; }
+        internal static string Digest(object asset) { var m = Regex.Match(MiniJson.Str(asset, "digest") ?? "", "^sha256:([0-9a-fA-F]{64})$"); return m.Success ? m.Groups[1].Value.ToLowerInvariant() : null; }
 
         public static Version Parse(string tag)
         {
@@ -66,6 +76,13 @@ namespace NowKit
             return m.Success ? new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0) : null;
         }
         public static Version Current => Parse(Kit.Version) ?? new Version(0, 0, 0);
+
+        /// <summary>정해진 시간 안에 끝나지 않으면 그만 기다림 (연결은 됐는데 답이 오지 않을 때 화면이 끝없이 '확인 중'이지 않게)</summary>
+        public static async Task<TR> Within<TR>(Task<TR> t, int seconds = 20)
+        {
+            if (await Task.WhenAny(t, Task.Delay(seconds * 1000)).ConfigureAwait(false) == t) return await t.ConfigureAwait(false);
+            _ = t.ContinueWith(x => x.Exception, TaskContinuationOptions.OnlyOnFaulted); throw new TimeoutException(I18n.T("응답 시간 초과"));
+        }
 
         /// <summary>저장소의 최신 릴리스 (prefix = 설치 파일 이름 앞부분)</summary>
         public static async Task<ReleaseInfo> LatestAsync(string repo, string prefix)
@@ -78,7 +95,7 @@ namespace NowKit
                 using (var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + repo + "/releases/latest"))
                 {
                     req.Headers.Accept.ParseAdd("application/vnd.github+json");
-                    using (var resp = await Http.SendAsync(req).ConfigureAwait(false))
+                    using (var resp = await Within(Http.SendAsync(req)).ConfigureAwait(false))
                     {
                         if ((int)resp.StatusCode == 404) { r.Error = "아직 릴리스가 없습니다"; return r; }
                         if (!resp.IsSuccessStatusCode) return await PageFallback(repo, prefix, r, (int)resp.StatusCode == 403 ? "GitHub 요청 한도를 넘었습니다. 잠시 뒤 다시 확인하세요" : "HTTP " + (int)resp.StatusCode).ConfigureAwait(false);
@@ -92,7 +109,7 @@ namespace NowKit
                         {
                             string n = MiniJson.Str(a, "name") ?? "", u = MiniJson.Str(a, "browser_download_url");
                             long sz = (long)MiniJson.Num(a, 0, "size");
-                            r.Assets.Add(new KeyValuePair<string, string>(n, u));
+                            r.Add(a);
                             if (Regex.IsMatch(n, "^" + Regex.Escape(prefix) + @"-[\d.]+-Setup\.exe$", RegexOptions.IgnoreCase)) { r.SetupUrl = u; r.SetupSize = sz; r.SetupSha = Digest(a); }
                             else if (Regex.IsMatch(n, "^" + Regex.Escape(prefix) + @"-[\d.]+-Portable\.zip$", RegexOptions.IgnoreCase)) { r.PortableUrl = u; r.PortableSize = sz; r.PortableSha = Digest(a); }
                         }
@@ -108,7 +125,7 @@ namespace NowKit
         static async Task<ReleaseInfo> FromSite(string repo, string prefix)
         {
             string name = repo.Substring(repo.IndexOf('/') + 1);
-            var j = MiniJson.Parse(await Http.GetStringAsync("https://kgy9948.github.io/releases.json").ConfigureAwait(false));
+            var j = MiniJson.Parse(await Within(Http.GetStringAsync("https://kgy9948.github.io/releases.json")).ConfigureAwait(false));
             // generated: 유닉스 초 (숫자) 또는 ISO 날짜 문자열
             double secs = MiniJson.Num(j, 0, "generated");
             DateTime gen;
@@ -128,7 +145,7 @@ namespace NowKit
                 {
                     string n = MiniJson.Str(a, "name") ?? "", u = MiniJson.Str(a, "browser_download_url");
                     long sz = (long)MiniJson.Num(a, 0, "size");
-                    r.Assets.Add(new KeyValuePair<string, string>(n, u));
+                    r.Add(a);
                     if (Regex.IsMatch(n, "^" + Regex.Escape(prefix) + @"-[\d.]+-Setup\.exe$", RegexOptions.IgnoreCase)) { r.SetupUrl = u; r.SetupSize = sz; r.SetupSha = Digest(a); }
                     else if (Regex.IsMatch(n, "^" + Regex.Escape(prefix) + @"-[\d.]+-Portable\.zip$", RegexOptions.IgnoreCase)) { r.PortableUrl = u; r.PortableSize = sz; r.PortableSha = Digest(a); }
                 }
@@ -155,7 +172,7 @@ namespace NowKit
                     if (!m.Success) { r.Error = loc.EndsWith("/releases") ? "아직 릴리스가 없습니다" : apiError; return r; }
                     r.Tag = Uri.UnescapeDataString(m.Groups[1].Value); r.Ver = Parse(r.Tag); r.Url = "https://github.com/" + repo + "/releases/tag/" + m.Groups[1].Value;
                 }
-                string html = await Http.GetStringAsync("https://github.com/" + repo + "/releases/expanded_assets/" + Uri.EscapeDataString(r.Tag)).ConfigureAwait(false);
+                string html = await Within(Http.GetStringAsync("https://github.com/" + repo + "/releases/expanded_assets/" + Uri.EscapeDataString(r.Tag))).ConfigureAwait(false);
                 foreach (Match a in Regex.Matches(html, "href=\"(/" + Regex.Escape(repo) + "/releases/download/[^\"]+)\""))
                 {
                     string u = "https://github.com" + a.Groups[1].Value, n = Uri.UnescapeDataString(u.Substring(u.LastIndexOf('/') + 1));
@@ -171,39 +188,88 @@ namespace NowKit
             return r;
         }
 
-        /// <summary>파일 받기 (진행률 0~1). 이미 같은 크기로 받아 둔 파일이 있으면 그대로</summary>
-        public static async Task<string> DownloadAsync(string url, string path, long size, IProgress<double> progress, CancellationToken ct = default(CancellationToken))
+        /// <summary>이만큼 아무것도 오지 않으면 끊긴 것으로 봄 (초)</summary>
+        public static int StallSeconds = 30;
+        /// <summary>파일 받기 (진행률 0~1). 이미 같은 크기로 받아 둔 파일이 있으면 그대로. sha = 릴리스에 적힌 SHA-256: 다르면 그 파일은 쓰지 않음.
+        /// 받다가 끊기면 한 번은 스스로 다시 받음</summary>
+        public static async Task<string> DownloadAsync(string url, string path, long size, IProgress<double> progress, CancellationToken ct = default(CancellationToken), string sha = null)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            if (size > 0 && File.Exists(path) && new FileInfo(path).Length == size) { progress?.Report(1); return path; }
+            if (size > 0 && File.Exists(path) && new FileInfo(path).Length == size && (sha == null || Protected.Sha(path) == sha)) { progress?.Report(1); return path; }
             string part = path + ".part";
-            using (var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
-            {
-                resp.EnsureSuccessStatusCode();
-                long total = resp.Content.Headers.ContentLength ?? size, done = 0;
-                using (var src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                using (var dst = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
+            for (int tries = 0; ; tries++)
+                try { await OnceAsync(url, part, size, progress, ct, sha).ConfigureAwait(false); break; }
+                catch (Exception ex)
                 {
-                    var buf = new byte[1 << 16]; int n; long lastTick = 0;
-                    while ((n = await src.ReadAsync(buf, 0, buf.Length, ct).ConfigureAwait(false)) > 0)
-                    {
-                        await dst.WriteAsync(buf, 0, n, ct).ConfigureAwait(false); done += n;
-                        if (total > 0 && Environment.TickCount - lastTick > 100) { lastTick = Environment.TickCount; progress?.Report(done / (double)total); }
-                    }
+                    try { File.Delete(part); } catch { }
+                    if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+                    bool full = (ex.HResult & 0xFFFF) == 112 || (ex.HResult & 0xFFFF) == 39;
+                    if (tries > 0 || full || !(ex is IOException || ex is HttpRequestException)) throw;
+                    Kit.Log("받다가 끊겨 다시 받음: " + Path.GetFileName(path) + " — " + ex.GetBaseException().Message); await Task.Delay(1000, ct).ConfigureAwait(false);
                 }
-                if (total > 0 && done != total) throw new IOException("받은 크기가 맞지 않습니다 (" + done + " / " + total + ")");
-            }
             if (File.Exists(path)) File.Delete(path);
             File.Move(part, path);
             progress?.Report(1);
             return path;
         }
+        static async Task OnceAsync(string url, string part, long size, IProgress<double> progress, CancellationToken ct, string sha)
+        {
+            // 멈춘 연결의 읽기는 취소 신호를 듣지 않으므로, 읽기와 '멈춤 · 취소' 가운데 먼저 오는 것을 봄
+            using (var stop = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                var off = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously); stop.Token.Register(() => off.TrySetResult(true));
+                async Task<TR> Or<TR>(Task<TR> t)
+                {
+                    stop.CancelAfter(StallSeconds * 1000);
+                    if (await Task.WhenAny(t, off.Task).ConfigureAwait(false) == t && !t.IsCanceled) return await t.ConfigureAwait(false);
+                    _ = t.ContinueWith(x => x.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    ct.ThrowIfCancellationRequested(); throw new IOException(I18n.F("{0}초 동안 아무것도 오지 않아 받기를 멈췄습니다. 인터넷 연결을 확인하고 다시 해 보세요.", StallSeconds));
+                }
+                HttpResponseMessage resp = null;
+                try
+                {
+                    resp = await Or(Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, stop.Token)).ConfigureAwait(false); int code = (int)resp.StatusCode;
+                    if (!resp.IsSuccessStatusCode) throw new InvalidOperationException(code == 404 ? I18n.T("릴리스에 이 파일이 없습니다 (404)") : code == 403 || code == 429 ? I18n.F("GitHub 이 지금은 받기를 막고 있습니다. 잠시 뒤 다시 해 보세요 ({0})", code) : I18n.F("서버가 파일을 주지 않았습니다 ({0})", code));
+                    long total = resp.Content.Headers.ContentLength ?? size, done = 0;
+                    var src = await Or(resp.Content.ReadAsStreamAsync()).ConfigureAwait(false);
+                    using (var dst = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
+                    {
+                        var buf = new byte[1 << 16]; int n; var last = Stopwatch.StartNew();
+                        while ((n = await Or(src.ReadAsync(buf, 0, buf.Length)).ConfigureAwait(false)) > 0)
+                        {
+                            await dst.WriteAsync(buf, 0, n).ConfigureAwait(false); done += n;
+                            if (total > 0 && last.ElapsedMilliseconds > 100) { last.Restart(); progress?.Report(Math.Min(1, done / (double)total)); }
+                        }
+                    }
+                    if (total > 0 && done != total) throw new IOException(I18n.F("받은 크기가 맞지 않습니다 ({0} / {1})", done, total));
+                }
+                finally { if (resp != null) { var r = resp; _ = Task.Run(() => { try { r.Dispose(); } catch { } }); } }   // 멈춘 연결을 닫는 일도 오래 걸릴 수 있어 따로
+            }
+            if (sha != null && Protected.Sha(part) != sha) throw new IOException(I18n.T("받은 파일이 릴리스의 것과 달라 지웠습니다. 잠시 뒤 다시 해 보세요."));
+        }
 
         public static string TempDir => Path.Combine(Path.GetTempPath(), "NAMU.LABS", "update");
 
-        /// <summary>모든 사용자용(Program Files)으로 설치돼 있나</summary>
-        public static bool InstalledForAll => Kit.ExePath.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase)
-            || Kit.ExePath.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), StringComparison.OrdinalIgnoreCase);
+        /// <summary>모든 사용자용으로 설치돼 있나. 설치 기록(uninstall.dat)의 범위를 보고, 기록이 없으면 Program Files 아래인지로 앎
+        /// (설치할 폴더를 직접 고른 모든 사용자용 설치를 '나만'으로 잘못 보면, 업데이트가 사용자 폴더에 하나 더 깔리고 쓰던 것은 옛 버전으로 남음)</summary>
+        public static bool InstalledForAll => ForAll(Kit.ExePath);
+        internal static bool ForAll(string exe)
+        {
+            string scope = Recorded(Path.GetDirectoryName(exe), "scope"); if (!string.IsNullOrEmpty(scope)) return scope == "all";
+            return new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(Environment.GetFolderPath).Any(d => d.Length > 0 && exe.StartsWith(d.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+        }
+        /// <summary>그 폴더의 설치 기록에서 값 하나 (기록이 없으면 null)</summary>
+        static string Recorded(string dir, string key)
+        {
+            try { string f = Path.Combine(dir, "uninstall.dat"); return File.Exists(f) ? File.ReadAllLines(f, System.Text.Encoding.UTF8).FirstOrDefault(l => l.StartsWith(key + "=", StringComparison.Ordinal))?.Substring(key.Length + 1).Trim() : null; }
+            catch (Exception) { return null; }
+        }
+        /// <summary>자기 업데이트 때 설치 프로그램에 줄 인자: 지금 범위 · 지금 폴더 그대로 (폴더는 설치 기록이 있을 때만)</summary>
+        internal static string SetupArgs(string exe, bool run)
+        {
+            string dir = Path.GetDirectoryName(exe).TrimEnd('\\');
+            return "/S" + (ForAll(exe) ? " /allusers" : " /me") + (Recorded(dir, "name") != null && dir.Length > 3 ? " \"/D=" + dir + "\"" : "") + (run ? " /run" : "");
+        }
 
         // ── 자동 업데이트 상태 (KitForm 이 씀) ──
         public static ReleaseInfo Pending;          // 받아 둔 새 버전
@@ -358,8 +424,7 @@ namespace NowKit
                 }
                 else
                 {
-                    string a = "/S" + (InstalledForAll ? " /allusers" : " /me") + (relaunch ? " /run" : "");
-                    var psi = new ProcessStartInfo(PendingFile, a) { UseShellExecute = true, WorkingDirectory = Strict ? Path.GetDirectoryName(PendingFile) : Path.GetTempPath() };
+                    var psi = new ProcessStartInfo(PendingFile, SetupArgs(Kit.ExePath, relaunch)) { UseShellExecute = true, WorkingDirectory = Strict ? Path.GetDirectoryName(PendingFile) : Path.GetTempPath() };
                     // 모든 사용자용 설치: 여기서 바로 권한을 물어, 취소하면 앱을 끄지 않고 그대로 둠
                     if (InstalledForAll && !Kit.IsAdmin) psi.Verb = "runas";
                     Process.Start(psi);
@@ -406,7 +471,7 @@ namespace NowKit
                     }
                     break;
                 }
-                catch (IOException) { Thread.Sleep(500); }
+                catch (Exception ex) { if (attempt == 19) Kit.Log("업데이트 파일을 바꾸지 못함: " + ex.Message); Thread.Sleep(500); }   // 폴더에 쓸 수 없어도 앱은 다시 켬
             }
             if (was != null) TakeOver.Exe(target, was, Kit.Meta.Name);
             if (args.Contains("--relaunch")) Kit.Open(Path.Combine(target, run));
