@@ -1,5 +1,5 @@
 // 파일 관리자의 오른쪽 클릭 메뉴에 넣기: GNOME 파일(Nautilus) · Nemo · Caja · Dolphin · Thunar · PCManFM.  모두 내 계정 폴더에만 쓰고, 끄면 우리가 만든 것만 지움.
-// 앱에 매이지 않은 코드 (ZipNow · ShareNow 가 같이 씀)
+// 앱에 매이지 않은 코드 (PackRat · SwiftHaul 이 같이 씀)
 using System;
 using System.Collections.Generic;
 using System.IO;

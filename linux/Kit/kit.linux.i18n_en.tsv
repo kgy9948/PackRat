@@ -237,3 +237,14 @@ GitHub 이 지금은 받기를 막고 있습니다. 잠시 뒤 다시 해 보세
 서버가 파일을 주지 않았습니다 ({0})	The server did not deliver the file ({0})
 새 버전이 이 시스템에서 켜지지 않아 지금 버전을 그대로 둡니다.	The new version does not start on this system, so the current one stays.
 받아 둔 새 버전을 직접 옮기려면: {0}	To put the downloaded version in place yourself: {0}
+디스크에 남은 공간이 없습니다	No space left on the disk
+권한이 없습니다	Permission denied
+읽기 전용인 곳입니다	The location is read-only
+이름이 너무 깁니다	The name is too long
+심볼릭 링크가 서로를 가리킵니다	The symbolic links point at each other
+디스크를 읽거나 쓰지 못했습니다	The disk could not be read or written
+이 디스크 형식에 담기에는 파일이 너무 큽니다	The file is too big for this disk format
+디스크가 연결된 폴더라 휴지통으로 보낼 수 없습니다	This folder is a mounted disk and can't go to the trash
+이 디스크에는 휴지통을 만들 수 없습니다	This disk can't have a trash folder
+휴지통 폴더를 쓸 수 없습니다: {0}	The trash folder can't be used: {0}
+찾을 수 없음	Not found

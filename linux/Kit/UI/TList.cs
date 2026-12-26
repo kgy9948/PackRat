@@ -41,6 +41,8 @@ namespace NowKit.UI
         }
         /// <param name="align">0 왼쪽 · 1 오른쪽 · 2 가운데</param>
         public TList Col(string text, double width, int align = 0) { Cols.Add(new Column { Text = I18n.T(text), Width = width, Align = align }); return this; }
+        /// <summary>열 폭을 바꿈 (창 크기에 맞출 때)</summary>
+        public void SetWidth(int col, double w) { if (col >= Cols.Count || Cols[col].Width == w) return; Cols[col].Width = w; RefreshRows(); }
         public void SetRowHeight(double h) { _rowH = h; RefreshRows(); } internal double RowH => _rowH;
         public void SetRows(IEnumerable<TRow> rows) { _rows = rows.ToList(); Fill(); }
         void Fill()

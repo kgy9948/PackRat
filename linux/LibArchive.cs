@@ -1,5 +1,6 @@
 // 배포판에 들어 있는 libarchive(libarchive.so.13)를 직접 부름: 7z · rar · iso · cab · lzh · tar.* 읽기, 7z · tar.* 만들기.
 // 없으면 Managed.cs (SharpCompress) 가 대신함.
+using NowKit;
 using System;
 using System.Collections.Generic;
 using System.IO;

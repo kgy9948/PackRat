@@ -1,4 +1,5 @@
 // ZIP 엔진의 리눅스 반쪽 (나머지는 ../src/Zip.cs): 권한 · 심볼릭 링크 · AES-256 암호 · Deflate64 · bzip2 · LZMA · xz · zstd · PPMd 를 직접, 모두 여러 코어로
+using NowKit;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
