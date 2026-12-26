@@ -49,7 +49,7 @@ bash engine/build.sh arm64-v8a      # Go 1.26+ · Android NDK → android/app/sr
 - **이 두 파일은 절대 커밋하지 마세요** (`.gitignore` 에 들어 있음). **반드시 안전한 곳에 따로 백업하세요** — 잃어버리면 같은 앱으로 업데이트할 수 없습니다.
 
 ## 쓰는 오픈 소스
-Apache Commons Compress (Apache-2.0) · XZ for Java (0BSD) · zip4j (Apache-2.0) · junrar (UnRAR 라이선스) · Shizuku API (MIT) · AndroidX · Jetpack Compose · JSch (BSD) · Apache Commons Net (Apache-2.0) · OkHttp (Apache-2.0) · smbj (Apache-2.0) · Bouncy Castle (MIT) · rclone (MIT, 들어 있는 모듈의 라이선스는 앱의 설정 › 정보 와 `app/src/main/assets/engine-licenses.txt`)
+Apache Commons Compress (Apache-2.0) · XZ for Java (0BSD) · zip4j (Apache-2.0) · junrar (UnRAR 라이선스) · Shizuku API (MIT) · AndroidX · Jetpack Compose · JSch (BSD) · Apache Commons Net (Apache-2.0) · OkHttp (Apache-2.0) · smbj (Apache-2.0) · FreeDroidWarn — woheller69, Apache License 2.0 (text and links) · Bouncy Castle (MIT) · rclone (MIT, 들어 있는 모듈의 라이선스는 앱의 설정 › 정보 와 `app/src/main/assets/engine-licenses.txt`)
 
 ---
 

@@ -137,4 +137,8 @@ class LogicTest {
         val r = UpdateCore.best(l, false)!!; assertEquals("1.9.1", r.version); assertEquals("u1", r.url); assertEquals("v1.10.0", r.tag); assertEquals("ab", r.sha256)
         assertEquals("ko phone", UpdateCore.notes(r.notes, true)); assertEquals("en phone", UpdateCore.notes(r.notes, false)); assertEquals("ko", UpdateCore.notes("ko\n---\nen", true))
     }
+    @Test fun newestApkInOneRelease() {
+        val a = org.json.JSONArray(listOf("PackRat-1.10.0.apk", "PackRat-1.10.1.apk", "PackRat-1.9.9.apk", "ZipNow-1.12.0.apk").map { org.json.JSONObject().put("name", it).put("browser_download_url", it) })
+        assertEquals("1.10.1", UpdateCore.release(org.json.JSONObject().put("tag_name", "v1.11.3").put("assets", a))!!.version)
+    }
 }

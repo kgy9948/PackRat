@@ -23,14 +23,15 @@ object UpdateCore {
 
     /** GitHub 릴리스 하나 → Release (이 앱의 APK 가 없으면 null). 버전은 태그가 아니라 APK 이름에서: PC 판과 한 릴리스에 있어 번호가 다를 수 있다 */
     fun release(o: JSONObject): Release? {
-        val tag = o.optString("tag_name"); val assets = o.optJSONArray("assets") ?: return null
+        val tag = o.optString("tag_name"); val assets = o.optJSONArray("assets") ?: return null; var top: Release? = null   // APK 가 둘이면 (옛것이 함께 남은 릴리스) 새것
         for (i in 0 until assets.length()) {
             val a = assets.optJSONObject(i) ?: continue
             val v = APK.matchEntire(a.optString("name"))?.groupValues?.get(1) ?: continue
             val d = if (a.isNull("digest")) "" else a.optString("digest")
-            return Release(v, if (o.isNull("body")) "" else o.optString("body"), a.optString("browser_download_url"), a.optLong("size"), if (d.startsWith("sha256:")) d.substring(7).lowercase() else "", o.optBoolean("prerelease"), tag)
+            val r = Release(v, if (o.isNull("body")) "" else o.optString("body"), a.optString("browser_download_url"), a.optLong("size"), if (d.startsWith("sha256:")) d.substring(7).lowercase() else "", o.optBoolean("prerelease"), tag)
+            if (top == null || newer(v, top.version)) top = r
         }
-        return null
+        return top
     }
 
     /** 사이트의 releases.json. 3시간이 지났거나 이 앱이 없으면 null (→ 다음 방법으로) */

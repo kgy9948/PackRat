@@ -1,11 +1,12 @@
 # Changelog
 
-## Android 1.10.1 — 파일을 잃을 수 있던 문제 고침 · Fixes for ways to lose files
+## Android 1.10.1 (2026-12-26) — 파일을 잃을 수 있던 문제 고침 · Fixes for ways to lose files
 - 고른 폴더에 풀며 덮어쓸 때, 다 풀고 확인한 뒤에만 있던 파일을 바꿉니다. 도중에 멈추거나 압축 파일이 깨졌어도 있던 파일이 남습니다
 - 압축 파일을 고치면 새 파일을 늘 처음부터 끝까지 다시 읽어 확인한 뒤에 바꿉니다
 - 목록이 깨졌거나 잘린 압축 파일은 그렇다고 알리고, 고치지 못하게 막습니다. 내용이 바뀐 .tar.gz 도 알아챕니다. 하나가 깨진 ZIP 에서 나머지는 풀립니다
 - 안에 같은 이름이 둘 있거나 링크가 있는 폴더를 옮겨 꺼내면, 꺼내지 못한 것이 사라지지 않게 압축 파일 안의 것을 남깁니다
 - 읽을 수 없는 폴더가 있으면 압축이 '완료' 가 아니라 '일부를 넣지 못했습니다' 로 나옵니다
+- 앱을 켜면 Google 의 'Android 개발자 확인' 안내가 나옵니다. 이번만 · 다음 업데이트까지 · 평생 보지 않기를 고를 수 있고, 설정 › 정보에서 다시 볼 수 있습니다. 압축 파일을 열거나 공유로 들어왔을 때는 나오지 않습니다
 
 ---
 - Overwriting while extracting into a folder you picked now replaces a file only after the new one is complete and checked. If you stop or the archive is damaged, the existing file stays
@@ -13,6 +14,7 @@
 - Archives that are cut off or have a damaged file list say so and can't be edited. Altered .tar.gz files are noticed, and the good files of a damaged ZIP are still extracted
 - Moving something out keeps it in the archive if a second file of the same name or a link could not be taken out
 - If a folder can't be read, compressing reports "Some items were left out" instead of "Compressed"
+- When you start the app, a notice about Google's Android developer verification appears. Close it once, until the next update or for good; Settings › About shows it again. It stays away when you open or share a file
 
 ## 1.11.3 (2026-12-26) — 마무리 고침 · Follow-up fixes
 - 작은 파일이 아주 많은 ZIP 을 다시 빠르게 풉니다 (1.11.2 에서 느려졌던 것)

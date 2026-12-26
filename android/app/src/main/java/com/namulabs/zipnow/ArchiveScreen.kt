@@ -119,6 +119,8 @@ internal fun ArchiveScreen(act: MainActivity, info: ArchiveInfo) {
                 QuietButton(s) { Ui.folder = parts.take(i + 1).joinToString("/"); sel.clear() }
             }
         }
+        // 온전하지 않은 목록이면 여는 순간 알림 (풀거나 검사할 때만이 아니라)
+        info.broken?.let { Hint(it + ". " + t("찾은 것만 보이고, 고칠 수는 없습니다", "Only what was found is shown, and it can't be edited"), p.warn, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
             if (Ui.folder.isNotEmpty()) item {
                 Row(Modifier.fillMaxWidth().clip(Btn).clickable { Ui.folder = Ui.folder.substringBeforeLast('/', ""); sel.clear() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -53,7 +53,7 @@ class TruthTest {
         val f = zip("c.zip", "a.txt" to "a".toByteArray(), "b.txt" to noisy(5000, 1), "c.txt" to "c".toByteArray()); val good = f.readBytes(); val e = find(good, 0x0506); val cd = find(good, 0x0102)
         fun case(name: String, change: (ByteArray) -> ByteArray) {
             f.writeBytes(change(good.copyOf())); val was = f.readBytes(); val i = runCatching { open(f) }.getOrNull()
-            if (i != null) { assertNotNull(name, i.broken); assertFalse(name, check(i).ok); assertFalse(name, runCatching { out(i, "o").ok }.getOrDefault(false)); val a = Places.openArc(root / "c.zip", null); assertFalse(name, a.writable); assertTrue(name, runCatching { a.delete("/a.txt") }.isFailure) }
+            if (i != null) { assertNotNull(name, i.broken); assertFalse(name, check(i).ok); assertFalse(name, runCatching { out(i, "o " + name).ok }.getOrDefault(false)); val a = Places.openArc(root / "c.zip", null); assertFalse(name, a.writable); assertTrue(name, runCatching { a.delete("/a.txt") }.isFailure) }
             assertArrayEquals(name, was, f.readBytes())
         }
         case("count 9") { it[e + 10] = 9; it }; case("count 0") { it[e + 10] = 0; it[e + 8] = 0; it }; case("all zero") { for (k in 8 until 20) it[e + k] = 0; it }

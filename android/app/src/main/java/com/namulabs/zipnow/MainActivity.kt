@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -103,6 +104,11 @@ class MainActivity : ComponentActivity() {
             NowLook { ZipTheme(palOf(LocalLook.current)) { Root(this) } }
         }
         NowBoot.play(this, savedInstanceState, NowThemes.isDark(this))
+        // 'Android 개발자 확인' 안내: 아이콘으로 켰을 때만. 다른 앱에서 연 압축 파일 · 공유, 작업 중, 암호나 결과를 묻는 동안에는 나오지 않음
+        FreeDroidWarn.korean = { isKo() }
+        FreeDroidWarn.attach(this, savedInstanceState, { warnLook(this) }, ready = {
+            Prefs.setupDone && !NowBoot.showing && Ui.screen in setOf(Scr.HOME, Scr.FILES, Scr.CLEAN, Scr.TRASH, Scr.SETTINGS) && !Work.running && !Queue.running && Work.ask == null && Work.result == null && Ui.pwAsk == null && Queue.asking == null && Ui.volAsk == null && !Updater.open
+        })
         if (savedInstanceState == null) { Clean.autoEmpty(); if (Prefs.setupDone && Ui.screen != Scr.SETUP) Updater.quiet() }
     }
 
@@ -111,7 +117,7 @@ class MainActivity : ComponentActivity() {
     // 권한 화면에서 돌아왔을 수 있다 · 다른 앱이 파일을 바꿨을 수 있다
     override fun onResume() { super.onResume(); Storage.refresh(this); openPending(); if (Ui.screen == Scr.SETUP) Setup.tick++; Priv.tick++; Cmd.tick++; Updater.resumed(this) }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handle(intent) }
+    override fun onNewIntent(intent: Intent) { FreeDroidWarn.newIntent(this, intent); super.onNewIntent(intent); setIntent(intent); handle(intent) }
 
     /** 연결 프로그램(VIEW) · 공유(SEND) · 홈 화면 바로 가기로 들어온 것 */
     private fun handle(i: Intent?) {
@@ -148,6 +154,9 @@ class MainActivity : ComponentActivity() {
     }
     companion object { const val OPEN = "com.namulabs.zipnow.OPEN" }
 }
+
+/** 안내 창의 색을 지금 테마로 */
+internal fun warnLook(c: Context): FreeDroidWarn.Look { val p = palOf(NowThemes.lookNow(c)); return FreeDroidWarn.Look(p.surface.toArgb(), p.text.toArgb(), p.sub.toArgb(), p.border.toArgb(), p.accent.toArgb(), p.radius.toFloat()) }
 
 /** CreateDocument 인데 MIME 을 그때그때 정하는 것 */
 internal class CreateDoc : ActivityResultContract<Pair<String, String>, Uri?>() {

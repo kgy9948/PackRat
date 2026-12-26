@@ -219,7 +219,8 @@ private fun AboutSettings() {
             SubButton(t("웹사이트", "Website")) { open(SITE) }
             SubButton("GitHub") { open(GITHUB) }
         }
-        Hint(t("오픈 소스: ", "Open source: ") + "Apache Commons Compress · XZ for Java · zip4j · junrar · Shizuku API · AndroidX · rclone · JSch · Commons Net · OkHttp · smbj · Bouncy Castle")
+        Hint(t("오픈 소스: ", "Open source: ") + "Apache Commons Compress · XZ for Java · zip4j · junrar · Shizuku API · AndroidX · rclone · JSch · Commons Net · OkHttp · smbj · Bouncy Castle · FreeDroidWarn (woheller69, Apache License 2.0, text and links)")
+        QuietButton(FreeDroidWarn.againText()) { FreeDroidWarn.again(ctx) { warnLook(ctx) } }
         QuietButton(t("클라우드 엔진(rclone)의 라이선스", "Licences of the cloud engine (rclone)")) { runCatching { val f = java.io.File(ctx.cacheDir, "open/engine-licenses.txt"); f.parentFile!!.mkdirs(); ctx.assets.open("engine-licenses.txt").use { i -> f.outputStream().use { i.copyTo(it) } }; View.open(ctx, com.namulabs.zipnow.core.VPath(com.namulabs.zipnow.core.LocalFs, f.path)) } }
     }
     if (report) {
