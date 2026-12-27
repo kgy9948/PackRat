@@ -11,7 +11,7 @@ using System.Text;
 
 namespace NowKit
 {
-    public sealed class AppMeta
+    public sealed partial class AppMeta
     {
         public string Name, Repo, DescKo = "", DescEn = "";
         /// <summary>화면에 보이는 이름 (기본 = Name) · 라이선스</summary>
@@ -48,11 +48,14 @@ namespace NowKit
         /// <summary>앱 정보. 바꾸면(다른 판) 폴더와 설정도 그 앱의 것으로 다시 읽음</summary>
         public static AppMeta Meta { get => _meta; set { lock (SetLock) { _meta = value; _data = _state = _cache = null; _set = null; } } } static AppMeta _meta;
         public static string Version => _ver ??= ReadVersion(); static string _ver;
+        /// <summary>같은 버전의 리눅스 파일을 몇 번째로 낸 것인지 (deb · rpm 의 release 와 같음, 처음은 1) · 화면에 보일 버전 (1.11.1 또는 1.11.1-2)</summary>
+        public static int Revision { get { _ = Version; return _rev; } } static int _rev = 1;
+        public static string VersionText => Revision > 1 ? Version + "-" + _rev : Version;
         static string ReadVersion()
         {
             var a = Assembly.GetEntryAssembly() ?? typeof(Kit).Assembly;
             var iv = a.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            if (!string.IsNullOrEmpty(iv)) { int p = iv.IndexOf('+'); return p > 0 ? iv.Substring(0, p) : iv; }
+            if (!string.IsNullOrEmpty(iv)) { int p = iv.IndexOf('+'); if (p > 0) iv = iv.Substring(0, p); var m = System.Text.RegularExpressions.Regex.Match(iv, @"^([\d.]+)-(\d+)$"); if (m.Success) { _rev = int.Parse(m.Groups[2].Value); iv = m.Groups[1].Value; } return iv; }
             var v = a.GetName().Version; return v.Major + "." + v.Minor + "." + Math.Max(0, v.Build);
         }
 

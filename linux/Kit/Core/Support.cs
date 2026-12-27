@@ -26,12 +26,12 @@ namespace NowKit
             if (t.Contains("fuse")) hints.Add(Tx("AppImage 를 붙이는 FUSE 가 없음", "FUSE for AppImage is missing"));
             return RedactAll(string.Join("\n", new[]
             {
-                "[" + Kit.Meta.Name + " v" + Kit.Version + " Linux] " + Tx("버그 리포트", "Bug report"), "", Tx("■ 어떤 기기", "■ Device") + "\n" + auto, Tx("■ 어느 조건에서", "■ Conditions") + ": " + Clean(what),
+                "[" + Kit.Meta.Name + " v" + Kit.VersionText + " Linux] " + Tx("버그 리포트", "Bug report"), "", Tx("■ 어떤 기기", "■ Device") + "\n" + auto, Tx("■ 어느 조건에서", "■ Conditions") + ": " + Clean(what),
                 Tx("■ 어떤 오류가", "■ Error") + ": " + Clean(error) + (last != "" ? "\n" + Tx("  최근 기록된 오류: ", "  Last logged error: ") + last : ""), Tx("■ 언제", "■ When") + ": " + Clean(when),
                 Tx("■ 왜 (추정)", "■ Why (guess)") + ": " + (hints.Count == 0 ? Tx("확인 전", "Unknown yet") : string.Join("; ", hints)), "", Tx("(로그 ZIP 을 첨부해 주세요)", "(Please attach the log ZIP)")
             }));
         }
-        public static string Mailto(string summary) => "mailto:" + Email + "?subject=" + Uri.EscapeDataString("[" + Kit.Meta.Name + " v" + Kit.Version + " Linux] " + Tx("버그 리포트", "Bug report")) + "&body=" + Uri.EscapeDataString(summary.Length > 1500 ? summary.Substring(0, 1500) + "…" : summary);
+        public static string Mailto(string summary) => "mailto:" + Email + "?subject=" + Uri.EscapeDataString("[" + Kit.Meta.Name + " v" + Kit.VersionText + " Linux] " + Tx("버그 리포트", "Bug report")) + "&body=" + Uri.EscapeDataString(summary.Length > 1500 ? summary.Substring(0, 1500) + "…" : summary);
 
         public static string MakeZip(string summary)
         {
@@ -71,7 +71,7 @@ namespace NowKit
         public static string AutoSummary(bool full = false)
         {
             var b = new StringBuilder(); string E(string k) => Environment.GetEnvironmentVariable(k) ?? "";
-            b.Append(Tx("앱", "App") + ": " + Kit.Meta.Name + " v" + Kit.Version + " (" + Kit.Package.ToString().ToLowerInvariant() + ", " + Kit.Arch + ")\n");
+            b.Append(Tx("앱", "App") + ": " + Kit.Meta.Name + " v" + Kit.VersionText + " (" + Kit.Package.ToString().ToLowerInvariant() + ", " + Kit.Arch + ")\n");
             string os = First("/etc/os-release", "PRETTY_NAME="); b.Append("Linux: " + (os == "" ? "?" : os) + " · " + Whole("/proc/sys/kernel/osrelease") + "\n");
             string dev = (Whole("/sys/class/dmi/id/sys_vendor") + " " + Whole("/sys/class/dmi/id/product_name")).Trim(); if (dev != "") b.Append(Tx("기기", "Device") + ": " + dev + "\n");
             b.Append("CPU: " + First("/proc/cpuinfo", "model name") + " · " + Environment.ProcessorCount + " threads\n");

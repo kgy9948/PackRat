@@ -96,7 +96,8 @@ namespace NowKit.UI
         public TInput Box => this;
         public event Action Enter;
         public TInput(double width = 260, string hint = null, string value = "", int lines = 1, bool password = false)
-        {
+        { CaretBlinkInterval = TimeSpan.Zero;   // 깜빡이는 커서는 화면 고리를 계속 돌려 초당 50번 넘게 깨어나고 CPU 를 2% 씀 (노트북 배터리)
+           
             if (width > 0) { MinWidth = Math.Min(width, 160); MaxWidth = width; Width = double.NaN; HorizontalAlignment = HorizontalAlignment.Left; } PlaceholderText = I18n.T(hint); Text = value; MinHeight = 34; Padding = new Thickness(10, 6); FontSize = T.FontSize; VerticalContentAlignment = VerticalAlignment.Center; CornerRadius = T.Notebook ? new CornerRadius(6, 6, 0, 0) : new CornerRadius(T.Radius);
             if (lines > 1) { AcceptsReturn = true; TextWrapping = TextWrapping.Wrap; Height = 20 * lines + 16; VerticalContentAlignment = VerticalAlignment.Top; } if (password) { PasswordChar = '•'; RevealPassword = false; }
         }

@@ -26,12 +26,12 @@ namespace NowKit.UI
                     void Text(string s, bool warn = false) { status.Text = I18n.T(s); status.IsVisible = s.Length > 0; status.Foreground = warn ? T.Warn : T.SubText; }
                     void New()
                     {
-                        head.Text = I18n.F("{0} {1} 버전이 나왔습니다", Kit.Meta.Title, r.VerText); string f = r.Match(Updater.AssetPattern); long size = f != null && r.Info.TryGetValue(f, out var i) ? i.size : 0; sub.Text = I18n.F("지금 버전 v{0} → 새 버전 v{1}", Kit.Version, r.VerText) + (size > 0 ? "  ·  " + Kit.Size(size) : ""); note.IsVisible = true; notes.Content = Markdown(r.Notes);
+                        head.Text = I18n.F("{0} {1} 버전이 나왔습니다", Kit.Meta.Title, r.VerText); string f = r.Match(Updater.AssetPattern); long size = f != null && r.Info.TryGetValue(f, out var i) ? i.size : 0; sub.Text = I18n.F("지금 버전 v{0} → 새 버전 v{1}", Kit.VersionText, r.VerText) + (size > 0 ? "  ·  " + Kit.Size(size) : ""); note.IsVisible = true; notes.Content = Markdown(r.Notes);
                         go.Text = "지금 업데이트"; go.IsVisible = demo || f != null; skip.IsVisible = true; later.Text = "나중에"; Text(go.IsVisible ? w.UpdateBlock ?? "" : "이 릴리스에 이 시스템용 파일이 없습니다", true);
                     }
                     async Task Check()
                     {
-                        go.IsVisible = skip.IsVisible = false; head.Text = I18n.T("새 버전을 확인하는 중…"); sub.Text = I18n.F("지금 버전 v{0}", Kit.Version); Text(""); bar.IsVisible = true; bar.Value = -1; var x = await Updater.LatestAsync(Kit.Meta.Repo); bar.IsVisible = false; bar.Value = 0; if (b.Done.Task.IsCompleted) return;
+                        go.IsVisible = skip.IsVisible = false; head.Text = I18n.T("새 버전을 확인하는 중…"); sub.Text = I18n.F("지금 버전 v{0}", Kit.VersionText); Text(""); bar.IsVisible = true; bar.Value = -1; var x = await Updater.LatestAsync(Kit.Meta.Repo); bar.IsVisible = false; bar.Value = 0; if (b.Done.Task.IsCompleted) return;
                         if (x.Error != null) { head.Text = I18n.F("{0} 의 새 버전을 확인하지 못했습니다", Kit.Meta.Title); Text(I18n.T(x.Error) + "\n" + I18n.T("인터넷 연결을 확인하고 다시 해 보세요.")); r = null; go.Text = "다시 확인"; go.IsVisible = true; return; }
                         if (x.Ver > Updater.Current) { r = x; New(); return; } head.Text = I18n.F("{0} 최신 버전을 쓰고 있습니다", Kit.Meta.Title); if (x.Ver == Updater.Current) notes.Content = Markdown(x.Notes);
                     }

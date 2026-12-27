@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 
 namespace NowKit
 {
-    public static class I18n
+    public static partial class I18n
     {
         public static string Pref { get; private set; } = "auto";
         public static bool En { get; private set; }
@@ -59,14 +59,17 @@ namespace NowKit
             for (int i = 0; i < s.Length; i++) if (s[i] == '\\' && i + 1 < s.Length) { char n = s[++i]; sb.Append(n == 'n' ? '\n' : n == 't' ? '\t' : n); } else sb.Append(s[i]);
             return sb.ToString();
         }
+        static HashSet<string> _keep = new(), _keepOld = new();
+        /// <summary>파일 · 기기 · 사람의 이름이 든 다 된 글: 화면에 넣을 때 다시 옮기지 않게 함 (안 그러면 '문서' 같은 이름이 영어 화면에서 바뀜). F 로 만든 글은 저절로. 예: L.Text(I18n.Keep(name + " · " + size))</summary>
+        public static string Keep(string s) { if (!En || string.IsNullOrEmpty(s) || !Hangul.IsMatch(s)) return s; lock (Lock) { if (_keep.Count > 6000) { _keepOld = _keep; _keep = new(); } _keep.Add(s); } return s; }
         /// <summary>화면에 보일 글자. 한국어 설정이거나 한글이 없으면 그대로</summary>
         public static string T(string s)
         {
             if (!En || string.IsNullOrEmpty(s) || !Hangul.IsMatch(s)) return s;
-            lock (Lock) { if (Cache.TryGetValue(s, out var c)) return c; string r = Find(s, 0); if (Cache.Count > 4000) Cache.Clear(); return Cache[s] = r; }
+            lock (Lock) { if (_keep.Contains(s) || _keepOld.Contains(s)) return s; if (Cache.TryGetValue(s, out var c)) return c; string r = Find(s, 0); if (Cache.Count > 4000) Cache.Clear(); return Cache[s] = r; }
         }
         /// <summary>틀을 옮긴 뒤 값을 채움: F("{0}개 지움", n)</summary>
-        public static string F(string fmt, params object[] a) { try { return Josa(string.Format(T(fmt), a)); } catch (FormatException) { return Josa(string.Format(fmt, a)); } }
+        public static string F(string fmt, params object[] a) { try { return Keep(Josa(string.Format(T(fmt), a))); } catch (FormatException) { return Josa(string.Format(fmt, a)); } }
         static readonly Regex Js = new(@"(\S)([\s'""’”)]*)(을\(를\)|은\(는\)|이\(가\)|과\(와\)|\(으\)로)");
         /// <summary>'을(를)' 같은 조사를 앞말에 맞는 하나로 (ZipNow 을(를) → ZipNow 를)</summary>
         public static string Josa(string s)

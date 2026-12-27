@@ -47,7 +47,7 @@ namespace NowKit
                 I18n.Init(Kit.Get("lang", "auto")); bool way = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")); Console.Error.WriteLine(I18n.Tx(way ? "XWayland 가 필요합니다 (DISPLAY 가 비어 있습니다). 배포판의 xwayland 꾸러미를 설치하고 다시 로그인하세요." : "화면이 없습니다 (DISPLAY 가 비어 있습니다).", way ? "XWayland is required (DISPLAY is empty). Install your distribution's xwayland package and log in again." : "No display (DISPLAY is empty).") + (meta.Cli ? "\n" + I18n.Tx("명령줄로 쓰려면: ", "For command line use: ") + meta.Cmd + " help" : "")); return 1;
             }
             Args = args.Where(a => a is not ("--minimized" or "--software")).ToArray(); Minimized = args.Contains("--minimized"); if (Single && !SingleInstance.Acquire(Args)) return 0;
-            FirstRun = Kit.FirstTime || !Kit.GetBool("wizard.done", true); if (Kit.Get("ui.scale") is { Length: > 0 } sc) Environment.SetEnvironmentVariable("AVALONIA_GLOBAL_SCALE_FACTOR", sc); if (meta.CanAutostart) Autostart.Heal(); SelfMenu.Heal();
+            FirstRun = Kit.FirstTime || !Kit.GetBool("wizard.done", true); if (Kit.Get("ui.scale") is { Length: > 0 } sc) Environment.SetEnvironmentVariable("AVALONIA_GLOBAL_SCALE_FACTOR", sc); if (meta.CanAutostart) Autostart.Heal(); System.Threading.Tasks.Task.Run(() => { DesktopEntry.RepairIcons(); SelfMenu.Heal(); });; InputMethod.Pick();
             try
             {
                 bool soft = args.Contains("--software") || Environment.GetEnvironmentVariable("NOW_SOFTWARE") == "1"; var x = new X11PlatformOptions { EnableIme = true, EnableSessionManagement = false, WmClass = meta.Cmd, UseDBusMenu = false }; if (soft) x.RenderingMode = new[] { X11RenderingMode.Software };
@@ -60,7 +60,7 @@ namespace NowKit
         static int Command(string[] args, Func<string, List<string>, int?> cli, Action help)
         {
             I18n.Init(Kit.Get("lang", "auto")); Cli.Begin(); var a = Cli.Parse(args); string cmd = a.Count > 0 ? a[0].ToLowerInvariant() : "help"; if (a.Count > 0) a.RemoveAt(0);
-            void Help() { if (help != null) help(); else Cli.Out(Kit.Meta.Title + " " + Kit.Version + " — " + (I18n.En ? Kit.Meta.DescEn : Kit.Meta.DescKo)); foreach (var (u, d) in Cli.CommonHelp) if ((Kit.Meta.CanAutostart || !u.StartsWith("autostart")) && (Kit.Meta.SelfUpdate || !u.StartsWith("self-update"))) { Cli.Out("  " + u); Cli.Out("      " + I18n.T(d)); } }
+            void Help() { if (help != null) help(); else Cli.Out(Kit.Meta.Title + " " + Kit.VersionText + " — " + (I18n.En ? Kit.Meta.DescEn : Kit.Meta.DescKo)); foreach (var (u, d) in Cli.CommonHelp) if ((Kit.Meta.CanAutostart || !u.StartsWith("autostart")) && (Kit.Meta.SelfUpdate || !u.StartsWith("self-update"))) { Cli.Out("  " + u); Cli.Out("      " + I18n.T(d)); } }
             if (cmd is "help" or "--help" or "-h") { Help(); return 0; }
             try { int? r = cli?.Invoke(cmd, a) ?? Cli.Common(cmd, a); if (r != null) return r.Value; Cli.Err(I18n.F("알 수 없는 명령: {0}", cmd)); Help(); return 2; }
             catch (OperationCanceledException) { Cli.ProgressEnd(); Cli.Err("취소했습니다"); return 130; } catch (Exception ex) { Cli.ProgressEnd(); Kit.Log("명령 실패: " + ex); Cli.Err(Kit.Why(ex)); return 1; }
@@ -73,6 +73,8 @@ namespace NowKit
             string k = Pick("Pretendard Variable", "Pretendard", "Noto Sans CJK KR", "Noto Sans KR", "Source Han Sans KR", "Spoqa Han Sans Neo", "NanumBarunGothic", "NanumGothic", "Nanum Gothic", "Malgun Gothic", "UnDotum", "Baekmuk Dotum"), e = Pick("Inter", "Ubuntu", "Cantarell", "Noto Sans", "Open Sans", "DejaVu Sans", "Liberation Sans", "Segoe UI");
             Serif = F(Pick("Noto Serif CJK KR", "Noto Serif KR", "Source Han Serif KR", "Nanum Myeongjo", "NanumMyeongjo", "UnBatang", "Baekmuk Batang", "Batang")); NoKoreanFont = k == null && SkiaSharp.SKFontManager.Default.MatchCharacter('가') == null; string f = k ?? e ?? have.FirstOrDefault() ?? "sans-serif"; Font = F(f); return new FontManagerOptions { DefaultFamilyName = f, FontFallbacks = new[] { k, e }.Where(x => x != null && x != f).Select(x => new FontFallback { FontFamily = F(x) }).ToArray() };
         }
+        /// <summary>마지막으로 다시 실행된 때 데스크톱이 준 표 (다른 창을 앞으로 가져올 때 X11Help.Front 에)</summary>
+        public static string LastStart { get; private set; }
         public static bool NoKoreanFont { get; private set; }
 
         public static void ShowMain() { if (Main == null) return; Main.Show(); if (Main.WindowState == WindowState.Minimized) Main.WindowState = WindowState.Normal; Main.Activate(); }
@@ -92,7 +94,7 @@ namespace NowKit
                 try
                 {
                     if (Gate != null && !await Gate()) { d.Shutdown(); return; } Main = _make(); d.MainWindow = Main; Main.Closed += (s, e) => { Tray.Hide(); d.Shutdown(); }; bool tray = (Main as KitWindow)?.HideOnClose == true && (Minimized ? await Tray.Wait() : Tray.Available); if (Minimized && !tray) { Main.WindowState = WindowState.Minimized; X11Help.Iconic(Main); } if (!(Minimized && tray)) Main.Show();
-                    if (Single) SingleInstance.Listen((cwd, a, start) => Dispatcher.UIThread.Post(() => { ShowMain(); X11Help.Front(Main, start); (Main as KitWindow)?.OnSecondInstance(cwd, a); })); X11Help.Done(SingleInstance.StartId); _ = Task.Run(Updater.Sweep); if (Kit.Meta.OldNames.Length > 0) _ = Task.Run(TakeOver.Entries); if (NoKoreanFont && Main is KitWindow k && !I18n.En) k.Banner("No Korean font found. Install fonts-noto-cjk (or noto-fonts-cjk) and restart.");
+                    if (Single) SingleInstance.Listen((cwd, a, start) => Dispatcher.UIThread.Post(() => { LastStart = start; if ((Main as KitWindow)?.FrontFor(a) != false) { ShowMain(); X11Help.Front(Main, start); } (Main as KitWindow)?.OnSecondInstance(cwd, a); })); X11Help.Done(SingleInstance.StartId); _ = Task.Run(Updater.Sweep); if (Kit.Meta.OldNames.Length > 0) _ = Task.Run(TakeOver.Entries); if (NoKoreanFont && Main is KitWindow k && !I18n.En) k.Banner("No Korean font found. Install fonts-noto-cjk (or noto-fonts-cjk) and restart.");
                 }
                 catch (Exception ex) { Kit.Log("창 만들기 실패: " + ex); Console.Error.WriteLine(ex.GetBaseException().Message); d.Shutdown(1); }
             });

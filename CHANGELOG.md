@@ -28,6 +28,18 @@
 - If a folder can't be read, compressing reports "Some items were left out" instead of "Compressed"
 - When you start the app, a notice about Google's Android developer verification appears. Close it once, until the next update or for good; Settings › About shows it again. It stays away when you open or share a file
 
+## 1.11.3-2 (리눅스 파일만 다시 · Linux files only, 2026-12-27)
+- **켤 때 나오는 로고에 흰 줄이 뒤엉켜 보이던 것을 고쳤습니다**
+- **KDE Plasma 의 작업 표시줄과 앱 메뉴에 아이콘이 비어 보이던 것을 고쳤습니다.** 한 번 켜면 이미 있던 메뉴 항목도 고쳐집니다
+- 글자 칸에 커서가 있는 동안 CPU 를 2% 쯤 쓰던 것을 고쳤습니다. 한글 입력기(ibus · fcitx)를 데스크톱이 알려 주지 않아도 찾습니다
+- 1.11.3 의 리눅스 파일을 바꿔 올린 것이라 먼저 받은 것은 스스로 알아채지 못합니다. 새 NowDock L 이 업데이트로 보여 주고, 아니면 한 번 직접 받아 주세요. rpm 은 `sudo dnf install ./파일.rpm`
+
+---
+- **The logo at start is no longer a tangle of white lines**
+- **The icon no longer stays empty in the KDE Plasma task bar and app menu.** Opening the app once also repairs the existing menu entry
+- A window with the cursor in a text box no longer uses about 2% CPU. The input method (ibus, fcitx) is found even if the desktop does not announce it
+- The Linux files of 1.11.3 were replaced, which an earlier download cannot notice. The new NowDock L shows it as an update; otherwise please download it once. For the rpm: `sudo dnf install ./file.rpm`
+
 ## 1.11.3 (2026-12-26) — 마무리 고침 · Follow-up fixes
 - 작은 파일이 아주 많은 ZIP 을 다시 빠르게 풉니다 (1.11.2 에서 느려졌던 것)
 - 폴더와 파일이 수만 개인 압축 파일도 바로 열립니다

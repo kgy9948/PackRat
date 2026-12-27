@@ -30,6 +30,8 @@ namespace NowKit.UI
         /// <summary>지금 업데이트하면 안 되는 이유 (전송 중 등). 괜찮으면 null</summary>
         public virtual string UpdateBlock => null;
         /// <summary>앱을 또 켰을 때 넘어온 인자 (파일 열기 등). 기본은 창을 앞으로</summary>
+        /// <summary>두 번째 실행의 인자를 보고 이 창을 앞으로 가져올지 (작은 창만 띄우는 단축키 명령이면 false)</summary>
+        public virtual bool FrontFor(string[] args) => true;
         public virtual void OnSecondInstance(string cwd, string[] args) { }
         /// <summary>닫기를 눌러도 알림 영역에 남게 하려면 true (Tray 가 있을 때만)</summary>
         public virtual bool HideOnClose => false;
@@ -139,11 +141,11 @@ namespace NowKit.UI
         {
             var up = new TCard("업데이트", I18n.F("{0} 안에서 바로 새 버전을 받아 설치합니다", Kit.Meta.Title)); var a = new TCheck("자동으로 확인 (하루 한 번)") { Checked = Updater.AutoCheck }; a.CheckedChanged += (s, e) => Save("update.auto", a.Checked); up.Full(a);
             if (Kit.Package is PackageKind.Deb or PackageKind.Rpm or PackageKind.Pacman) up.Full(Sub("시스템 꾸러미로 설치되어 있어, 설치할 때 관리자 암호를 묻습니다.")); else { var i = new TCheck("받아 둔 새 버전을 앱을 끝낼 때 자동 설치") { Checked = Kit.GetBool("update.install", true) }; i.CheckedChanged += (s, e) => Save("update.install", i.Checked); up.Full(i); }
-            return up.Full(L.Row(new TButton("업데이트 확인", BtnKind.Normal, "refresh", () => UpdateUi.Open(this)), L.Text(Updater.Pending != null ? I18n.F("새 버전 v{0} 준비됨", Updater.Pending.VerText) : I18n.F("지금 버전 v{0}", Kit.Version), true)));
+            return up.Full(L.Row(new TButton("업데이트 확인", BtnKind.Normal, "refresh", () => UpdateUi.Open(this)), L.Text(Updater.Pending != null ? I18n.F("새 버전 v{0} 준비됨", Updater.Pending.VerText) : I18n.F("지금 버전 v{0}", Kit.VersionText), true)));
         }
         TCard AboutCard()
         {
-            var c = new TCard("정보"); c.Full(L.Text(Kit.Meta.Title + " v" + Kit.Version + " — " + (I18n.En ? Kit.Meta.DescEn : Kit.Meta.DescKo)), Sub("NAMU.LABS · " + I18n.T("Now 시리즈") + " · " + (Kit.Meta.License == "MIT" ? I18n.T("MIT 라이선스") : I18n.T(Kit.Meta.License)) + "\n" + I18n.T("설정 위치: ") + Tilde(Kit.DataDir) + "\n" + I18n.T("기록 위치: ") + Tilde(Kit.StateDir)));
+            var c = new TCard("정보"); c.Full(L.Text(Kit.Meta.Title + " v" + Kit.VersionText + " — " + (I18n.En ? Kit.Meta.DescEn : Kit.Meta.DescKo)), Sub("NAMU.LABS · " + I18n.T("Now 시리즈") + " · " + (Kit.Meta.License == "MIT" ? I18n.T("MIT 라이선스") : I18n.T(Kit.Meta.License)) + "\n" + I18n.T("설정 위치: ") + Tilde(Kit.DataDir) + "\n" + I18n.T("기록 위치: ") + Tilde(Kit.StateDir)));
             string site = Kit.Meta.Site ?? "https://kgy9948.github.io/" + Kit.Meta.Repo.Substring(Kit.Meta.Repo.IndexOf('/') + 1) + "/"; bool pub = site.Length > 0;
             c.Full(L.Row(pub ? new TButton("GitHub", BtnKind.Normal, "external", () => Kit.Open("https://github.com/" + Kit.Meta.Repo)) : null, pub ? new TButton("웹사이트", BtnKind.Normal, "globe", () => Kit.Open(site)) : null, new TButton("설정 폴더 열기", BtnKind.Normal, "folder", () => Kit.Open(Kit.DataDir)), new TButton("오픈소스 고지", BtnKind.Normal, "file", () => _ = NowApp.ShowNotices(this))));
             c.Full(L.Row(new TButton("버그 리포트", BtnKind.Normal, "bug", () => _ = Support.BugReport(this)), new TButton("이메일", BtnKind.Normal, "mail", () => Kit.Open("mailto:" + Support.Email)), new TButton("X", BtnKind.Normal, "external", () => Kit.Open(Support.XUrl)), new TButton("후원", BtnKind.Normal, "heart", () => Kit.Open(Support.DonateUrl)))); return c;

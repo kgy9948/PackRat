@@ -17,7 +17,9 @@ namespace NowKit
         public string Tag = "", Url = "", Notes = "", SetupUrl, PortableUrl, Error; public long SetupSize, PortableSize; public Version Ver; public DateTime Published;
         /// <summary>사전 릴리스 (베타)</summary>
         public bool Pre;
-        public string VerText => Ver?.ToString(3) ?? Tag;
+        public string VerText => Ver == null ? Tag : Ver.Revision > 1 ? Ver.ToString(3) + "-" + Ver.Revision : Ver.ToString(3);
+        /// <summary>같은 태그에 리눅스 파일만 다시 올린 것: SHA256SUMS 의 이름(…-linux-r2-SHA256SUMS)이 몇 번째인지 말해 줌. Windows · Android · 옛 판은 이 이름을 보지 않음. 파일을 다 더한 뒤 부름</summary>
+        public void Revise() { var m = Assets.Select(a => Regex.Match(a.Key, @"-linux-r(\d{1,4})-SHA256SUMS$")).FirstOrDefault(x => x.Success); if (m != null && Ver != null) Ver = new Version(Ver.Major, Ver.Minor, Math.Max(0, Ver.Build), int.Parse(m.Groups[1].Value)); }
         public List<KeyValuePair<string, string>> Assets = new();
         /// <summary>파일 이름 → 크기 · SHA-256 (소문자 16진수, 모르면 null)</summary>
         public readonly Dictionary<string, (long size, string sha)> Info = new();
@@ -48,9 +50,11 @@ namespace NowKit
 
         public static Version Parse(string tag)
         {
-            var m = Regex.Match(tag ?? "", @"(\d+)\.(\d+)(?:\.(\d+))?"); return m.Success ? new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0) : null;
+            var m = Regex.Match(tag ?? "", @"(\d+)\.(\d+)(?:\.(\d+)(?:-(\d{1,4})(?![\w.]))?)?"); if (!m.Success) return null; int N(int i) => m.Groups[i].Success ? int.Parse(m.Groups[i].Value) : 0; return N(4) > 1 ? new Version(N(1), N(2), N(3), N(4)) : new Version(N(1), N(2), N(3));
         }
-        public static Version Current => Parse(Kit.Version) ?? new Version(0, 0, 0);
+        /// <summary>'앱 version --json' 의 답에서 버전 (1.3.2 또는 1.3.2-2). 못 읽으면 null</summary>
+        public static string Told(string o) { try { int i = o.IndexOf('{'); if (i < 0) return null; var j = MiniJson.Parse(o.Substring(i)); var v = MiniJson.Str(j, "version"); return v != null && MiniJson.Num(j, 1, "revision") is > 1 and var n ? v + "-" + (int)n : v; } catch (FormatException) { return null; } }
+        public static Version Current => Parse(Kit.VersionText) ?? new Version(0, 0, 0);
         static string Why(Exception ex) => Kit.Why(ex);
         /// <summary>GitHub 이 적어 둔 파일의 SHA-256 (모르면 null)</summary>
         internal static string Digest(object asset) { var m = Regex.Match(MiniJson.Str(asset, "digest") ?? "", "^sha256:([0-9a-fA-F]{64})$"); return m.Success ? m.Groups[1].Value.ToLowerInvariant() : null; }
@@ -66,7 +70,7 @@ namespace NowKit
         {
             var r = new ReleaseInfo { Url = MiniJson.Str(rel, "html_url") ?? "https://github.com/" + repo + "/releases", Tag = MiniJson.Str(rel, "tag_name") ?? "", Notes = MiniJson.Str(rel, "body") ?? "" }; r.Ver = Parse(r.Tag); r.Pre = MiniJson.Bool(rel, false, "prerelease") || Regex.IsMatch(r.Tag, @"\d-\s*[A-Za-z]");
             if (DateTime.TryParse(MiniJson.Str(rel, "published_at") ?? "", null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var pub)) r.Published = pub;
-            foreach (var a in MiniJson.Arr(MiniJson.Get(rel, "assets")) ?? new List<object>()) r.Add(a);
+            foreach (var a in MiniJson.Arr(MiniJson.Get(rel, "assets")) ?? new List<object>()) r.Add(a); r.Revise();
             if (r.Ver == null) r.Error = "릴리스 태그에서 버전을 읽지 못했습니다: " + r.Tag; return r;
         }
         static async Task<string> GetAsync(string url, int seconds = 20) { using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(seconds)); return await Http.GetStringAsync(url, ct.Token).ConfigureAwait(false); }
@@ -174,7 +178,7 @@ namespace NowKit
         // ── 이 앱의 업데이트 ──
         /// <summary>이 설치 모양에 맞는 릴리스 파일 이름 (정규식)</summary>
         public static string AssetPattern => "^" + Regex.Escape(Kit.Meta.AssetPrefix ?? Kit.Meta.Name) + @"-[\d.]+-linux-" + Kit.Arch + Regex.Escape(Kit.Package switch { PackageKind.Tar => ".tar.gz", PackageKind.Deb => ".deb", PackageKind.Rpm => ".rpm", PackageKind.Pacman => ".pkg.tar.zst", _ => ".AppImage" }) + "$";
-        static bool IsPackage => Kit.Package is PackageKind.Deb or PackageKind.Rpm or PackageKind.Pacman;
+        public static bool IsPackage => Kit.Package is PackageKind.Deb or PackageKind.Rpm or PackageKind.Pacman;
         public static ReleaseInfo Pending; public static string PendingFile, LastError; public static event Action StateChanged; static int _busy;
         public static bool AutoCheck => Kit.GetBool("update.auto", true);
         /// <summary>끝낼 때 자동 설치. 꾸러미(deb 등)는 관리자 암호가 필요해 하지 않음</summary>
@@ -222,7 +226,7 @@ namespace NowKit
         {
             PackageKind.Deb => Kit.Which("apt-get") != null ? new[] { "apt-get", "install", "-y", "--allow-downgrades", f } : new[] { "dpkg", "-i", f },
             PackageKind.Pacman => new[] { "pacman", "-U", "--noconfirm", f },
-            _ => File.Exists("/run/ostree-booted") && Kit.Which("rpm-ostree") != null ? new[] { "rpm-ostree", "install", "--uninstall=" + Kit.Meta.Cmd, f } : Kit.Which("dnf") != null ? new[] { "dnf", "install", "-y", "--nogpgcheck", f } : Kit.Which("zypper") != null ? new[] { "zypper", "--non-interactive", "install", "--allow-unsigned-rpm", f } : new[] { "rpm", "-U", f },
+            _ => File.Exists("/run/ostree-booted") && Kit.Which("rpm-ostree") != null ? new[] { "rpm-ostree", "install", "--uninstall=" + Kit.Meta.Cmd, f } : Kit.Which("dnf") != null ? new[] { "dnf", "install", "-y", "--nogpgcheck", f } : Kit.Which("zypper") != null ? new[] { "zypper", "--non-interactive", "install", "--allow-unsigned-rpm", f } : new[] { "rpm", "-U", "--nosignature", f },
         };
 
         /// <summary>창이 알림 영역에 숨어 있나: 그렇다면 새 버전도 숨은 채로 켬</summary>

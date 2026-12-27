@@ -24,15 +24,31 @@ namespace NowKit
         {
             var b = new StringBuilder("[Desktop Entry]\nType=Application\nVersion=1.0\n"); void L(string k, string v) { if (!string.IsNullOrEmpty(v)) b.Append(k).Append('=').Append(One(v)).Append('\n'); }
             string Run(string args) => (ExtractAndRun ? "env APPIMAGE_EXTRACT_AND_RUN=1 " : "") + ExecQuote(Exec) + (args.Length > 0 ? " " + args : ""); L("Name", Name); L("Comment", Comment); L("Comment[ko]", CommentKo); L("Exec", Run(Args));
-            L("Icon", IconName ?? Id); L("Terminal", "false"); L("Categories", Categories); L("MimeType", Mime); L("Keywords", Keywords); L("Keywords[ko]", KeywordsKo); L("StartupWMClass", WmClass ?? Id); L("StartupNotify", "true"); L("X-NowApp", "true"); if (Actions.Count > 0) L("Actions", string.Concat(Actions.ConvertAll(a => a.id + ";")));
+            L("Icon", IconFor(IconName ?? Id).Replace("\\", "\\\\")); L("Terminal", "false"); L("Categories", Categories); L("MimeType", Mime); L("Keywords", Keywords); L("Keywords[ko]", KeywordsKo); L("StartupWMClass", WmClass ?? Id); L("StartupNotify", "true"); L("X-NowApp", "true"); if (Actions.Count > 0) L("Actions", string.Concat(Actions.ConvertAll(a => a.id + ";")));
             foreach (var a in Actions) { b.Append("\n[Desktop Action ").Append(One(a.id)).Append("]\n"); L("Name", a.name); L("Name[ko]", a.ko); L("Exec", Run(a.args ?? "")); } return b.ToString();
         }
-        public void Install(byte[] png256, string svg = null)
+        static string IconFile(string id) => Path.Combine(Kit.DataHome, "icons/hicolor/256x256/apps", id + ".png");
+        /// <summary>아이콘은 이름이 아니라 파일의 경로로: 켜 둔 KDE 의 작업 표시줄 · 메뉴는 로그인할 때 있던 아이콘 폴더만 알아서, 이름으로 적으면 다시 로그인할 때까지 비어 보임 (실제로 확인함). 우리가 둔 파일이 없으면(deb · rpm) 이름</summary>
+        public static string IconFor(string id) => File.Exists(IconFile(id)) ? IconFile(id) : id;
+        public void Install(byte[] png256)
         {
-            Directory.CreateDirectory(AppsDir); File.WriteAllText(PathOf(Id), Text(), new UTF8Encoding(false));
-            if (png256 != null) { string d = Path.Combine(Kit.DataHome, "icons/hicolor/256x256/apps"); Directory.CreateDirectory(d); File.WriteAllBytes(Path.Combine(d, (IconName ?? Id) + ".png"), png256); }
-            if (svg != null) { string d = Path.Combine(Kit.DataHome, "icons/hicolor/scalable/apps"); Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, (IconName ?? Id) + ".svg"), svg); }
-            Refresh();
+            string id = IconName ?? Id; if (png256 != null) { Directory.CreateDirectory(Path.GetDirectoryName(IconFile(id))); File.WriteAllBytes(IconFile(id), png256); }
+            Directory.CreateDirectory(AppsDir); File.WriteAllText(PathOf(Id), Text(), new UTF8Encoding(false)); Refresh();   // 아이콘을 먼저: 메뉴가 새 항목을 읽을 때 이미 있게
+        }
+        /// <summary>예전 판이 이름으로 적어 둔 메뉴 항목을 경로로 고침 (Now 앱의 것만, 설치 · 등록은 그대로). 고친 수</summary>
+        public static int RepairIcons()
+        {
+            int n = 0; try
+            {
+                if (!Directory.Exists(AppsDir)) return 0; foreach (var f in Directory.GetFiles(AppsDir, "*.desktop"))
+                {
+                    string id = Path.GetFileNameWithoutExtension(f), t; if (!File.Exists(IconFile(id)) || new FileInfo(f).Length > 65536) continue; t = File.ReadAllText(f); if (!t.Contains("X-NowApp=true") && !t.Contains("/.local/lib/" + id + "/" + id)) continue;
+                    string s = System.Text.RegularExpressions.Regex.Replace(t, "(?m)^Icon=" + System.Text.RegularExpressions.Regex.Escape(id) + "\\r?$", m => "Icon=" + IconFile(id).Replace("\\", "\\\\")); if (s == t) continue; File.WriteAllText(f, s, new UTF8Encoding(false)); n++;
+                }
+                if (n > 0) { Refresh(); Kit.Log("앱 메뉴의 아이콘을 고침: " + n); }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Kit.Log("아이콘 고치기 실패: " + ex.Message); }
+            return n;
         }
         /// <summary>이 킷이 만든 것만 지움</summary>
         public static void Remove(string id)
@@ -45,6 +61,11 @@ namespace NowKit
         {
             if (Kit.Which("update-desktop-database") is { } u) Kit.Run(u, new[] { AppsDir }, out _, 10000);
             string h = Path.Combine(Kit.DataHome, "icons/hicolor"); try { if (Directory.Exists(h)) Directory.SetLastWriteTimeUtc(h, DateTime.UtcNow); } catch (IOException) { }
+            if ((Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP") ?? "").Contains("KDE", StringComparison.OrdinalIgnoreCase))   // 켜 둔 Plasma 에게: 메뉴 목록을 다시 읽고, 아이콘 폴더도 다시 살피라고
+            {
+                if (Kit.Which("kbuildsycoca6") is { } y) Kit.Run(y, Array.Empty<string>(), out _, 15000);
+                if (Kit.Which("dbus-send") is { } b) Kit.Run(b, new[] { "--session", "--type=signal", "/KIconLoader", "org.kde.KIconLoader.iconChanged", "int32:0" }, out _, 3000); else if (Kit.Which("gdbus") is { } g) Kit.Run(g, new[] { "emit", "--session", "--object-path", "/KIconLoader", "--signal", "org.kde.KIconLoader.iconChanged", "0" }, out _, 3000);
+            }
         }
         /// <summary>이 킷이 만든 메뉴 항목이 가리키는 파일 (없거나 남이 만든 것이면 null)</summary>
         internal static string Target(string file)
@@ -126,9 +147,9 @@ namespace NowKit
         public static bool Send(string title, string text)
         {
             title = I18n.T(title); text = I18n.T(text); if (Markup) text = text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");   // 본문은 표시 언어로 읽힘: 이름에 & 가 있어도 그대로 보이게
-            if (Kit.Which("notify-send") is { } n) return Kit.Run(n, new[] { "-a", Kit.Meta.Title, "-i", Kit.Meta.Cmd, "--", title, text }, out _, 5000) == 0;
+            if (Kit.Which("notify-send") is { } n) return Kit.Run(n, new[] { "-a", Kit.Meta.Title, "-i", DesktopEntry.IconFor(Kit.Meta.Cmd), "--", title, text }, out _, 5000) == 0;
             string V(string s) => "'" + s.Replace("\\", "\\\\").Replace("'", "\\'").Replace("\n", "\\n") + "'";
-            return Kit.Which("gdbus") is { } g && Kit.Run(g, new[] { "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", V(Kit.Meta.Title), "0", V(Kit.Meta.Cmd), V(title), V(text), "[]", "{}", "5000" }, out _, 5000) == 0;
+            return Kit.Which("gdbus") is { } g && Kit.Run(g, new[] { "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", V(Kit.Meta.Title), "0", V(DesktopEntry.IconFor(Kit.Meta.Cmd)), V(title), V(text), "[]", "{}", "5000" }, out _, 5000) == 0;
         }
     }
 }

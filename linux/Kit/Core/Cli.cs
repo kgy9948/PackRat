@@ -79,7 +79,7 @@ namespace NowKit
             string arg = a.Count > 0 ? a[0].ToLowerInvariant() : "";
             switch (cmd)
             {
-                case "version": case "--version": if (Json) JsonOut(MiniJson.O("name", Kit.Meta.Name, "version", Kit.Version, "arch", Kit.Arch, "package", Kit.Package.ToString().ToLowerInvariant())); else Console.WriteLine(Kit.Meta.Name + " " + Kit.Version); return 0;
+                case "version": case "--version": if (Json) JsonOut(MiniJson.O("name", Kit.Meta.Name, "version", Kit.Version, "revision", (double)Kit.Revision, "arch", Kit.Arch, "package", Kit.Package.ToString().ToLowerInvariant())); else Console.WriteLine(Kit.Meta.Name + " " + Kit.Version); return 0;
                 case "autostart":
                     if (!Kit.Meta.CanAutostart) return null;
                     if (arg is "on" or "off") Autostart.Set(arg == "on"); else if (arg is not ("" or "status")) return 2;
@@ -98,7 +98,7 @@ namespace NowKit
             if (r.Error != null) { Err(r.Error); return 1; } bool newer = r.Ver > Updater.Current;
             if (check || !newer)
             {
-                if (Json) JsonOut(MiniJson.O("version", Kit.Version, "latest", r.VerText, "update", newer)); else Out(newer ? I18n.F("새 버전 v{0} 이 있습니다 (지금 v{1})", r.VerText, Kit.Version) : I18n.F("최신 버전입니다 (v{0})", Kit.Version)); return 0;
+                if (Json) JsonOut(MiniJson.O("version", Kit.VersionText, "latest", r.VerText, "update", newer)); else Out(newer ? I18n.F("새 버전 v{0} 이 있습니다 (지금 v{1})", r.VerText, Kit.VersionText) : I18n.F("최신 버전입니다 (v{0})", Kit.VersionText)); return 0;
             }
             try
             {

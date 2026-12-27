@@ -54,7 +54,7 @@ namespace NowKit.UI
         public override Thickness Pad => new(_rail ? 16 : 28, 20, _rail ? 16 : 28, 24);
         public override Control Build(Control banner, Control content)
         {
-            var logo = new Image { Source = NowApp.Logo, Width = 30, Height = 30 }; _title = new TextBlock { Text = Kit.Meta.Title, FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = T.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }; _ver = new TextBlock { Text = "v" + Kit.Version, FontSize = 12, Foreground = T.SubText, Margin = new Thickness(18, 6, 8, 12) };
+            var logo = new Image { Source = NowApp.Logo, Width = 30, Height = 30 }; _title = new TextBlock { Text = Kit.Meta.Title, FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = T.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }; _ver = new TextBlock { Text = "v" + Kit.VersionText, FontSize = 12, Foreground = T.SubText, Margin = new Thickness(18, 6, 8, 12) };
             _head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(16, 16, 8, 10), Children = { logo, _title } }; DockPanel.SetDock(_head, Dock.Top); DockPanel.SetDock(_ver, Dock.Bottom);
             _side = new Border { Background = T.Sidebar, BorderBrush = T.Border, BorderThickness = new Thickness(0, 0, 1, 0), Width = 212, Child = new DockPanel { Children = { _head, _ver, new ScrollViewer { Content = _nav, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } } } }; DockPanel.SetDock(_side, Dock.Left); DockPanel.SetDock(banner, Dock.Top);
             return new DockPanel { Children = { _side, new DockPanel { Children = { banner, content } } } };

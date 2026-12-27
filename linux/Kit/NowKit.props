@@ -16,10 +16,15 @@
     <_NowWinText Condition="'$(NowWin)'!='' And '$(Version)'==''">$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(NowWin)'))</_NowWinText>
     <Version Condition="'$(_NowWinText)'!=''">$([System.Text.RegularExpressions.Regex]::Match($(_NowWinText), '&lt;Version&gt;([0-9.]+)&lt;').Groups[1].Value)</Version>
     <_NowWinText></_NowWinText>
+    <!-- 같은 버전의 리눅스 파일만 다시 낼 때: 앱의 linux/revision 에 '1.11.1-2'. 버전이 다르면(다음 버전) 무시 -->
+    <_NowRevText Condition="Exists('$(MSBuildProjectDirectory)/revision')">$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/revision').Trim())</_NowRevText>
+    <NowRev Condition="'$(_NowRevText)'!='' And $(_NowRevText.StartsWith('$(Version)-'))">$(_NowRevText.Substring($([MSBuild]::Add($(Version.Length), 1))))</NowRev>
+    <InformationalVersion Condition="'$(NowRev)'!=''">$(Version)-$(NowRev)</InformationalVersion>
     <AvaloniaVersion>12.2.2</AvaloniaVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DebugType>none</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);CA1416;CS1591</NoWarn>
