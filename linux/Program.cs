@@ -27,7 +27,7 @@ namespace ZipNow
             if (args.Length > 0 && Own.Contains(args[0])) { Kit.Meta = meta; I18n.Init(Kit.Get("lang", "auto")); Cli.Begin(); return CliMain(args); }   // 받은 인자를 그대로: 암호가 "-y" 처럼 생겼어도 옵션으로 먼저 떼어 내지 않게
             return NowApp.Run(args, meta, () => verb && !Shot.On ? new JobWindow(args[0], args.Skip(1).ToList()) : new MainWindow(), (cmd, a) => Own.Contains(cmd) ? CliMain(a.Prepend(cmd).ToArray()) : null, Help);
         }
-        static readonly HashSet<string> Own = new() { "a", "add", "c", "create", "x", "extract", "e", "t", "test", "l", "list", "cv", "convert", "u", "update", "d", "delete", "formats", "shell", "assoc" };
+        static readonly HashSet<string> Own = new() { "a", "add", "c", "create", "x", "extract", "e", "t", "test", "l", "list", "cv", "convert", "u", "update", "d", "delete", "rn", "rename", "note", "look", "cmp", "compare", "guess", "stash", "gather", "formats", "shell", "assoc" };
     }
 
     /// <summary>파일 관리자 메뉴로 부른 작업: 작은 창 하나에 진행만 보이고 끝나면 닫힘</summary>

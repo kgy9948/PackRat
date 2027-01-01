@@ -248,3 +248,4 @@ GitHub 이 지금은 받기를 막고 있습니다. 잠시 뒤 다시 해 보세
 이 디스크에는 휴지통을 만들 수 없습니다	This disk can't have a trash folder
 휴지통 폴더를 쓸 수 없습니다: {0}	The trash folder can't be used: {0}
 찾을 수 없음	Not found
+이 릴리스에는 파일이 진짜인지 확인할 값이 없어 설치하지 않습니다. 잠시 뒤 다시 해 보세요.	There is no value to verify this file with right now, so it is not installed. Please try again later.

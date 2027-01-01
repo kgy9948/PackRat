@@ -31,7 +31,7 @@ namespace ZipNow
         // 창이 강제로 닫힐 때(Windows 종료) 만들던 파일을 치울 때까지 잠깐 기다림
         static int _live;
         static Task<T> Go<T>(Func<T> f) => Task.Run(() => { System.Threading.Interlocked.Increment(ref _live); try { return f(); } finally { System.Threading.Interlocked.Decrement(ref _live); } });
-        static Task Go(Action f) => Go(() => { f(); return 0; });
+        internal static Task Go(Action f) => Go(() => { f(); return 0; });
         static Ops() { Dialogs.Interrupted = () => { for (int i = 0; i < 80 && _live > 0; i++) System.Threading.Thread.Sleep(50); }; }
 
         static Prog UiProg(Action<double, string> pr)
@@ -112,12 +112,12 @@ namespace ZipNow
         /// <summary>압축 파일 열기 (암호가 필요하면 물어봄). 실패 = null</summary>
         public static Arc OpenUi(IWin32Window owner, string path)
         {
-            Arc a = null; string err = null;
+            Arc a = null; string err = null; List<Finding> finds = null;
             Dialogs.Progress(owner, I18n.F("여는 중: {0}", Path.GetFileName(path)), async (pr, ct) =>
             {
                 pr(-1, "목록을 읽는 중…");
-                var t = Task.Run(() => { try { a = Archive.Open(path); } catch (Exception ex) { err = ex.GetBaseException().Message; } });
-                await Task.WhenAny(t, Task.Delay(-1, ct)); ct.ThrowIfCancellationRequested();   // 목록 읽기는 도중에 멈출 수 없어, 취소하면 기다리지 않고 닫음
+                var t = Task.Run(() => { try { a = Archive.Open(path, null, ct); finds = Look.Scan(a, ct); } catch (OperationCanceledException) { } catch (Exception ex) { err = ex.GetBaseException().Message; } });
+                await Task.WhenAny(t, Task.Delay(-1, ct)); ct.ThrowIfCancellationRequested();   // 큰 항목 하나를 지나가는 동안은 멈출 수 없어, 취소하면 기다리지 않고 닫음
             });
             if (a == null && err == Zip.Wrong)
             {
@@ -136,6 +136,7 @@ namespace ZipNow
                     if (ok) { a.Password = pw; break; } say = I18n.T("암호가 틀렸습니다. 다시 입력하세요.");
                 }
             }
+            a.Finds = finds ?? Look.Scan(a);
             if (a.Broken != null) Dialogs.Info(owner, I18n.T(a.Broken) + "\n\n" + I18n.F("찾아낸 항목 {0}개만 보입니다. 푼 파일이 온전한지 확인해 주세요.", a.Entries.Count), Path.GetFileName(path));
             return a;
         }
@@ -171,23 +172,26 @@ namespace ZipNow
                 }
                 return null;
             }
-            OpResult res = null;
+            if (!Allow(owner, arc, Look.TooBig(arc, only))) return null;
+            OpResult res = null; string big;
             System.Threading.Interlocked.Increment(ref Busy);
             bool ok;
             try
             {
-                using (Labs.Quiet())
-                ok = Dialogs.Progress(owner, I18n.F("풀기: {0}", Path.GetFileName(path)), async (pr, ct) =>
+                do
                 {
-                    pr(0, "푸는 중…");
-                    res = await Go(() => Archive.Extract(arc, dest, names, conflict, UiProg(pr), ct));
-                });
+                    big = null;
+                    using (Labs.Quiet())
+                    ok = Dialogs.Progress(owner, I18n.F("풀기: {0}", Path.GetFileName(path)), async (pr, ct) =>
+                    {
+                        pr(0, "푸는 중…");
+                        try { res = await Go(() => Archive.Extract(arc, dest, names, conflict, UiProg(pr), ct)); } catch (BigException ex) { big = ex.Message; }
+                    });
+                }
+                while (big != null && Allow(owner, arc, big));   // 크기가 적혀 있지 않던 것: 풀다가 알게 됨
             }
             finally { System.Threading.Interlocked.Decrement(ref Busy); }
             if (!ok || res == null) return null;
-            // 실험실: 인터넷에서 받은 압축 파일이면 풀린 파일에도 그 표시 (Windows 탐색기처럼)
-            if (Labs.On("motw") && !string.IsNullOrEmpty(arc.Path))
-                Labs.CopyZone(arc.Path, arc.Entries.Where(e => e.Out != null).Select(e => e.Out).ToList());
             if (res.Errors.Count > 0) { Dialogs.Error(owner, I18n.F("{0}개 항목을 풀지 못했습니다:\n\n{1}", res.Errors.Count, string.Join("\n", res.Errors.Take(15).Select(I18n.T)))); return res; }
             if (res.Notes.Count > 0) Dialogs.Info(owner, I18n.T("다 풀었지만 알아 둘 것이 있습니다:") + "\n\n" + string.Join("\n", res.Notes.Take(12)) + (res.Notes.Count > 12 ? "\n" + I18n.F("… {0}개 더", res.Notes.Count - 12) : ""), I18n.T("풀기"));
             if (depth == 0 && names == null)
@@ -208,6 +212,12 @@ namespace ZipNow
             }
             if (openAfter && OpenAfter) Shell.Show(dest);
             return res;
+        }
+
+        /// <summary>풀면 지나치게 커지는 파일이면 물어봄. 풀어도 되면 true</summary>
+        static bool Allow(IWin32Window owner, Arc arc, string big)
+        {
+            if (big == null) return true; if (!Dialogs.Confirm(owner, big + "\n\n" + I18n.T("이 파일을 어디서 받았는지 알고 있을 때만 푸세요."), "그래도 풀기", "풀지 않기", true)) return false; arc.BigOk = true; return true;
         }
 
         /// <summary>ZIP 고치기 (넣기 · 지우기). 성공 = true</summary>

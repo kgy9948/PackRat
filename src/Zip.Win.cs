@@ -52,13 +52,13 @@ namespace ZipNow
         }
 
         /// <summary>이 엔진이 직접 풀 수 있는지. 못 하는 압축 방식은 libarchive 로</summary>
-        public static bool CanNative(List<ZEntry> list) => list.All(e => e.IsDir || (e.Real == 0 || e.Real == 8) && (e.Flags & 0x40) == 0 && (e.Method != 99 || e.Aes >= 1 && e.Aes <= 3));
+        public static bool CanNative(List<ZEntry> list) => list.All(e => e.IsDir || (e.Real == 0 || e.Real == 8) && (e.Flags & 0x40) == 0 /* AES 의 세기가 이상한 항목도 여기서: 그 항목만 오류로 */);
 
         static readonly HashSet<string> Device = new HashSet<string>(new[] { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" }.Concat("0123456789¹²³".SelectMany(c => new[] { "COM" + c, "LPT" + c })), StringComparer.OrdinalIgnoreCase);
         /// <summary>안전한 대상 경로 (../ · 절대 경로 · 드라이브 문자 막기, Windows 에서 못 쓰는 글자 · 장치 이름 바꾸기, 너무 긴 이름 줄이기)</summary>
         public static string SafeJoin(string dest, string name)
         {
-            var parts = name.Replace('\\', '/').Split('/').Where(s => s.Length > 0 && s != "." && s != "..").Select(s =>
+            if (Look.Endless(name)) return null; var parts = Look.Flat(name).Replace('\\', '/').Split('/').Where(s => s.Length > 0 && s != "." && s != "..").Select(s =>
             {
                 var c = s.ToCharArray();
                 for (int i = 0; i < c.Length; i++) if (c[i] < 32 || "<>:\"|?*".IndexOf(c[i]) >= 0) c[i] = '_';
@@ -79,8 +79,8 @@ namespace ZipNow
         public static OpResult Extract(string path, string dest, List<ZEntry> list, Func<ZEntry, bool> only, Conflict conflict, Prog prog, CancellationToken ct, bool test = false, int threads = 0, string password = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew(); var res = new OpResult { Output = dest }; list = list ?? List(path);
-            var sel = list.Where(e => only == null || only(e)).ToList(); var files = sel.Where(e => !e.IsDir).ToList(); var sink = new Sink(dest, conflict, res, test); sink.Room(files);
-            long total = Math.Max(1, files.Sum(e => Math.Max(0, e.USize))), done = 0; foreach (var d in sel.Where(e => e.IsDir)) sink.Dir(d);
+            var sel = list.Where(e => only == null || only(e)).ToList(); var files = sel.Where(e => !e.IsDir).ToList(); var sink = new Sink(dest, conflict, res, test, path); sink.Room(files);
+            long total = Math.Max(1, files.Select(e => e.USize).Total()), done = 0; foreach (var d in sel.Where(e => e.IsDir)) sink.Dir(d);
             var q = new ConcurrentQueue<ZEntry>(files.OrderByDescending(e => e.USize)); threads = threads > 0 ? threads : Threads; Exception fatal = null;
             var workers = Enumerable.Range(0, Math.Max(1, Math.Min(threads, files.Count))).Select(_ => Task.Factory.StartNew(() =>
             {
@@ -114,9 +114,10 @@ namespace ZipNow
             fs.Position = e.Offset; if (r.ReadUInt32() != 0x04034b50) throw new InvalidDataException("로컬 헤더가 손상되었습니다");
             fs.Position = e.Offset + 26; int nl = r.ReadUInt16(), xl = r.ReadUInt16(); fs.Position = e.Offset + 30 + nl + xl;
             Stream raw = new Bounded(fs, e.CSize); AesIn aes = null;
-            if (e.Encrypted) { if (string.IsNullOrEmpty(password)) throw new CryptographicException(Wrong); raw = e.Method == 99 ? aes = new AesIn(raw, password, e.Aes, e.CSize) : (Stream)new OldCrypt(raw, password, (e.Flags & 8) != 0 ? (byte)(e.DosTime >> 8) : (byte)(e.Crc >> 24)); }
+            if (e.Encrypted) { if (string.IsNullOrEmpty(password)) throw new CryptographicException(Wrong); if (e.Method == 99 && (e.Aes < 1 || e.Aes > 3)) throw new InvalidDataException("CRC 오류 (손상)"); raw = e.Method == 99 ? aes = new AesIn(raw, password, e.Aes, e.CSize) : (Stream)new OldCrypt(raw, password, (e.Flags & 8) != 0 ? (byte)(e.DosTime >> 8) : (byte)(e.Crc >> 24)); }
             var src = e.Real == 0 ? raw : new DeflateStream(raw, CompressionMode.Decompress, true); uint crc = 0; long w = 0; int n;
-            while ((n = src.Read(buf, 0, buf.Length)) > 0)
+            int Next() { try { return src.Read(buf, 0, buf.Length); } catch (InvalidDataException) when (src != raw) { throw new InvalidDataException("CRC 오류 (손상)"); } }   // 시스템 언어로 나오는 .NET 의 말 대신
+            while ((n = Next()) > 0)
             {
                 ct.ThrowIfCancellationRequested(); if (!e.Cut && w + n > e.USize) { n = (int)(e.USize - w); if (n > 0) o.Write(buf, 0, n); throw new InvalidDataException("크기가 맞지 않음 (손상)"); }
                 crc = Crc32.Update(crc, buf, 0, n); o.Write(buf, 0, n); w += n; step?.Invoke(n);

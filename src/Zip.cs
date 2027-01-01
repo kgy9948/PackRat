@@ -143,6 +143,9 @@ namespace ZipNow
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var res = new OpResult { Output = output };
             res.Packed = new Dictionary<string, KeyValuePair<long, DateTime>>(Names);
+#if !LINUX
+            Disk.Sweep(System.IO.Path.GetFullPath(output));
+#endif
             var items = Gather(inputs, output, res, ct, excl);
             bool sniff = Labs.On("sniff");   // 실험실: 내용을 보고 저장만
             long total = Math.Max(1, items.Sum(i => i.Size));
@@ -261,11 +264,11 @@ namespace ZipNow
         /// ZIP 고치기: remove 에 든 이름(폴더면 그 안 전부)을 빼고, inputs 를 압축해 folder 아래에 넣음 (같은 이름은 바꿔 넣음).
         /// 남는 항목은 압축을 풀지 않고 데이터를 그대로 옮김 → 큰 ZIP 도 빠름. 원본은 끝까지 성공해야 바뀜.
         /// </summary>
-        public static OpResult Update(string path, IList<string> inputs, string folder, IList<string> remove, Level level, Prog prog, CancellationToken ct, int threads = 0, Excl excl = null, string rename = null)
+        public static OpResult Update(string path, IList<string> inputs, string folder, IList<string> remove, Level level, Prog prog, CancellationToken ct, int threads = 0, Excl excl = null, string rename = null, IDictionary<string, string> moves = null, string note = null)
         {
             // 같은 ZIP 을 여러 PackRat 이 한꺼번에 고치면 차례로 (나중에 끝난 것이 먼저 넣은 것을 지우지 않게)
 #if LINUX
-            path = Disk.Real(System.IO.Path.GetFullPath(path)); using (Disk.Lock(path, ct)) return Update_(path, inputs, folder, remove, level, prog, ct, threads, excl, rename);
+            path = Disk.Real(System.IO.Path.GetFullPath(path)); using (Disk.Lock(path, ct)) return Update_(path, inputs, folder, remove, level, prog, ct, threads, excl, rename, moves, note);
 #else
             string full = System.IO.Path.GetFullPath(path), key = Names == StringComparer.Ordinal ? full : full.ToUpperInvariant(); var kb = Encoding.UTF8.GetBytes(key);
             using (var mx = new Mutex(false, "NAMU.LABS.PackRat.zip." + Crc32.Update(0, kb, 0, kb.Length).ToString("x8") + "." + kb.Length))
@@ -273,14 +276,14 @@ namespace ZipNow
                 bool mine = false;
                 try
                 {
-                    while (!mine) { ct.ThrowIfCancellationRequested(); try { mine = mx.WaitOne(200); } catch (AbandonedMutexException) { mine = true; } }
-                    return Update_(path, inputs, folder, remove, level, prog, ct, threads, excl, rename);
+                    while (!mine) { ct.ThrowIfCancellationRequested(); try { mine = mx.WaitOne(200); } catch (AbandonedMutexException) { mine = true; } } Disk.Sweep(full);
+                    return Update_(path, inputs, folder, remove, level, prog, ct, threads, excl, rename, moves, note);
                 }
                 finally { if (mine) mx.ReleaseMutex(); }
             }
 #endif
         }
-        static OpResult Update_(string path, IList<string> inputs, string folder, IList<string> remove, Level level, Prog prog, CancellationToken ct, int threads = 0, Excl excl = null, string rename = null)
+        static OpResult Update_(string path, IList<string> inputs, string folder, IList<string> remove, Level level, Prog prog, CancellationToken ct, int threads = 0, Excl excl = null, string rename = null, IDictionary<string, string> moves = null, string note = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var res = new OpResult { Output = path };
@@ -325,22 +328,31 @@ namespace ZipNow
                     var parts = folder.Split('/'); string acc = "";
                     foreach (var p in parts) { acc += p + "/"; if (!keep.Any(e => e.IsDir && string.Equals(e.Name, acc, Cmp))) dirs.Add(new ZEntry { Name = acc, IsDir = true, Time = DateTime.Now, Attr = 0x10 }); }
                 }
+                // 이름 바꾸기: 파일 하나 또는 폴더째. 바꾼 이름이 이미 있는 것과 겹치면 하지 않음
+                var named = keep.Select(e => Moved(e, moves)).ToList();
+                if (moves != null)
+                {
+                    foreach (var m in moves) { if (GoodName(m.Value) is string why) throw new IOException(why); if (!keep.Any(e => Under(e, m.Key))) throw new FileNotFoundException(NowKit.I18n.F("압축 파일에 없는 항목: {0}", m.Key)); if (m.Value.StartsWith(m.Key.TrimEnd('/') + "/", Cmp)) throw new IOException(NowKit.I18n.T("폴더를 그 폴더 안으로 옮길 수 없습니다.")); }
+                    var taken = new Dictionary<string, int>(Names); foreach (var n in named) { taken.TryGetValue(n.TrimEnd('/'), out int c); taken[n.TrimEnd('/')] = c + 1; } for (int i = 0; i < keep.Count; i++) if (named[i] != keep[i].Name && taken[named[i].TrimEnd('/')] > 1) throw new IOException(NowKit.I18n.F("같은 이름이 이미 있습니다: {0}", named[i].TrimEnd('/')));
+                    res.Files = Enumerable.Range(0, keep.Count).Count(i => !keep[i].IsDir && named[i] != keep[i].Name);
+                }
+                if (note != null) { about = Encoding.UTF8.GetBytes(note); if (about.Length > 65535) throw new IOException(NowKit.I18n.T("메모가 너무 깁니다 (65,535바이트까지).")); }
                 long front = old.Count > 0 ? old.Min(e => e.Offset) : 0; uint frontSum = 0;
                 var central = new List<Done>(); var keptSums = new List<uint>();
-                long total = Math.Max(1, keep.Sum(e => e.CSize) + added.Sum(e => e.CSize)), done = 0;
+                long total = Math.Max(1, keep.Concat(added).Select(e => e.CSize).Total()), done = 0;
                 using (var outFs = new FileStream(Disk.L(part), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 22, FileOptions.SequentialScan))
                 {
                     var w = new BinaryWriter(outFs);
                     var buf = new byte[1 << 20];
-                    void Copy(string src, IEnumerable<ZEntry> list, string prefix, List<uint> sums)
+                    void Copy(string src, List<ZEntry> list, string prefix, List<uint> sums, List<string> called = null)
                     {
                         using (var fs = new FileStream(Disk.L(src), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.RandomAccess))
                         {
                             var rd = new BinaryReader(fs);
-                            foreach (var e in list)
+                            for (int at = 0; at < list.Count; at++)
                             {
-                                ct.ThrowIfCancellationRequested();
-                                var dn = new Done { It = new Item { Name = prefix + (e.IsDir ? e.Path + "/" : e.Name), Dir = e.IsDir, Size = e.IsDir ? 0 : e.USize, Time = e.Time, Attr = (FileAttributes)(e.Attr & 0x37), Was = e }, Method = e.IsDir ? 0 : e.Method, Crc = e.IsDir ? 0 : e.Crc, CSize = e.IsDir ? 0 : e.CSize };
+                                ct.ThrowIfCancellationRequested(); var e = list[at]; string nm = called?[at] ?? prefix + e.Name;
+                                var dn = new Done { It = new Item { Name = e.IsDir ? nm.TrimEnd('/') + "/" : nm, Dir = e.IsDir, Size = e.IsDir ? 0 : e.USize, Time = e.Time, Attr = (FileAttributes)(e.Attr & 0x37), Was = e }, Method = e.IsDir ? 0 : e.Method, Crc = e.IsDir ? 0 : e.Crc, CSize = e.IsDir ? 0 : e.CSize };
                                 WriteLocal(w, dn);
                                 if (!e.IsDir && e.CSize > 0)
                                 {
@@ -366,7 +378,7 @@ namespace ZipNow
                     if (front > 0)   // ZIP 앞에 붙은 것(자동 풀림 프로그램 등)도 그대로 옮김
                         using (var fs = new FileStream(Disk.L(path), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16))
                             for (long left = front; left > 0;) { int k = fs.Read(buf, 0, (int)Math.Min(buf.Length, left)); if (k <= 0) throw new IOException(NowKit.I18n.T("ZIP 이 잘려 있습니다")); frontSum = Crc32.Update(frontSum, buf, 0, k); outFs.Write(buf, 0, k); left -= k; }
-                    Copy(path, keep, "", keptSums);
+                    Copy(path, keep, "", keptSums, named);
                     foreach (var d in dirs) { var dn = new Done { It = new Item { Name = d.Name, Dir = true, Time = d.Time, Attr = FileAttributes.Directory } }; WriteLocal(w, dn); central.Add(dn); }
                     if (tmpZip != null) Copy(tmpZip, added, pre, null);
                     WriteCentral(w, central, about);
@@ -381,7 +393,7 @@ namespace ZipNow
                     if (sumF != frontSum) throw new IOException(NowKit.I18n.F("고친 압축 파일을 다시 읽어 보니 달라서 원본을 그대로 두었습니다: {0}", System.IO.Path.GetFileName(path)));
                     for (int i = 0; i < keep.Count; i++)
                     {
-                        ct.ThrowIfCancellationRequested(); var e = fresh[i]; bool ok = e.IsDir == keep[i].IsDir && (e.IsDir || e.Name == keep[i].Name && e.USize == keep[i].USize && e.CSize == keep[i].CSize && e.Crc == keep[i].Crc); uint sum = 0;
+                        ct.ThrowIfCancellationRequested(); var e = fresh[i]; bool ok = e.IsDir == keep[i].IsDir && (e.IsDir || e.Name == named[i] && e.USize == keep[i].USize && e.CSize == keep[i].CSize && e.Crc == keep[i].Crc); uint sum = 0;
                         if (ok && !e.IsDir && e.CSize > 0)
                         {
                             fs.Position = e.Offset; ok = rd.ReadUInt32() == 0x04034b50; fs.Position = e.Offset + 26; int n = rd.ReadUInt16(), m = rd.ReadUInt16(); fs.Position = e.Offset + 30 + n + m; long left = e.CSize;
@@ -405,6 +417,17 @@ namespace ZipNow
             res.Time = sw.Elapsed;
             return res;
         }
+
+        static bool Under(ZEntry e, string from) { from = from.TrimEnd('/'); return string.Equals(e.Path, from, Cmp) || e.Name.StartsWith(from + "/", Cmp); }
+        static string Moved(ZEntry e, IDictionary<string, string> moves) { if (moves != null) foreach (var m in moves) { string from = m.Key.TrimEnd('/'); if (Under(e, from)) return m.Value.Trim('/') + e.Name.Substring(Math.Min(e.Name.Length, from.Length)); } return e.Name; }
+        /// <summary>압축 파일 안에 새로 붙일 이름으로 쓸 수 있는지. 반환 = 안 되는 까닭 (null = 됨)</summary>
+        public static string GoodName(string n)
+        {
+            n = n?.Trim('/') ?? ""; if (n.Length == 0) return NowKit.I18n.T("이름이 비어 있습니다."); if (Encoding.UTF8.GetByteCount(n) > 2000) return NowKit.I18n.T("이름이 너무 깁니다.");
+            foreach (var p in n.Split('/')) if (p.Length == 0 || p == "." || p == ".." || p != p.Trim() || p.EndsWith(".") || p.Any(c => c < 32 || "<>:\"|?*\\".IndexOf(c) >= 0) || Look.Flat(p) != p) return NowKit.I18n.F("쓸 수 없는 이름입니다: {0}", Look.Show(p)) + "\n" + NowKit.I18n.T("< > : \" | ? * \\ 와 맨 끝의 점 · 띄어쓰기는 다른 컴퓨터에서 열리지 않습니다."); return null;
+        }
+        /// <summary>압축 파일에 적힌 메모 (없으면 "")</summary>
+        public static string Note(string path) { List(path, out string _, out byte[] b); return b == null ? "" : Decode(b, false).TrimEnd('\0'); }
 
         /// <summary>만든 ZIP 을 다시 열어 항목 수가 맞는지</summary>
         static List<ZEntry> Whole(string zip, int count) { var l = List(zip); if (l.Count != count) throw new IOException(NowKit.I18n.F("만든 압축 파일을 확인하지 못했습니다 (항목 {0}개 중 {1}개).", count, l.Count)); return l; }
@@ -490,6 +513,7 @@ namespace ZipNow
         static Encoding _oem;
         static Encoding Oem { get { if (_oem == null) { try { _oem = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage); } catch { _oem = Encoding.GetEncoding(437); } } return _oem; } }
         static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+        internal static string Decode(byte[] b, bool utf8) => Name(b, utf8);
         static string Name(byte[] b, bool utf8)
         {
             if (utf8) return Encoding.UTF8.GetString(b);
@@ -598,7 +622,7 @@ namespace ZipNow
                 else if (id != 0x5455) { rest = rest ?? new MemoryStream(); rest.Write(b, x, 4 + sz); }
                 x = qe;
             }
-            if (nt != default) z.Time = nt; if (z.USize < 0) z.USize = 0; if (z.CSize < 0) z.CSize = 0; if (rest != null) z.Ext = rest.ToArray(); return name;
+            if (nt != default) z.Time = nt; z.USize = Look.Sane(z.USize); z.CSize = Look.Sane(z.CSize); if (rest != null) z.Ext = rest.ToArray(); return name;
         }
 
         /// <summary>목록이 없거나 깨진 ZIP: 앞에서부터 로컬 헤더를 훑어 항목을 찾음 (list 에 없는 것만 더함)</summary>

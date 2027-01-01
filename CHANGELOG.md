@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.12.0 (2027-01-02) — 나눠 두기 · 비교 · 모르는 압축 파일에 더 안전하게 · Stash in pieces, compare, safer with archives from strangers
+Windows · 리눅스 · Android 모두
+- **나눠 두기 · 조각 모으기.** 파일 하나를 조각 여러 개로 나눠 USB · 다른 PC · 클라우드에 둡니다. 예를 들어 5개로 나누고 2개까지 잃어도 되게 하면 아무 조각 3개로 원본이 똑같이 되살아납니다. 조각마다 다른 곳이 상해도 서로 고치고, 없는 조각은 다시 만들 수 있습니다. PackRat 이 없어도 되살릴 수 있게 조각의 모양과 작은 Python 프로그램을 함께 공개합니다. 조각은 암호가 아닙니다
+- **비교.** 압축 파일끼리, 또는 폴더와 견주어 다르거나 한쪽에만 있는 파일을 보여 줍니다
+- **미리 재 보기.** 압축하기 전에 형식마다 크기와 시간을 어림하고, 고른 형식으로 바로 압축합니다
+- ZIP 안에서 이름을 바꾸거나 다른 폴더로 옮깁니다 (F2). ZIP 에 적힌 메모를 보고 고칩니다
+- 🧪 실험실: 비슷한 파일끼리 모아 tar.gz · tar.zst 를 더 작게 (Windows · 리눅스)
+
+모르는 사람이 만든 압축 파일
+- **풀면 디스크를 가득 채우는 작은 파일(압축 폭탄)을 풀기 전에, 크기가 적혀 있지 않으면 푸는 도중에 멈추고 물어봅니다**
+- 인터넷에서 받은 압축 파일을 풀면 푼 파일에도 그 표시가 남아 Windows 가 실행 전에 알려 줍니다. 전에는 실험실에서 켜야 했습니다. 설정에서 끌 수 있습니다
+- 사진.jpg.exe 처럼 꾸민 이름, 폴더 밖을 노리는 이름, 프로그램마다 다르게 보이는 ZIP 을 열 때 알려 줍니다. 글자 방향을 뒤집는 문자는 풀 때 '_' 로 바꿉니다
+- 크기를 터무니없이 적거나 폴더를 수만 겹으로 만든 ZIP 이 앱을 멈추게 하던 것을 고쳤습니다. 오래 걸리는 목록 읽기를 취소하면 뒤에서도 멈춥니다
+- 명령줄: 암호를 --ask 로 물어보게 해서 명령 기록에 남지 않게 할 수 있습니다. 이름 속의 제어 문자는 터미널에 그대로 내보내지 않습니다
+- 암호 ZIP 의 한 항목이 상했을 때 나머지는 풀립니다. 리눅스에서 libarchive 가 없으면 바뀐 내용을 알아채지 못할 수 있던 것도 고쳤습니다
+- 리눅스: 깨진 bzip2 가 든 ZIP 에서 영원히 멈춰 있을 수 있던 것을 고쳤습니다
+- 갑자기 꺼져 남은 임시 파일을 다음에 같은 ZIP 을 만들거나 고칠 때 치웁니다
+- Android: 확장자 없이 한글로 끝나는 짧은 이름(회의록 · 메모)이 ZIP · tar 안에서 마지막 글자가 깨지던 것을 고쳤습니다
+- Android: ZIP 을 고치면 그 안의 메모가 사라지던 것을 고쳤습니다. 메모리를 지나치게 요구하는 7z · xz 가 앱을 죽이지 않습니다
+
+---
+Windows, Linux and Android
+- **Stash in pieces.** Splits one file into pieces for USB sticks, other PCs or the cloud. With 5 pieces of which 2 may be lost, any 3 restore the file exactly. Pieces damaged in different places repair each other, and missing pieces can be made again. The format and a small Python script are published, so PackRat is not needed to get a file back. Pieces are not encrypted
+- **Compare.** Shows files that differ or exist on one side only, between two archives or an archive and a folder
+- **Estimate first.** Estimates size and time for each format before compressing, then compresses with the one you pick
+- Rename or move files inside a ZIP (F2), and read or change the note in a ZIP
+- 🧪 Labs: put similar files together for smaller tar.gz and tar.zst (Windows, Linux)
+
+Archives from strangers
+- **Small archives made to fill up your disk are stopped and asked about before extracting, or on the way if they don't state their size**
+- Files extracted from a downloaded archive keep the "downloaded from the internet" mark, so Windows warns before running them. This used to be a Labs option and can be switched off in Settings
+- Disguised names such as photo.jpg.exe, names that aim outside the folder and ZIPs that look different in other programs are pointed out on opening. Characters that turn a name around become "_"
+- ZIPs with absurd sizes or tens of thousands of nested folders no longer stall the app, and cancelling a long listing really stops it
+- Command line: --ask asks for the password so it stays out of the command history, and control characters in names no longer reach the terminal
+- With one damaged entry in a ZIP with a password, the others still come out. On Linux without libarchive, altered contents in such a ZIP could go unnoticed; fixed
+- Linux: a ZIP with damaged bzip2 data could hang forever; fixed
+- Temporary files left by a crash are cleaned up the next time the same ZIP is made or changed
+- Android: short names that end in Korean letters without an extension no longer lose their last letter in ZIP and tar
+- Android: editing a ZIP no longer drops its note, and 7z or xz files that demand too much memory no longer crash the app
+
 ## 리눅스 1.11.3 (첫 시험판 · first test version)
 - **PackRat 을 리눅스에서도 씁니다.** Windows 판과 같은 엔진 · 화면 · 명령줄이고, NowDock L 에서 설치할 수 있습니다. AppImage · deb · rpm · pacman · tar.gz, x64 와 arm64
 - 권한 · 링크 · 시간이 그대로 들어가고 나옵니다. 휴지통은 파일 관리자와 같은 휴지통을 씁니다

@@ -120,7 +120,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
             else java.io.RandomAccessFile(out, "rw").use { it.fd.sync() }
             // 바꿔치기가 안 되는 저장소(일부 클라우드)에서는 덮어쓰다 끊기면 원래 것까지 잃는다 → 고치지 않는다
             if (!box.fs.move(part.path, box.path, replace = true)) throw IOException(w("이 저장소에서는 압축 파일을 안전하게 바꿀 수 없어 그대로 두었습니다. 내부 저장소로 복사해서 고쳐 주세요", "This storage can't swap files safely, so the archive was left as it was. Copy it to internal storage to edit it"))
-            info = ArchiveInfo(uri, info.name, box.stat()?.size ?: now.size, now.fmt, now.entries, now.encrypted, now.cp949, info.password, now.links)
+            info = ArchiveInfo(uri, info.name, box.stat()?.size ?: now.size, now.fmt, now.entries, now.encrypted, now.cp949, info.password, now.links, finds = now.finds, note = now.note)
             kids = build(info)
         } finally { out.delete(); if (!local) runCatching { if (part.exists()) box.fs.delete(part.path) }; Leftover.end(part) }
     }
@@ -135,7 +135,7 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
     /** 암호 없는 ZIP: 그대로인 항목은 다시 압축하지 않고 옮겨 적는다. 돌려줌 = 들어 있어야 할 파일 수 */
     private fun zipPlain(out: File, add: List<Packed.Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl): Int {
         var files = 0; val names = HashSet<String>()
-        openSeek(ctx, uri, null).use { s -> openZip(s).use { zf -> ZipArchiveOutputStream(out).use { z ->
+        openSeek(ctx, uri, null).use { s -> openZip(s).use { zf -> ZipArchiveOutputStream(out).wholeNames().use { z ->
             z.setUseZip64(Zip64Mode.AsNeeded)
             for (ze in zf.entriesInPhysicalOrder.toList()) {
                 ctl.check()
@@ -156,10 +156,14 @@ class ArchiveFs(private val ctx: Context, val box: VPath?, val uri: Uri, info0: 
                 if (!a.dir) { ctl.cur = a.path; a.src!!.fs.read(a.src.path).use { i -> while (true) { val k = i.read(b); if (k < 0) break; z.write(b, 0, k); ctl.add(k.toLong()) } }; files++ }
                 z.closeArchiveEntry()
             }
+            val about = nextNote ?: decodeName(zipNote(s.ch)).first; if (about.isNotEmpty()) z.setComment(about)   // ZIP 에 적힌 메모도 그대로
             z.finish()
         } } }
         return files
     }
+    private var nextNote: String? = null
+    /** ZIP 의 메모를 바꿈 ("" = 지움) */
+    @Synchronized fun setNote(text: String, ctl: Ctl) { if (text.toByteArray().size > 65535) throw IOException(w("메모가 너무 깁니다", "The note is too long")); nextNote = text; try { edit(emptyList(), emptySet(), emptyMap(), ctl) } finally { nextNote = null } }
 
     /** 암호 걸린 ZIP: 복사본에서 고친다. 넣는 파일도 같은 암호(AES-256)로 */
     private fun zipLocked(out: File, add: List<Packed.Add>, remove: Set<String>, rename: Map<String, String>, ctl: Ctl): Int {

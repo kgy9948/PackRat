@@ -18,8 +18,16 @@ namespace ZipNow
         public bool Native;   // 자체 ZIP 엔진으로 풀 수 있음
         public long Size; public DateTime Time;   // 연 때의 파일 (그 뒤에 바뀌면 목록을 다시 읽음)
         public string Broken; // 잘렸거나 목록이 깨져 전부는 아닐 때 그 까닭 (null = 온전함)
-        public long Total => Entries.Where(e => !e.IsDir).Sum(e => e.USize);
-        public long Packed => Kind == ArcKind.Zip ? Entries.Sum(e => Math.Max(0, e.CSize)) : new FileInfo(Path).Length;
+        public long Total => Entries.Where(e => !e.IsDir).Select(e => e.USize).Total();
+#if LINUX
+        /// <summary>디스크에서 차지하는 크기 (나뉜 조각이면 모두)</summary>
+        public long OnDisk => Tar.Parts(Path).Select(p => new FileInfo(p).Length).Total();
+#else
+        public long OnDisk => new FileInfo(Path).Length;
+#endif
+        public List<Finding> Finds;   // 살펴본 결과 (창에서 열 때)
+        public bool BigOk;    // 풀면 지나치게 커져도 된다고 사용자가 답함
+        public long Packed => Kind == ArcKind.Zip ? Entries.Select(e => e.CSize).Total() : new FileInfo(Path).Length;
         public int FileCount => Entries.Count(e => !e.IsDir);
         public bool Encrypted => Entries.Any(e => e.Encrypted);
     }
@@ -31,7 +39,7 @@ namespace ZipNow
 
         static bool Single(string path) => (path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase));
 
-        public static Arc Open(string path, string password = null)
+        public static Arc Open(string path, string password = null, CancellationToken ct = default)
         {
             var a = new Arc { Path = Path.GetFullPath(path), Password = password }; var now = new FileInfo(a.Path); a.Size = now.Length; a.Time = now.LastWriteTimeUtc;
             if (Zip.IsZip(path))
@@ -43,7 +51,7 @@ namespace ZipNow
                 return a;
             }
 #if !LINUX
-            if (La.Ok) { Tar.Open(a); return a; }
+            if (La.Ok) { Tar.Open(a, ct); return a; }
 #endif
             if (Single(path) && !LooksTar(path))
             {
@@ -54,7 +62,11 @@ namespace ZipNow
             }
             if (!Tar.Available) throw new NotSupportedException("이 형식을 풀려면 Windows 의 tar 가 필요합니다 (Windows 10 1803 이상).");
             a.Kind = ArcKind.Tar;
-            a.Entries = Tar.List(path, password, out a.Broken);
+            a.Entries = Tar.List(path, password, out a.Broken
+#if LINUX
+                , ct
+#endif
+                );
             return a;
         }
 
@@ -106,6 +118,7 @@ namespace ZipNow
             var now = new FileInfo(a.Path); if (now.Exists && (now.Length != a.Size || now.LastWriteTimeUtc != a.Time)) { var b = Open(a.Path, a.Password); a.Kind = b.Kind; a.Entries = b.Entries; a.Native = b.Native; a.Broken = b.Broken; a.Size = b.Size; a.Time = b.Time; }
             var only = Selector(names); foreach (var e in a.Entries) e.Out = null;
             if (names != null && a.Entries.Count > 0 && !a.Entries.Any(only)) throw new FileNotFoundException(NowKit.I18n.F("압축 파일에 없는 항목: {0}", string.Join(", ", names.Take(5))));
+            if (!test && Look.TooBig(a, only) is string big) throw new BigException(big);
             var r = Extract_(a, dest, names, only, conflict, prog, ct, test);
             if (test && r.Files == 0 && r.Errors.Count == 0) r.Errors.Add("검사할 파일이 하나도 없습니다 (빈 압축 파일)");   // 아무것도 보지 않고 '이상 없음' 이라 하지 않음
             if (a.Broken != null) r.Errors.Insert(0, a.Broken);   // 찾아낸 것을 다 풀었어도 '이상 없음' 이 아님
@@ -143,7 +156,7 @@ namespace ZipNow
 #if !LINUX
         static OpResult Merge(string from, string dest, Func<ZEntry, bool> only, Conflict conflict, Arc a)
         {
-            var res = new OpResult(); var sink = new Sink(dest, conflict, res, false); var by = new Dictionary<string, ZEntry>(StringComparer.OrdinalIgnoreCase); foreach (var e in a.Entries) by[e.Path] = e;
+            var res = new OpResult(); var sink = new Sink(dest, conflict, res, false, a.Path); var by = new Dictionary<string, ZEntry>(StringComparer.OrdinalIgnoreCase); foreach (var e in a.Entries) by[e.Path] = e;
             // 링크 · 정션 안으로는 들어가지 않음: 압축 파일이 만든 링크를 따라가 사용자의 다른 폴더를 건드리지 않게
             void Walk(DirectoryInfo d, string pre)
             {
@@ -188,7 +201,7 @@ namespace ZipNow
                 using (var o = test ? Stream.Null : new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
                 {
                     var buf = new byte[1 << 20]; int n;
-                    try { while ((n = z.Read(buf, 0, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); o.Write(buf, 0, n); done += n; prog?.Invoke(done, total, a.Entries[0].Name); } }
+                    try { while ((n = z.Read(buf, 0, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); if (!test && !a.BigOk && done > Look.Limit(a.OnDisk)) throw Look.Over(done); o.Write(buf, 0, n); done += n; prog?.Invoke(done, total, a.Entries[0].Name); } }
                     catch (InvalidDataException) { bad = "CRC 오류 (손상)"; }
                     catch (EndOfStreamException) { bad = "압축 파일이 잘렸습니다 (다운로드가 덜 됐거나 손상됨)"; }
                 }
@@ -197,7 +210,11 @@ namespace ZipNow
                 if (bad == null && (uint)done != (uint)a.Entries[0].USize) bad = "크기가 맞지 않습니다 (잘렸거나 여러 조각을 이어 붙인 gz)";
 #endif
                 if (bad != null) { res.Errors.Add(a.Entries[0].Name + ": " + bad); res.Time = sw.Elapsed; return res; }
-                if (!test) { try { File.SetLastWriteTime(part, a.Entries[0].Time); } catch (IOException) { } Disk.Put(part, target, replace); a.Entries[0].Out = target; }
+                if (!test) { try { File.SetLastWriteTime(part, a.Entries[0].Time); } catch (IOException) { } Disk.Put(part, target, replace); a.Entries[0].Out = target;
+#if !LINUX
+                    if (Labs.PassZone) Labs.CopyZone(a.Path, new[] { target });
+#endif
+                }
                 res.Files = 1; res.Bytes = done; res.Time = sw.Elapsed;
                 return res;
             }
@@ -319,6 +336,9 @@ namespace ZipNow
                 if (inputs.Count == 0) throw new InvalidDataException("빈 압축 파일입니다");
                 var r = Create(output, inputs, level, password, prog == null ? null : (Prog)((d, t, c) => prog(t + d, t * 2, c)), ct);
                 if (r.Errors.Count == 0 && r.Files != x.Files) r.Errors.Add(NowKit.I18n.F("푼 파일은 {0}개인데 {1}개만 넣었습니다", x.Files, r.Files));
+#if !LINUX
+                if (Labs.PassZone) Labs.CopyZone(a.Path, new[] { output });   // 형식만 바꿔 표시를 떼지 못하게
+#endif
                 r.Notes.InsertRange(0, x.Notes); r.Packed = null; r.Time = sw.Elapsed;
                 return r;
             }

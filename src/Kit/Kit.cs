@@ -181,7 +181,14 @@ namespace NowKit
             catch (System.ComponentModel.Win32Exception) { return false; }
         }
         public static string JoinArgs(IEnumerable<string> args) => string.Join(" ", args.Select(Quote));
-        public static string Quote(string a) => string.IsNullOrEmpty(a) ? "\"\"" : a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0 ? a : "\"" + a.Replace("\\\"", "\\\\\"").Replace("\"", "\\\"") + (a.EndsWith("\\") ? "\\" : "") + "\"";
+        /// <summary>Windows 명령줄의 인자 하나 (CommandLineToArgvW 규칙: 따옴표 앞과 맨 끝의 \\ 는 두 배로). 무엇이 들어 있어도 인자 하나로 남음</summary>
+        public static string Quote(string a)
+        {
+            if (string.IsNullOrEmpty(a)) return "\"\""; if (a.IndexOfAny(new[] { ' ', '\t', '\n', '\v', '"' }) < 0) return a;
+            var b = new StringBuilder("\""); int n = 0;
+            foreach (char c in a) { if (c == '\\') { n++; continue; } b.Append('\\', c == '"' ? n * 2 + 1 : n); n = 0; b.Append(c); }
+            return b.Append('\\', n * 2).Append('"').ToString();
+        }
 
         /// <summary>프로그램 실행 후 출력 받기 (창 없음). 시간 초과면 종료하고 -1</summary>
         public static int Run(string file, string args, out string output, int timeoutMs = 120000, Encoding enc = null)

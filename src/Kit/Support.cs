@@ -187,9 +187,11 @@ namespace NowKit
 
         // ───────────────────────── 개인정보 가리기 ─────────────────────────
 
+        /// <summary>앱이 더 가릴 것 (기기 이름 · 일련번호 등)</summary>
+        public static Func<string, string> Hide;
         public static string Redact(string line)
         {
-            if (string.IsNullOrEmpty(line)) return line;
+            if (string.IsNullOrEmpty(line)) return line; if (Hide != null) try { line = Hide(line); } catch { return "[가림]"; }
             if (Regex.IsMatch(line, @"(?i)(token|secret|password|passwd|authorization|api[-_ ]?key|cookie|bearer)\s*[""']?\s*[:=]|비밀번호|인증 토큰"))
                 line = Regex.Replace(line, @"(?i)((?:token|secret|password|passwd|authorization|api[-_ ]?key|cookie|bearer)\s*[""']?\s*[:=]\s*[""']?)[^""',;\s}]+", "$1[가림]");
             string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

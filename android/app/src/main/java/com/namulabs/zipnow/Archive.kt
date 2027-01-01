@@ -1,5 +1,6 @@
 package com.namulabs.zipnow
 
+import com.namulabs.zipnow.core.Look
 import com.namulabs.zipnow.core.ZipPass
 import android.content.Context
 import android.net.Uri
@@ -72,11 +73,15 @@ class ArchiveInfo(
     @Volatile internal var zipKey: Pair<String, ByteArray>? = null,
     /** 목록이 온전하지 않으면 그 까닭 (잘림 · 개수가 맞지 않음). 이런 파일은 고치지 않고, 풀거나 검사하면 꼭 알린다 */
     val broken: String? = null,
+    /** 풀기 전에 조심할 것 · 압축 파일에 적힌 메모 */
+    val finds: List<String> = emptyList(), val note: String = "",
 ) {
+    /** 지나치게 커져도 된다고 사용자가 답함 */
+    @Volatile var bigOk = false
     /** 같은 자리에 항목이 둘 이상인 경로 */
     val twice: Set<String> by lazy { val s = HashSet<String>(); entries.filter { !it.dir }.mapNotNull { if (s.add(it.path)) null else it.path }.toSet() }
     val files get() = entries.count { !it.dir }
-    val unpacked get() = entries.sumOf { if (it.dir || it.size < 0) 0L else it.size }
+    val unpacked get() = Look.total(entries.map { if (it.dir) 0L else it.size })
 }
 
 /* ───────────── 이름 · 경로 ───────────── */
@@ -97,8 +102,10 @@ fun cleanPath(p: String): String? {
     val parts = p.replace('\\', '/').split('/')
         .map { it.trim() }
         .filter { it.isNotEmpty() && it != "." && it != ".." }
-        .map { s -> buildString { s.forEach { c -> append(if (c < ' ' || c in "\":*?<>|") '_' else c) } }.trimEnd('.').ifEmpty { "_" } }
-    return parts.joinToString("/").ifEmpty { null }
+        .map { s -> buildString { s.forEach { c -> append(if (c < ' ' || Look.turns(c) || c in "\":*?<>|") '_' else c) } }.trimEnd('.').ifEmpty { "_" } }
+    // 폴더가 200겹을 넘는 이름은 나머지를 한 이름으로 (끝없이 깊은 폴더로 앱을 멈추게 하는 파일)
+    val l = if (parts.size > 200) parts.take(199) + parts.drop(199).joinToString("_").take(200) else parts
+    return l.joinToString("/").ifEmpty { null }
 }
 
 fun baseName(name: String): String {
@@ -161,10 +168,13 @@ fun detect(ctx: Context, uri: Uri, name: String): Fmt {
 
 internal fun decompress(f: Fmt, i: InputStream): InputStream = when (f) {
     Fmt.GZ, Fmt.TGZ -> GzipCompressorInputStream(i, true)
-    Fmt.XZ, Fmt.TXZ -> XZCompressorInputStream(i, true)
+    Fmt.XZ, Fmt.TXZ -> XZCompressorInputStream(i, true, memKiB())
     Fmt.BZ2, Fmt.TBZ2 -> BZip2CompressorInputStream(i, true)
     else -> i
 }
+
+/** 풀 때 쓸 메모리의 한도 (KiB): 사전 크기를 몇 GB 로 적은 파일이 앱을 죽이지 않게 */
+internal fun memKiB() = (Runtime.getRuntime().maxMemory() / 1024 * 3 / 4).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 /* ───────────── 임의 접근 (ZIP · 7z · RAR) ───────────── */
 
@@ -239,7 +249,7 @@ internal fun zipEntryOf(ze: ZipArchiveEntry): Pair<Entry?, Boolean> {
 internal fun openZip(seek: Seek): ZipFile = ZipFile.builder().setSeekableByteChannel(seek.ch).setUseUnicodeExtraFields(true).get()
 
 private fun open7z(seek: Seek, name: String, pw: String?): SevenZFile {
-    val b = SevenZFile.builder().setSeekableByteChannel(seek.ch).setDefaultName(baseName(name)).setUseDefaultNameForUnnamedEntries(true)
+    val b = SevenZFile.builder().setSeekableByteChannel(seek.ch).setMaxMemoryLimitKb(memKiB()).setDefaultName(baseName(name)).setUseDefaultNameForUnnamedEntries(true)
     if (pw != null) b.setPassword(pw.toCharArray())
     return b.get()
 }
@@ -264,6 +274,28 @@ internal fun zipCount(ch: SeekableByteChannel): Long {
     } finally { ch.position(keep) }
 }
 
+/** ZIP 에 적힌 메모 (없으면 "") */
+internal fun zipNote(ch: SeekableByteChannel): ByteArray {
+    val keep = ch.position()
+    try {
+        val n = minOf(ch.size(), 65557L).toInt(); val b = ByteBuffer.allocate(n).order(java.nio.ByteOrder.LITTLE_ENDIAN); ch.position(ch.size() - n); while (b.hasRemaining()) if (ch.read(b) < 0) return ByteArray(0)
+        val i = (n - 22 downTo 0).firstOrNull { b.getInt(it) == 0x06054b50 && it + 22 + (b.getShort(it + 20).toInt() and 0xFFFF) == n } ?: return ByteArray(0); return b.array().copyOfRange(i + 22, n)
+    } finally { ch.position(keep) }
+}
+
+/** 풀기 전에 조심할 것 모으기: 다듬기 전의 이름을 본다 */
+private class Watch { private val odd = ArrayList<String>(); private val out = ArrayList<String>(); private val run = ArrayList<String>()
+    fun see(raw: String?, dir: Boolean) { val n = raw ?: return; if (Look.outside(n)) out += n; if (dir) return; if (Look.disguised(n)) odd += n else if (Look.runs(n)) run += n }
+    private fun line(l: List<String>, ko: String, en: String) = if (l.isEmpty()) null else t(ko, en) + "\n" + l.take(4).joinToString("\n") { "  · " + it.filterNot { c -> c < ' ' || Look.turns(c) }.takeLast(120) } + if (l.size > 4) "\n  " + t("… ${l.size - 4}개 더", "… ${l.size - 4} more") else ""
+    fun finds(unpacked: Long, size: Long) = listOfNotNull(if (size > 0 && unpacked > Look.limit(size)) bigText(unpacked, size) else null,
+        line(odd, "다른 종류로 보이게 꾸민 이름입니다. 열면 프로그램이 실행될 수 있습니다", "Names made to look like another type. Opening them may run a program"),
+        line(out, "푸는 폴더 밖에 쓰려는 이름입니다. PackRat 은 폴더 안으로 옮겨 풉니다", "Names that try to write outside the target folder. PackRat keeps them inside"),
+        line(run, "실행되는 파일이 들어 있습니다. 보낸 사람을 아는지 확인하세요", "Contains programs or scripts. Make sure you know who sent them"))
+}
+/** 풀면 지나치게 커지는 압축 파일 */
+class BigArchive(msg: String) : RuntimeException(msg)
+private fun bigText(out: Long, size: Long) = t("${sizeText(size)} 짜리 압축 파일인데 풀면 ${sizeText(out)} 가 됩니다. 저장 공간을 가득 채우려고 만든 파일일 수 있습니다", "This ${sizeText(size)} archive grows to ${sizeText(out)}. It may have been made to fill up your storage")
+
 /** 압축된 흐름을 끝까지 읽는다: tar 의 끝 표시 뒤에 있는 gz 의 확인값(CRC)까지 봐야 깨진 것을 안다 */
 internal fun drain(i: InputStream, prog: Prog?) { val b = ByteArray(1 shl 16); while (true) { prog?.check(); if (i.read(b) < 0) return } }
 
@@ -275,20 +307,22 @@ fun list(ctx: Context, uri: Uri, password: String?, prog: Prog): ArchiveInfo {
     prog.phase = t("여는 중", "Opening"); prog.cur = name
     val fmt = detect(ctx, uri, name)
     val out = ArrayList<Entry>()
-    var cp949 = false; var links = 0; var broken: String? = null
+    var cp949 = false; var links = 0; var broken: String? = null; val watch = Watch(); var note = ""
     when (fmt) {
         Fmt.ZIP -> openSeek(ctx, uri, prog).use { s ->
             openZip(s).use { zf ->
+                note = decodeName(zipNote(s.ch)).first.trim()
                 val all = zf.entries.toList(); val said = zipCount(s.ch)
                 // 비었다고 적혀 있는데 내용이 있거나, 적힌 개수와 다르면 목록을 믿지 않는다
                 if (said != all.size.toLong() && said != (all.size.toLong() and 0xFFFF) || all.isEmpty() && s.ch.size() > 22) broken = t("압축 파일의 목록이 손상되어 일부만 보일 수 있습니다", "The archive's file list is damaged, so some files may be missing")
-                for (ze in all) { prog.check(); val (e, cp) = zipEntryOf(ze); if (cp) cp949 = true; e?.let { out += it } }
+                for (ze in all) { prog.check(); watch.see(ze.name, ze.isDirectory); val (e, cp) = zipEntryOf(ze); if (cp) cp949 = true; e?.let { out += it } }
             }
         }
         Fmt.SEVENZ -> openSeek(ctx, uri, prog).use { s ->
             try {
                 open7z(s, name, password).use { sz ->
                     for (ze in sz.entries) {
+                        watch.see(ze.name, ze.isDirectory)
                         val p = cleanPath(ze.name ?: baseName(name)) ?: continue
                         val enc = runCatching { ze.contentMethods?.any { it.method == SevenZMethod.AES256SHA256 } == true }.getOrDefault(false)
                         out += Entry(p, ze.isDirectory, if (ze.isDirectory) 0 else ze.size, -1, if (ze.hasLastModifiedDate) ze.lastModifiedDate.time else 0, enc)
@@ -302,6 +336,7 @@ fun list(ctx: Context, uri: Uri, password: String?, prog: Prog): ArchiveInfo {
                 openRar(s, password).use { ar ->
                     if (ar.isEncrypted && password == null) throw NeedPassword(false)    // 헤더까지 암호화된 RAR
                     for (fh in ar.fileHeaders) {
+                        watch.see(fh.fileName, fh.isDirectory)
                         val p = cleanPath(fh.fileName) ?: continue
                         out += Entry(p, fh.isDirectory, fh.fullUnpackSize, fh.fullPackSize, fh.mTime?.time ?: 0, fh.isEncrypted)
                     }
@@ -322,6 +357,7 @@ fun list(ctx: Context, uri: Uri, password: String?, prog: Prog): ArchiveInfo {
                     while (true) {
                         val te = tin.nextEntry ?: break
                         if (te.odd()) { links++; continue }
+                        watch.see(te.name, te.isDirectory)
                         val p = cleanPath(te.name) ?: continue
                         out += Entry(p, te.isDirectory, if (te.isDirectory) 0 else te.size, -1, te.modTime?.time ?: 0, false)
                     }
@@ -331,7 +367,7 @@ fun list(ctx: Context, uri: Uri, password: String?, prog: Prog): ArchiveInfo {
         }
     }
     val enc = out.any { it.encrypted }
-    return ArchiveInfo(uri, name, size, fmt, out, enc, cp949, password, links, broken = broken)
+    return ArchiveInfo(uri, name, size, fmt, out, enc, cp949, password, links, broken = broken, finds = watch.finds(Look.total(out.map { if (it.dir) 0L else it.size }), size), note = note)
 }
 
 /** 내용이 없는 것 (심볼릭 링크 · 장치 · 파이프) */
@@ -661,8 +697,9 @@ class SafDest(private val ctx: Context, private val tree: Uri, rootId: String? =
  */
 suspend fun extract(ctx: Context, info: ArchiveInfo, password: String?, dest: Dest, selection: Set<String>?, base: String, prog: Prog): Outcome {
     val want: (Entry) -> Boolean = if (selection == null) { _ -> true } else { e -> selection.any { s -> e.path == s || e.path.startsWith("$s/") } }
-    val wanted = info.entries.filter(want)
-    prog.total = wanted.sumOf { if (it.dir || it.size < 0) 0L else it.size }.takeIf { it > 0 } ?: -1
+    val wanted = info.entries.filter(want); val cap = if (info.bigOk) Long.MAX_VALUE else Look.limit(info.size); var poured = 0L
+    Look.total(wanted.map { if (it.dir) 0L else it.size }).let { if (it > cap) throw BigArchive(bigText(it, info.size)) }
+    prog.total = Look.total(wanted.map { if (it.dir) 0L else it.size }).takeIf { it > 0 } ?: -1
     prog.phase = t("푸는 중", "Extracting")
     var prefix = ""
     if (selection == null) {
@@ -680,7 +717,9 @@ suspend fun extract(ctx: Context, info: ArchiveInfo, password: String?, dest: De
             val os = dest.file(rel) ?: return@read
             var ok = false
             try {
-                BufferedOutputStream(CountOut(os, prog), 1 shl 16).use { pump(it) }
+                BufferedOutputStream(object : java.io.FilterOutputStream(CountOut(os, prog)) {
+                    override fun write(b: ByteArray, off: Int, len: Int) { poured += len; if (poured > cap) throw BigArchive(t("풀린 크기가 ${sizeText(cap)} 를 넘어 멈췄습니다. 저장 공간을 가득 채우려고 만든 파일일 수 있습니다", "Stopped after more than ${sizeText(cap)} came out. The file may have been made to fill up your storage")); out.write(b, off, len) }
+                }, 1 shl 16).use { pump(it) }
                 ok = true
             } catch (x: EntryError) { errors += x.message ?: rel }
             catch (x: IOException) {

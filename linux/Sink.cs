@@ -25,14 +25,14 @@ namespace ZipNow
             Res = res; Test = test; _conflict = conflict; if (test) return; _dest = Zip.NoSlash(Path.GetFullPath(dest)); if (_dest.Length == 0) _dest = "/"; if (!Directory.Exists(_dest)) { Directory.CreateDirectory(_dest); _new[_dest] = true; } _real = Real(_dest); _dirs[_dest] = true;
         }
         static string Real(string p) { try { return new DirectoryInfo(p).ResolveLinkTarget(true)?.FullName ?? p; } catch (IOException) { return p; } }
-        public void Error(string name, string why) { lock (Res) Res.Errors.Add(name + ": " + I18n.T(why)); }
-        void Note(string name, string text) { lock (Res) Res.Notes.Add(name + ": " + text); }
+        public void Error(string name, string why) { lock (Res) Res.Errors.Add(Look.Show(name) + ": " + I18n.T(why)); }
+        void Note(string name, string text) { lock (Res) Res.Notes.Add(Look.Show(name) + ": " + text); }
         public void Skip() { lock (Res) Res.Skipped++; }
 
         /// <summary>풀 공간이 있는지 먼저 봄 (모자라면 하나도 쓰지 않고 그만둠)</summary>
         public void Room(IEnumerable<ZEntry> files)
         {
-            if (Test) return; long need = files.Sum(e => Math.Max(0, e.USize)), free; try { free = new DriveInfo(_real).AvailableFreeSpace; } catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return; }
+            if (Test) return; long need = files.Select(e => e.USize).Total(), free; try { free = new DriveInfo(_real).AvailableFreeSpace; } catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return; }
             if (need > free) throw new IOException(I18n.F("디스크에 남은 공간이 모자랍니다. {0} 이(가) 필요한데 {1} 남았습니다. 아무것도 풀지 않았습니다.", Kit.Size(need), Kit.Size(free)));
         }
 
@@ -104,7 +104,7 @@ namespace ZipNow
                 }
             }
             catch (IOException) { } catch (UnauthorizedAccessException) { }
-            if (had && !pw) say += " · " + I18n.T("있던 파일은 그대로 두었습니다"); lock (Res) Res.Errors.Add(e.Name + ": " + say);
+            if (had && !pw) say += " · " + I18n.T("있던 파일은 그대로 두었습니다"); lock (Res) Res.Errors.Add(Look.Show(e.Name) + ": " + say);
         }
 
         /// <summary>폴더 · 링크 (파일이 아닌 것). 링크와 폴더의 권한 · 시간은 Finish 에서</summary>

@@ -84,6 +84,7 @@ internal fun failOutcome(e: Unsupported) = Outcome(false, t("열 수 없습니�
 
 /** here = 압축 파일이 있는 폴더 (파일 탐색기에서 열었을 때). file:// 이면 알아서 */
 fun openArchive(ctx: Context, uri: Uri, password: String? = null, here: VPath? = null) {
+    if (displayName(ctx, uri).first.endsWith(com.namulabs.zipnow.core.Stash.EXT, true)) { StashUi.find(ctx, listOf(uri)); return }
     val at = here ?: if (uri.scheme == "file" && Storage.allAccess) uri.path?.let { VPath(LocalFs, it).parent } else null
     Work.start(ctx, t("압축 파일 여는 중", "Opening archive")) { p ->
         try {
@@ -101,7 +102,8 @@ fun startExtract(ctx: Context, info: ArchiveInfo, dest: () -> Dest, selection: S
     Work.start(ctx, t("푸는 중", "Extracting") + " · " + info.name) { p ->
         try {
             extract(ctx, info, pw, dest(), selection, base, p).also { if (pw != null) info.password = pw; Cmd.tick++ }
-        } catch (e: NeedPassword) { pwOutcome(e) { startExtract(ctx, info, dest, selection, base, it) } }
+        } catch (e: BigArchive) { Outcome(false, t("풀지 않았습니다", "Not extracted"), (e.message ?: "") + "\n\n" + t("어디서 받았는지 알고 있을 때만 푸세요.", "Extract it only if you know where it came from."), action = t("그래도 풀기", "Extract anyway"), onAction = { info.bigOk = true; startExtract(ctx, info, dest, selection, base, password) }) }
+        catch (e: NeedPassword) { pwOutcome(e) { startExtract(ctx, info, dest, selection, base, it) } }
         catch (e: Unsupported) { failOutcome(e) }
     }
 }
@@ -127,6 +129,7 @@ fun startExtractHere(ctx: Context, uris: List<Uri>, place: VPath, password: Stri
                 if (uris.size == 1) return@start pwOutcome(e) { startExtractHere(ctx, uris, place, it) }
                 errors += displayName(ctx, u).first + " — " + t("암호", "password")
             } catch (e: Unsupported) { skipped++; errors += displayName(ctx, u).first + " — " + (e.message ?: "") }
+            catch (e: BigArchive) { skipped++; errors += displayName(ctx, u).first + " — " + (e.message ?: "") }
         }
         Cmd.tick++
         Outcome(errors.isEmpty(), if (errors.isEmpty()) t("풀기 완료", "Extracted") else t("일부 항목에 문제가 있습니다", "Some items had problems"),
@@ -180,6 +183,7 @@ fun convert(ctx: Context, box: VPath, fmt: Fmt, password: String? = null) {
             Outcome(r.ok, if (r.ok) t("변환 완료", "Converted") else r.title, "'${box.name}' → '$outName'", r.errors)
         } catch (e: NeedPassword) { pwOutcome(e) { pw -> convert(ctx, box, fmt, pw) } }
         catch (e: Unsupported) { failOutcome(e) }
+        catch (e: BigArchive) { Outcome(false, t("변환하지 않았습니다", "Not converted"), e.message ?: "") }
         finally { tmp.deleteRecursively() }
     }
 }

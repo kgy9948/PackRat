@@ -390,3 +390,187 @@ Windows 11 메뉴를 등록하지 못했습니다: 	Couldn't register the Window
 {0}: 다른 폴더를 가리키는 링크라 빈 폴더로 넣었습니다 (안의 파일은 넣지 않음)	{0}: a link to another folder, packed as an empty folder (its files are not included)
 ZIP 은 '최대' 도 '보통' 과 같게 압축합니다. 더 작게 만들려면 7z 를 고르세요.	For ZIP, Max compresses the same as Normal. Choose 7z for smaller files.
 고치는 동안 다른 프로그램이 이 압축 파일을 바꿨습니다. 그대로 두었으니 다시 해 주세요.	Another program changed this archive in the meantime. It was left as it is, please try again.
+같음	Same
+다름	Different
+왼쪽에만	Left only
+오른쪽에만	Right only
+내용은 모름	Contents unknown
+모두 같습니다. 파일 {0}개	Everything is the same. {0} files
+다름 {0} · 왼쪽에만 {1} · 오른쪽에만 {2} · 같음 {3}	Different {0} · left only {1} · right only {2} · same {3}
+내용은 모름 {0}	contents unknown {0}
+1초 안팎	about a second
+약 {0}초	about {0} s
+약 {0}분	about {0} min
+약 {0}시간	about {0} h
+비슷한 파일끼리 모아 압축	Put similar files together
+tar.gz · tar.zst 를 만들 때 같은 종류의 파일을 붙여 놓아 더 작게 만듭니다. 글 · 코드가 많은 폴더에서 5~9% 줄었고, 7z · tar.xz 는 거의 그대로입니다. 사진 · 동영상과 ZIP 에는 효과가 없습니다.	Places files of the same kind next to each other in tar.gz and tar.zst archives to make them smaller. Folders with much text or code got 5 to 9% smaller; 7z and tar.xz hardly change. No effect on photos, videos or ZIP.
+{0} 짜리 압축 파일인데 풀면 {1} 이(가) 됩니다. 디스크를 가득 채우려고 만든 파일일 수 있습니다.	This {0} archive grows to {1} when extracted. It may have been made to fill up your disk.
+풀린 크기가 {0} 을(를) 넘어 멈췄습니다. 디스크를 가득 채우려고 만든 파일일 수 있습니다.	Stopped after more than {0} came out. The file may have been made to fill up your disk.
+다른 종류로 보이게 꾸민 이름입니다. 열면 프로그램이 실행될 수 있습니다	Names made to look like another type. Opening them may run a program
+푸는 폴더 밖에 쓰려는 이름입니다. PackRat 은 폴더 안으로 옮겨 풉니다	Names that try to write outside the target folder. PackRat keeps them inside
+폴더 밖을 가리키는 링크입니다	Links that point outside the folder
+폴더가 너무 깊거나 이름이 너무 길어 풀지 않습니다	Too many nested folders or too long a name, so it is not extracted
+여러 항목이 같은 자리의 데이터를 함께 씁니다. 보통 프로그램은 이렇게 만들지 않습니다	Several entries share the same data. Ordinary programs don't make archives like this
+목록에 적힌 이름과 내용 앞에 적힌 이름이 다릅니다. 프로그램마다 다른 파일로 보일 수 있습니다	The name in the list differs from the name next to the contents. Other programs may show a different file
+압축 파일 앞에 다른 데이터가 {0} 붙어 있습니다 (스스로 풀리는 프로그램이거나 숨긴 파일)	{0} of other data sits in front of the archive (a self-extracting program or a hidden file)
+실행되는 파일이 들어 있습니다. 보낸 사람을 아는지 확인하세요	Contains programs or scripts. Make sure you know who sent them
+조심할 것 {0}가지: {1}	{0} things to watch out for: {1}
+더 할 수 있는 것	More tools
+미리 재 보기…	Estimate first…
+압축하기 전에 형식마다 크기와 시간을 어림합니다	Estimates size and time for each format before you compress
+파일…	Files…
+폴더…	Folder…
+비교…	Compare…
+압축 파일이나 폴더 둘에서 다르거나 빠진 파일을 찾습니다	Finds files that differ or are missing between two archives or folders
+나눠 두기…	Stash in pieces…
+조각으로 나눠 여러 곳에 두고, 몇 개를 잃어도 되살립니다	Splits a file into pieces for several places and restores it even if some are lost
+조각 모으기…	Gather pieces…
+나눠 둔 조각(.stash)으로 원본을 되살립니다	Restores the original from stashed pieces (.stash)
+재 볼 폴더	Folder to estimate
+재 볼 파일	Files to estimate
+{0} 되살림	Restored {0}
+{0} 되살림 — 원본과 똑같은지 확인했습니다	Restored {0} and checked that it is identical to the original
+메모를 적었습니다	Note saved
+자세히	Details
+이름과 목록만 본 것입니다. 바이러스 검사는 아닙니다.	Only names and the file list were looked at. This is not a virus scan.
+조심할 것	Things to watch out for
+도구	Tools
+이름 바꾸기…  (F2)	Rename…  (F2)
+메모…	Note…
+메모	Note
+이 압축 파일과 비교…	Compare this archive…
+이 압축 파일 나눠 두기…	Stash this archive in pieces…
+파일 나눠 두기…	Stash a file in pieces…
+미리 재 보기: 파일…	Estimate first: files…
+미리 재 보기: 폴더…	Estimate first: folder…
+살펴본 결과	What PackRat noticed
+살펴본 결과: 눈에 띄는 것이 없습니다 (바이러스 검사는 아님)	PackRat noticed nothing unusual (this is not a virus scan)
+이름을 바꿀 파일이나 폴더를 하나 고르세요.	Select one file or folder to rename.
+이름을 바꿨습니다: {0}	Renamed: {0}
+인터넷에서 받은 표시를 푼 파일에도 남기기	Keep the internet mark on extracted files
+표시가 있으면 Windows 가 실행하기 전에 한 번 더 알려 줍니다.	With the mark, Windows warns once more before running them.
+이 파일을 어디서 받았는지 알고 있을 때만 푸세요.	Extract it only if you know where this file came from.
+그래도 풀기	Extract anyway
+풀지 않기	Don't extract
+-p 와 --ask 는 함께 쓸 수 없습니다	-p and --ask can't be used together
+암호: 	Password: 
+암호가 비어 있습니다	The password is empty
+rn <압축 파일.zip> <항목> <새 이름>	rn <archive.zip> <entry> <new name>
+ZIP 안에서 이름 바꾸기 · 다른 폴더로 옮기기 (다시 압축하지 않음)	Rename or move inside a ZIP (without recompressing)
+note <압축 파일.zip> [글 | --clear]	note <archive.zip> [text | --clear]
+ZIP 에 적힌 메모 보기 · 바꾸기 · 지우기	Show, change or remove the note in a ZIP
+look <압축 파일>	look <archive>
+풀기 전에 살펴보기 — 꾸민 이름 · 폴더 밖을 노리는 이름 · 지나치게 커지는 파일. 위험한 것이 있으면 종료 코드 4	Look before extracting: disguised names, names aiming outside the folder, files that grow enormously. Exit code 4 if something is dangerous
+cmp <압축 파일|폴더> <압축 파일|폴더> [--all]	cmp <archive|folder> <archive|folder> [--all]
+비교 — 다르거나 한쪽에만 있는 파일. 모두 같으면 0, 다르면 1	Compare: files that differ or exist on one side only. Exit code 0 if all the same, 1 if not
+guess <파일|폴더>... [--fast|--max|-l 0-9]	guess <file|folder>... [--fast|--max|-l 0-9]
+미리 재 보기 — 형식마다 어림한 크기와 시간	Estimate size and time for each format
+stash <파일> [-n 조각 수] [--lose 잃어도 되는 수] [-o 폴더]...	stash <file> [-n pieces] [--lose pieces you may lose] [-o folder]...
+나눠 두기 — 조각 몇 개를 잃거나 상해도 되살림 (기본 5개, 2개까지). 조각은 암호가 아닙니다	Split into pieces that restore the file even if some are lost or damaged (default 5, up to 2 lost). Pieces are not encrypted
+gather <조각|폴더>... [-o 폴더] [--check | --refill]	gather <piece|folder>... [-o folder] [--check | --refill]
+조각 모으기 — 원본 되살리기 · 조각 검사 · 없는 조각 다시 만들기	Gather pieces: restore the original, check pieces, make missing ones again
+-p 대신 --ask 를 쓰면 암호를 물어봅니다 (명령 기록 · 작업 관리자에 암호가 남지 않음)	Use --ask instead of -p to be asked for the password (it stays out of the command history and Task Manager)
+그래도 풀려면 --big 을 붙이세요.	Add --big to extract it anyway.
+ZIP 과 바꿀 항목, 새 이름을 주세요. 예: packrat rn 백업.zip 문서/옛것.txt 문서/새것.txt	Give a ZIP, an entry and its new name. Example: packrat rn backup.zip docs/old.txt docs/new.txt
+예: packrat note 백업.zip "2026년 사진" · 지우기는 --clear	Example: packrat note backup.zip "Photos 2026" · --clear removes it
+메모를 지웠습니다	Note removed
+메모가 없습니다	There is no note
+눈에 띄는 것이 없습니다. 바이러스 검사는 아니니, 모르는 사람이 보낸 파일은 그래도 조심하세요.	Nothing unusual. This is not a virus scan, so still be careful with files from strangers.
+비교할 두 가지(압축 파일 또는 폴더)를 주세요. 예: packrat cmp 백업.zip 문서	Give two archives or folders to compare. Example: packrat cmp backup.zip docs
+비교	Compare
+왼쪽	Left
+오른쪽	Right
+결과	Result
+번호	Number
+재 볼 파일이나 폴더를 주세요. 예: packrat guess 사진	Give files or folders to estimate. Example: packrat guess photos
+재 보는 중	Estimating
+줄어듦	Saved
+시간	Time
+파일 {0}개 · {1} 가운데 {2} 을(를) 압축해 보고 어림했습니다. 실제와 다를 수 있습니다.	{0} files, {1}. Estimated by compressing {2} of it, so the real result may differ.
+나눌 파일 하나를 주세요. 폴더는 먼저 압축하세요. 예: packrat stash 백업.zip -n 5 --lose 2	Give one file to split. Compress folders first. Example: packrat stash backup.zip -n 5 --lose 2
+나누기	Split
+조각 {0}개 가운데 {1}개만 있으면 되살립니다. 조각은 암호가 아니니, 비밀은 암호 ZIP 으로 만든 뒤 나누세요.	Any {1} of the {0} pieces restore the file. Pieces are not encrypted: put secrets into a ZIP with a password first.
+조각이나 조각이 있는 폴더를 주세요. 예: packrat gather 백업.zip.1-5.stash D:\조각	Give a piece or a folder with pieces. Example: packrat gather backup.zip.1-5.stash D:\pieces
+조각을 찾지 못했습니다.	No pieces found.
+조각 모으기	Gather pieces
+상태	State
+온전함	Fine
+상한 곳 {0}	{0} damaged spots
+{0}: 온전한 조각 {1}개 · 필요한 조각 {2}개 · 모두 {3}개	{0}: {1} good pieces · {2} needed · {3} in total
+모든 조각이 온전합니다	All pieces are fine
+조각 {0}개를 다시 만들었습니다	Made {0} pieces again
+조각이 모자랍니다	Not enough pieces
+조각은 2개에서 {0}개까지 만들 수 있습니다.	You can make 2 to {0} pieces.
+빈 파일은 나눌 수 없습니다.	An empty file can't be split.
+남은 공간이 모자라 나누지 않았습니다 (필요 {0}, 남음 {1}).	Not split: not enough free space (needs {0}, {1} free).
+나누는 동안 파일이 바뀌었습니다. 다시 해 주세요.	The file changed while it was being split. Please try again.
+만든 조각을 다시 읽어 보니 달라서 모두 지웠습니다: {0}	A piece read back differently, so all new pieces were removed: {0}
+디스크가 가득 차 나누기를 멈췄습니다. 만들던 조각은 지웠습니다.	The disk is full. Splitting stopped and the unfinished pieces were removed.
+조각이 모자랍니다. {0}개가 있어야 하는데 {1}개뿐입니다.	Not enough pieces: {0} are needed but only {1} are here.
+조각이 너무 많이 상해 되살릴 수 없습니다 ({0} 부근). 다른 조각을 더 찾아 주세요.	The pieces are too damaged to restore the file (near {0}). Please find more pieces.
+조각에 적힌 이름이 이상합니다.	The name written in the piece is not usable.
+되살린 파일이 원본과 달라 남기지 않았습니다. 조각이 바뀌었을 수 있습니다.	The restored file did not match the original and was not kept. The pieces may have been altered.
+디스크가 가득 차 멈췄습니다. 만들던 파일은 지웠습니다.	The disk is full. Stopped, and the unfinished file was removed.
+상한 곳 {0}군데를 다른 조각으로 고쳤습니다	Repaired {0} damaged spots with the other pieces
+이 형식은 Windows 10 1803 이상에서만 비교할 수 있습니다.	This format can only be compared on Windows 10 1803 or later.
+나눌 파일 (폴더는 먼저 압축하세요)	File to split (compress folders first)
+조각	pieces
+나눠 두기	Stash in pieces
+'{0}' 을(를) 조각으로 나눠 여러 곳에 둡니다. 조각 몇 개를 잃거나 상해도 나머지로 똑같이 되살립니다.	Splits '{0}' into pieces to keep in several places. If some are lost or damaged, the others restore it exactly.
+{0}개 가운데 아무거나 {1}개만 있으면 됩니다 · 조각 하나 {2} · 모두 {3}	Any {1} of the {0} pieces are enough · {2} each · {3} in total
+하나라도 잃으면 되살릴 수 없습니다.	If even one is lost, the file can't be restored.
+둘 곳	Places
+조각 수	Pieces
+잃어도 되는 수	May be lost
+둘 곳 고르기…	Choose places…
+조각을 둘 폴더. 여러 번 고르면 조각을 차례로 나눠 놓습니다	Folder for the pieces. Choose several times to spread them
+USB · 다른 드라이브 · 클라우드 폴더를 여러 개 더할 수 있습니다	Add several: USB sticks, other drives, cloud folders
+조각은 암호가 아닙니다. 조각 하나에서도 내용 일부가 보일 수 있으니, 비밀은 암호 ZIP 으로 만든 뒤 나누세요.	Pieces are not encrypted. Even one piece can show part of the contents, so put secrets into a ZIP with a password first.
+나누기: {0}	Split: {0}
+조각 {0}개를 만들고 모두 다시 읽어 확인했습니다. {1}개만 있으면 되살립니다.\n\n서로 다른 곳(USB · 다른 PC · 클라우드)에 옮겨 두세요. 되살릴 때는 조각 하나를 PackRat 에 끌어다 놓으면 됩니다.	Made {0} pieces and read them all back. Any {1} restore the file.\n\nMove them to different places (USB stick, another PC, cloud). To restore, drop one piece on PackRat.
+폴더 열기	Open folder
+조각 고르기 (같은 폴더의 조각은 저절로 찾음)	Choose a piece (others in the same folder are found by themselves)
+PackRat 조각	PackRat pieces
+PackRat 조각이 아니거나 머리가 상한 파일입니다.	This is not a PackRat piece, or its header is damaged.
+'{0}' · {1} · {2}	'{0}' · {1} · {2}
+조각 {0}개 가운데 {1}개를 찾았습니다 (번호 {2}). {3}개가 있으면 됩니다.	Found {1} of {0} pieces (number {2}). {3} are enough.
+{0}개를 더 찾아야 합니다.	{0} more are needed.
+되살리기	Restore
+더 찾기…	Find more…
+검사 · 채우기	Check and refill
+조각이 있는 폴더	Folder with pieces
+되살리기: {0}	Restore: {0}
+상한 조각은 '검사 · 채우기' 로 다시 만들 수 있습니다.	Use "Check and refill" to make the damaged pieces again.
+조각 {0}개가 모두 온전합니다.	All {0} pieces are fine.
+없는 조각 {0}개, 상한 조각 {1}개입니다. 나머지로 다시 만들까요? 만든 조각은 {2} 에 둡니다.	{0} pieces are missing and {1} are damaged. Make them again from the others? They will be placed in {2}.
+다시 만들기	Make again
+조각 만들기: {0}	Making pieces: {0}
+조각 {0}개를 다시 만들었습니다.	Made {0} pieces again.
+'{0}' 을(를) 무엇과 비교할까요?	What should '{0}' be compared with?
+이름 · 크기 · 내용을 견주기만 하고 아무것도 고치지 않습니다.	Only compares names, sizes and contents. Nothing is changed.
+압축 파일…	Archive…
+비교할 압축 파일	Archive to compare
+비교할 폴더	Folder to compare
+비교할 첫 번째를 고르세요 (왼쪽)	Choose the first one to compare (left)
+왼쪽: {0}\n오른쪽: {1}	Left: {0}\nRight: {1}
+같은 파일도 보기	Show identical files too
+왼쪽이 새것	Left is newer
+오른쪽이 새것	Right is newer
+미리 재 보기	Estimate first
+{0} (으)로 압축해 보는 중…	Trying {0}…
+압축할 내용이 없습니다.	There is nothing to compress.
+이 형식으로 압축	Compress with this format
+{0} — {1} ({2}% 줄어듦) · {3}	{0} — {1} ({2}% smaller) · {3}
+가장 작음	smallest
+ZIP 안에 함께 적히는 글입니다. 다른 압축 프로그램에서도 보입니다. 암호가 걸리지 않으니 비밀은 적지 마세요.	Text stored inside the ZIP. Other archivers show it too. It is not encrypted, so don't write secrets here.
+이 압축 파일의 메모는 볼 수만 있습니다.	The note of this archive can only be read.
+새 이름을 적어 주세요. 앞에 폴더를 적으면 그 폴더로 옮깁니다 (예: 문서/새 이름.txt).	Type the new name. With a folder in front, the item moves there (for example docs/new name.txt).
+이름 바꾸기: {0}	Rename: {0}
+폴더를 그 폴더 안으로 옮길 수 없습니다.	A folder can't be moved into itself.
+같은 이름이 이미 있습니다: {0}	This name already exists: {0}
+메모가 너무 깁니다 (65,535바이트까지).	The note is too long (up to 65,535 bytes).
+이름이 비어 있습니다.	The name is empty.
+이름이 너무 깁니다.	The name is too long.
+쓸 수 없는 이름입니다: {0}	This name can't be used: {0}
+< > : " | ? * \ 와 맨 끝의 점 · 띄어쓰기는 다른 컴퓨터에서 열리지 않습니다.	< > : " | ? * \ and a final dot or space do not open on other computers.
+메모 저장	Save note

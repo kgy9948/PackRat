@@ -5,7 +5,7 @@
   <PropertyGroup><PublishReadyToRun>false</PublishReadyToRun></PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Remove="$(MSBuildProjectDirectory)/icons/256.png" />
-    <Compile Include="../../linux/*.cs" LinkBase="linux" /><Compile Include="../../src/BootScene.cs;../../src/Zip.cs;../../src/Archive.cs;../../src/Extras.cs;../../src/Program.cs" LinkBase="src" /><Compile Include="../Tests.cs;../More.cs;../Fuzz.cs" LinkBase="tests" />
+    <Compile Include="../../linux/*.cs" LinkBase="linux" /><Compile Include="../../src/BootScene.cs;../../src/Zip.cs;../../src/Archive.cs;../../src/Extras.cs;../../src/Look.cs;../../src/Stash.cs;../../src/Compare.cs;../../src/Program.cs" LinkBase="src" /><Compile Include="../Tests.cs;../More.cs;../Fuzz.cs;../Attack.cs;../New.cs" LinkBase="tests" />
     <EmbeddedResource Include="../../src/i18n_en.tsv" LogicalName="i18n_en.tsv" /><PackageReference Include="SharpCompress" Version="1.0.0" />
   </ItemGroup>
 </Project>

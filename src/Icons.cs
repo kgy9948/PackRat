@@ -18,6 +18,7 @@ namespace ZipNow
         {
             _icon = icon; Text = I18n.T(text);
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            SetStyle(ControlStyles.Selectable, true); TabStop = true; AccessibleRole = AccessibleRole.PushButton; AccessibleName = Text;
             BackColor = Color.Transparent; Cursor = Cursors.Hand;
             var t = T.Cur;
             int w = Math.Max(T.Dpi(64), TextRenderer.MeasureText(Text, t.Small).Width + T.Dpi(16));
@@ -28,9 +29,15 @@ namespace ZipNow
         protected override void OnMouseDown(MouseEventArgs e) { _down = true; Invalidate(); base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
         protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+        // 키보드: Tab 으로 오고 Enter · 띄어쓰기로 누름
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override bool IsInputKey(Keys k) => k == Keys.Enter || base.IsInputKey(k);
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { e.Handled = true; OnClick(EventArgs.Empty); } base.OnKeyDown(e); }
         protected override void OnPaint(PaintEventArgs e)
         {
             var t = T.Cur; var g = e.Graphics; Theme.HQ(g);
+            if (Focused && ShowFocusCues) using (var p = Theme.RoundRect(new RectangleF(1, 1, Width - 3, Height - 3), T.Dpi(8))) using (var pen = new Pen(t.Accent, T.Dpi(15) / 10f)) g.DrawPath(pen, p);
             if (Enabled && (_hot || _down))
                 using (var p = Theme.RoundRect(new RectangleF(1, 1, Width - 3, Height - 3), T.Dpi(8)))
                 using (var b = new SolidBrush(_down ? t.Pressed : t.Hover)) g.FillPath(b, p);
@@ -118,6 +125,9 @@ namespace ZipNow
                         Box(false);
                         g.DrawLine(pa, Q(7, 1.5f), Q(15, 1.5f)); g.DrawLines(pa, new[] { Q(13, -0.2f), Q(15.5f, 1.5f), Q(13, 3.2f) });
                         g.DrawLine(pa, Q(17, 6.5f), Q(9, 6.5f)); g.DrawLines(pa, new[] { Q(11, 4.8f), Q(8.5f, 6.5f), Q(11, 8.2f) }); break;
+                    case "tools":    // 조각 넷, 하나는 떨어져 있음
+                        foreach (var (a, b) in new[] { (3f, 3f), (3f, 13f), (13f, 13f) }) { g.FillRectangle(fa, x + a * u, y + b * u, 8 * u, 8 * u); g.DrawRectangle(pk, x + a * u, y + b * u, 8 * u, 8 * u); }
+                        g.DrawRectangle(pa, x + 14.5f * u, y + 1.5f * u, 8 * u, 8 * u); break;
                     case "up":       // 위 폴더
                         g.DrawLine(pa, Q(12, 20), Q(12, 5)); g.DrawLines(pa, new[] { Q(6, 11), Q(12, 5), Q(18, 11) }); break;
                 }

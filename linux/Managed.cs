@@ -28,13 +28,27 @@ namespace ZipNow
         static bool Has(byte[] h, byte[] sig, int at = 0) => h.Length >= at + sig.Length && h.AsSpan(at, sig.Length).SequenceEqual(sig);
         static bool TarHead(byte[] b) { if (b.Length < 512) return false; if (b.All(x => x == 0)) return true; int sum = 0; for (int i = 0; i < 512; i++) sum += i is >= 148 and < 156 ? 32 : b[i]; try { return Convert.ToInt32(Encoding.ASCII.GetString(b, 148, 8).Trim('\0', ' '), 8) == sum; } catch (Exception) { return false; } }
 
+        /// <summary>깨진 파일에서 라이브러리가 내는 온갖 예외(숫자 넘침 · 색인 밖 · 메모리)를 '손상된 파일' 하나로</summary>
         public static void Read(IList<string> parts, string password, Action<ZEntry, Func<Stream, long>> each, CancellationToken ct)
         {
+            try { Read_(parts, password, each, ct); } catch (Exception ex) when (ex is SharpCompress.Common.CryptographicException or System.Security.Cryptography.CryptographicException) { throw new IOException(Zip.Wrong); }
+            catch (Exception ex) when (ex is not (IOException or InvalidDataException or NotSupportedException or OperationCanceledException or UnauthorizedAccessException or BigException)) { Kit.Log("손상된 압축 파일: " + ex.GetType().Name + " " + ex.Message); throw new InvalidDataException("지원하지 않는 형식이거나 손상된 압축 파일입니다"); }
+        }
+        static void Read_(IList<string> parts, string password, Action<ZEntry, Func<Stream, long>> each, CancellationToken ct)
+        {
             var h = Head(parts[0]); var filter = Filters.FirstOrDefault(f => Has(h, f.sig));
-            if (filter.sig != null || TarHead(h)) { Tar_(parts[0], filter.open, each, ct); return; }
+            if (filter.sig != null || TarHead(h)) { Tar_(parts[0], filter.open == null ? null : s => filter.open(new Dry(s)), each, ct); return; }
             if (Has(h, new byte[] { 0x37, 0x7A, 0xBC, 0xAF }) || Has(h, "Rar!"u8.ToArray())) { Arc_(parts, password, each, ct); return; }
-            using var fs = File.OpenRead(parts[0]); IReader r; try { r = ReaderFactory.Open(fs, new ReaderOptions { Password = password, ArchiveEncoding = Enc() }); } catch (Exception ex) when (ex is InvalidOperationException or ArchiveException or InvalidFormatException) { throw new NotSupportedException(La.Ok ? "지원하지 않는 형식이거나 손상된 압축 파일입니다" : Need); }
+            using var fs = new Dry(File.OpenRead(parts[0])); IReader r; try { r = ReaderFactory.Open(fs, new ReaderOptions { Password = password, ArchiveEncoding = Enc() }); } catch (Exception ex) when (ex is InvalidOperationException or ArchiveException or InvalidFormatException) { throw new NotSupportedException(La.Ok ? "지원하지 않는 형식이거나 손상된 압축 파일입니다" : Need); }
             using (r) while (r.MoveToNextEntry()) { ct.ThrowIfCancellationRequested(); each(Of(r.Entry), o => Pump(r.OpenEntryStream(), o, ct)); }
+        }
+        /// <summary>끝난 뒤에도 끝없이 읽으려는 것을 막음: 잘린 bzip2 등에서 라이브러리가 끝(0)을 모르고 영원히 도는 것을 오류로</summary>
+        internal sealed class Dry : Stream
+        {
+            readonly Stream _s; int _empty; public Dry(Stream s) { _s = s; } int See(int n) { if (n > 0) _empty = 0; else if (++_empty > 5000) throw new EndOfStreamException(); return n; }
+            public override int Read(byte[] b, int o, int c) => c == 0 ? 0 : See(_s.Read(b, o, c)); public override int Read(Span<byte> b) => b.Length == 0 ? 0 : See(_s.Read(b)); public override int ReadByte() { int v = _s.ReadByte(); See(v < 0 ? 0 : 1); return v; }
+            public override bool CanRead => true; public override bool CanSeek => _s.CanSeek; public override bool CanWrite => false; public override long Length => _s.Length; public override long Position { get => _s.Position; set => _s.Position = value; } public override void Flush() { }
+            public override long Seek(long o, SeekOrigin w) => _s.Seek(o, w); public override void SetLength(long v) => throw new NotSupportedException(); public override void Write(byte[] b, int o, int c) => throw new NotSupportedException(); protected override void Dispose(bool d) { if (d) _s.Dispose(); }
         }
         /// <summary>깨진 압축 줄기의 영어 오류를 알아들을 말로</summary>
         public static string Say(Exception ex) => ex is EndOfStreamException ? "압축 파일이 잘렸습니다 (다운로드가 덜 됐거나 손상됨)" : ex is InvalidDataException && !ex.Message.Any(c => c >= 0xAC00) ? "CRC 오류 (손상)" : Nix.Say(ex);
@@ -53,13 +67,13 @@ namespace ZipNow
                 else foreach (var e in list) { ct.ThrowIfCancellationRequested(); each(Of(e), o => Pump(e.OpenEntryStream(), o, ct)); }
             }
             catch (Exception ex) when (ex is SharpCompress.Common.CryptographicException or System.Security.Cryptography.CryptographicException) { throw new IOException(Zip.Wrong); }
-            catch (Exception ex) when (ex is not (IOException or OperationCanceledException or UnauthorizedAccessException or OutOfMemoryException)) { Kit.Log("SharpCompress: " + ex.GetType().Name + " " + ex.Message); throw new InvalidDataException(string.IsNullOrEmpty(password) ? "지원하지 않는 형식이거나 손상된 압축 파일입니다" : Zip.Wrong); }
+            catch (Exception ex) when (ex is not (IOException or OperationCanceledException or UnauthorizedAccessException or OutOfMemoryException or BigException)) { Kit.Log("SharpCompress: " + ex.GetType().Name + " " + ex.Message); throw new InvalidDataException(string.IsNullOrEmpty(password) ? "지원하지 않는 형식이거나 손상된 압축 파일입니다" : Zip.Wrong); }
             finally { a?.Dispose(); }
         }
         static ZEntry Of(IEntry e)
         {
             uint m = e.Attrib is { } x && ((uint)x >> 16 & 0x1FF) != 0 && ((uint)x & 0x8000) != 0 ? (uint)x >> 16 : 0; bool dir = e.IsDirectory; string n = Tar.Clean(Encoding.UTF8.GetBytes((e.Key ?? "").Replace('\\', '/')));
-            return new ZEntry { Name = dir && !n.EndsWith('/') ? n + "/" : n, IsDir = dir, USize = e.Size, CSize = e.CompressedSize > 0 ? e.CompressedSize : -1, Time = e.LastModifiedTime ?? default, Encrypted = e.IsEncrypted, Mode = m, Link = string.IsNullOrEmpty(e.LinkTarget) ? null : e.LinkTarget, Eng = 2 };
+            return new ZEntry { Name = dir && !n.EndsWith('/') ? n + "/" : n, IsDir = dir, USize = Look.Sane(e.Size), CSize = e.CompressedSize > 0 ? e.CompressedSize : -1, Time = e.LastModifiedTime ?? default, Encrypted = e.IsEncrypted, Mode = m, Link = string.IsNullOrEmpty(e.LinkTarget) ? null : e.LinkTarget, Eng = 2 };
         }
         /// <summary>7z · rar 의 목록만 (풀지 않고)</summary>
         public static void List(IList<string> parts, string password, List<ZEntry> l, CancellationToken ct)
@@ -81,7 +95,7 @@ namespace ZipNow
                 while ((e = t.GetNextEntry()) != null)
                 {
                     ct.ThrowIfCancellationRequested(); if (e.EntryType is TarEntryType.GlobalExtendedAttributes or TarEntryType.ExtendedAttributes) continue; uint k = e.EntryType switch { TarEntryType.Directory or TarEntryType.DirectoryList => St.Dir, TarEntryType.SymbolicLink => St.Lnk, TarEntryType.CharacterDevice => 0x2000, TarEntryType.BlockDevice => 0x6000, TarEntryType.Fifo => 0x1000, _ => St.Reg };
-                    string n = Tar.Clean(Encoding.UTF8.GetBytes(e.Name)); each(new ZEntry { Name = k == St.Dir && !n.EndsWith('/') ? n + "/" : n, IsDir = k == St.Dir, Mode = (uint)e.Mode & 0xFFF | k, USize = k == St.Reg && e.EntryType != TarEntryType.HardLink ? e.Length : 0, CSize = -1, Time = e.ModificationTime.LocalDateTime, Hard = e.EntryType == TarEntryType.HardLink, Link = e.EntryType == TarEntryType.HardLink ? Tar.Clean(Encoding.UTF8.GetBytes(e.LinkName)) : k == St.Lnk ? e.LinkName : null, Uid = e.Uid, Gid = e.Gid, Eng = 2 }, o => e.DataStream == null ? 0 : Pump(e.DataStream, o, ct));
+                    string n = Tar.Clean(Encoding.UTF8.GetBytes(e.Name)); each(new ZEntry { Name = k == St.Dir && !n.EndsWith('/') ? n + "/" : n, IsDir = k == St.Dir, Mode = (uint)e.Mode & 0xFFF | k, USize = k == St.Reg && e.EntryType != TarEntryType.HardLink ? Look.Sane(e.Length) : 0, CSize = -1, Time = e.ModificationTime.LocalDateTime, Hard = e.EntryType == TarEntryType.HardLink, Link = e.EntryType == TarEntryType.HardLink ? Tar.Clean(Encoding.UTF8.GetBytes(e.LinkName)) : k == St.Lnk ? e.LinkName : null, Uid = e.Uid, Gid = e.Gid, Eng = 2 }, o => e.DataStream == null ? 0 : Pump(e.DataStream, o, ct));
                 }
             }
             catch (EndOfStreamException) { throw new InvalidDataException("압축 파일이 잘렸습니다 (다운로드가 덜 됐거나 손상됨)"); }

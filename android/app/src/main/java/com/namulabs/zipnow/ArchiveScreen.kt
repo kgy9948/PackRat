@@ -96,6 +96,8 @@ internal fun ArchiveScreen(act: MainActivity, info: ArchiveInfo) {
     val ratio = if (info.unpacked > 0 && info.size > 0) " · " + sizeText(info.unpacked) + " → " + sizeText(info.size) else if (info.size > 0) " · " + sizeText(info.size) else ""
     Page(info.name, info.fmt.label + t(" · 파일 ${info.files}개", " · ${nf(info.files)}") + ratio + if (info.cp949) t(" · 옛 한국어(CP949) 이름", " · legacy Korean (CP949) names") else "", { Ui.back() }, full = true, actions = {
         if (info.encrypted) Icon(Icons.Filled.Lock, t("암호", "Encrypted"), tint = p.warn, modifier = Modifier.padding(end = 12.dp).size(20.dp))
+        if (StashUi.canNote(info, here)) IconBtn(Icons.Outlined.EditNote, t("메모", "Note")) { StashUi.editNote(info, here!!) }
+        IconBtn(Icons.Outlined.Widgets, t("나눠 두기", "Stash in pieces")) { StashUi.split = StashUi.Job(info.uri, info.name, info.size, here) }
         if (here != null) IconBtn(Icons.Outlined.VerticalSplit, t("파일 화면에서 열기 (넣기 · 지우기 · 이름 바꾸기)", "Open in Files (add, delete, rename)")) {
             val box = info.uri.path?.takeIf { info.uri.scheme == "file" }?.let { com.namulabs.zipnow.core.VPath(com.namulabs.zipnow.core.LocalFs, it) } ?: (here / info.name)
             Cmd.open(here, focus = info.name); Cmd.enterArchive(ctx, Cmd.pane, box, info.password)
@@ -121,6 +123,7 @@ internal fun ArchiveScreen(act: MainActivity, info: ArchiveInfo) {
         }
         // 온전하지 않은 목록이면 여는 순간 알림 (풀거나 검사할 때만이 아니라)
         info.broken?.let { Hint(it + ". " + t("찾은 것만 보이고, 고칠 수는 없습니다", "Only what was found is shown, and it can't be edited"), p.warn, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        if (info.finds.isNotEmpty() || info.note.isNotEmpty()) StashUi.Finds(info, here)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
             if (Ui.folder.isNotEmpty()) item {
                 Row(Modifier.fillMaxWidth().clip(Btn).clickable { Ui.folder = Ui.folder.substringBeforeLast('/', ""); sel.clear() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

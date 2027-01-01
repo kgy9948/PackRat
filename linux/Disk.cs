@@ -23,6 +23,8 @@ namespace ZipNow
             File.Move(tmp, to, true);
         }
         public static string Temp(string path, string ext = ".part") { string n = Path.GetFileName(path); while (Encoding.UTF8.GetByteCount(n) > 200) n = n.Substring(0, n.Length - 1); return Path.Combine(Path.GetDirectoryName(path), n + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ext); }
+        /// <summary>쓸 수 있는 공간 (모르면 -1)</summary>
+        public static long Free(string dir) { try { return new DriveInfo(Real(dir)).AvailableFreeSpace; } catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return -1; } }
         public static bool Full(Exception e) => Nix.Fatal(e);
         public static bool IsLink(string path) => new FileInfo(path).LinkTarget != null;
         public static void Wipe(string dir) { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }

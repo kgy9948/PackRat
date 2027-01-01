@@ -255,6 +255,7 @@ private fun Root(act: MainActivity) {
         if (retry != null) PasswordDialog(r.wrongPassword, onCancel = { Work.result = null }) { pw -> Work.result = null; retry(pw) }
         else ResultDialog(r)
     }
+    StashUi.Sheets(act)
     Ui.pwAsk?.let { a -> PasswordDialog(a.wrong, onCancel = { Ui.pwAsk = null }) { pw -> Ui.pwAsk = null; a.onOk(pw) } }
     Queue.asking?.let { ConflictDialog(it) }
     com.namulabs.zipnow.net.NetSheets(act)

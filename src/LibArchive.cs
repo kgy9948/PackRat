@@ -88,7 +88,7 @@ namespace ZipNow
                     ct.ThrowIfCancellationRequested(); int r = archive_read_next_header(a, out var e); if (r == Eof) break; if (r == Retry) continue; if (r == Failed && ++skipped < 1000) { warn?.Invoke(Err(a)); continue; } Check(a, r); if (raw && gz == null && archive_filter_code(a, 0) == 0) throw new LaException(NotOne);
                     int f = archive_format(a), kind = f & 0xFF0000; bool bytes = kind == 0x10000 || kind == 0x30000 && f != 0x30002 && f != 0x30003; uint m = archive_entry_mode(e) & 0xFFFF;
                     string hard = Name(archive_entry_hardlink_w(e), archive_entry_hardlink(e), bytes), link = (m & 0xF000) == 0xA000 ? Name(archive_entry_symlink_w(e), archive_entry_symlink(e), bytes) : null; bool sized = archive_entry_size_is_set(e) != 0 && !raw;
-                    var z = new ZEntry { Name = raw ? "data" : Clean(Name(archive_entry_pathname_w(e), archive_entry_pathname(e), bytes)), Mode = m, IsDir = (m & 0xF000) == 0x4000, USize = sized ? Math.Max(0, archive_entry_size(e)) : 0, NoSize = !sized, CSize = -1, Encrypted = archive_entry_is_encrypted(e) != 0, Hard = !string.IsNullOrEmpty(hard), Link = !string.IsNullOrEmpty(hard) ? Clean(hard) : link, Eng = 1 };
+                    var z = new ZEntry { Name = raw ? "data" : Clean(Name(archive_entry_pathname_w(e), archive_entry_pathname(e), bytes)), Mode = m, IsDir = (m & 0xF000) == 0x4000, USize = sized ? Look.Sane(archive_entry_size(e)) : 0, NoSize = !sized, CSize = -1, Encrypted = archive_entry_is_encrypted(e) != 0, Hard = !string.IsNullOrEmpty(hard), Link = !string.IsNullOrEmpty(hard) ? Clean(hard) : link, Eng = 1 };
                     if (z.IsDir && !z.Name.EndsWith("/")) z.Name += "/"; var ff = archive_entry_fflags_text(e); string fl = ff == IntPtr.Zero ? "" : Marshal.PtrToStringAnsi(ff); z.Attr = (fl.Contains("rdonly") || !z.IsDir && (m & 0x1FF) != 0 && (m & 0x92) == 0 ? 1u : 0) | (fl.Contains("hidden") ? 2u : 0) | (fl.Contains("system") ? 4u : 0);
                     if (archive_entry_mtime_is_set(e) != 0) try { z.Time = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(archive_entry_mtime(e)).AddTicks(archive_entry_mtime_nsec(e) / 100).ToLocalTime(); } catch (ArgumentOutOfRangeException) { }
                     each(z, o =>
@@ -98,7 +98,7 @@ namespace ZipNow
                         {
                             ct.ThrowIfCancellationRequested(); long k; fixed (byte* b = buf) k = archive_read_data(a, b, (IntPtr)buf.Length).ToInt64(); if (k == 0) break;
                             if (k < 0) { if (k == Retry) continue; throw new LaException(Err(a)); }
-                            o.Write(buf, 0, (int)k); n += k;
+                            if (sized && n + k > z.USize) throw new LaException("크기가 맞지 않음 (손상)"); o.Write(buf, 0, (int)k); n += k;
                         }
                         gz?.Check(raw); if (sized && n != z.USize) throw new LaException("크기가 맞지 않음 (손상)"); return n;
                     });

@@ -20,20 +20,23 @@ namespace ZipNow
         readonly List<ZEntry> _folders = new List<ZEntry>(), _links = new List<ZEntry>();
         const int Small = 1 << 20;
 
-        public Sink(string dest, Conflict conflict, OpResult res, bool test)
+        readonly string _zone;
+        /// <param name="from">압축 파일: 인터넷에서 받은 것이면 푼 파일에도 그 표시를 붙여, Windows 가 실행 전에 알리게</param>
+        public Sink(string dest, Conflict conflict, OpResult res, bool test, string from = null)
         {
+            if (!test && from != null && Labs.PassZone) _zone = Labs.InternetZone(from);
             Res = res; Test = test; _conflict = conflict; if (test) return;
             _dest = Path.GetFullPath(dest).TrimEnd('\\'); if (_dest.EndsWith(":")) _dest += "\\";
             Directory.CreateDirectory(Disk.L(_dest)); _dirs[_dest.TrimEnd('\\')] = true;
         }
 
-        public void Error(string name, string why) { lock (Res) Res.Errors.Add(name + ": " + I18n.T(why)); }
+        public void Error(string name, string why) { lock (Res) Res.Errors.Add(Look.Show(name) + ": " + I18n.T(why)); }
         public void Skip() { lock (Res) Res.Skipped++; }
 
         /// <summary>풀 공간이 있는지 먼저 봄 (모자라면 하나도 쓰지 않고 그만둠)</summary>
         public void Room(IEnumerable<ZEntry> files)
         {
-            if (Test) return; long need = 0; foreach (var e in files) need += Math.Max(0, e.USize);
+            if (Test) return; long need = files.Select(e => e.USize).Total();
             long free = Disk.Free(_dest); if (free < 0 || need <= free) return;
             if (_conflict != Conflict.Rename) foreach (var e in files) { var p = Zip.SafeJoin(_dest, e.Name); if (p != null) try { var f = new FileInfo(Disk.L(p)); if (f.Exists) need -= _conflict == Conflict.Skip ? e.USize : f.Length; } catch (IOException) { } }
             if (need > free) throw new IOException(I18n.F("남은 공간이 모자라 풀지 않았습니다 (필요 {0}, 남음 {1}).", Kit.Size(need), Kit.Size(free)));
@@ -72,7 +75,7 @@ namespace ZipNow
         }
         /// <summary>이번에 만든 폴더면 우리가 놓은 것 말고는 아무것도 없음 (그 안의 새 폴더와 이름이 겹치면 다시 봄)</summary>
         bool Fresh(string dir) { lock (_dirs) return _new.Contains(dir); }
-        void Note(string name, string text) { lock (Res) Res.Notes.Add(name + ": " + text); }
+        void Note(string name, string text) { lock (Res) Res.Notes.Add(Look.Show(name) + ": " + text); }
         string Free(string path)
         {
             string dir = Path.GetDirectoryName(path), name = Path.GetFileNameWithoutExtension(path), ext = Path.GetExtension(path);
@@ -96,7 +99,7 @@ namespace ZipNow
                 }
                 else { made = true; using (var f = new FileStream(Disk.L(tmp), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)) { n = copy(f); f.Flush(); Stamp(f, e); } }
                 if (replace) { uint a = Disk.Attr(p); if (a != 0xFFFFFFFF && (a & 0x10) != 0) throw new IOException("같은 이름의 폴더가 있어 건너뜀"); }
-                if (tmp != p) Disk.Put(tmp, p, replace); put = true; uint at = e.DosAttr & 0x27u; if ((at & 7) != 0) Disk.SetAttr(p, at);
+                if (_zone != null) { Labs.WriteZone(tmp, _zone); Stamp(tmp, e); } if (tmp != p) Disk.Put(tmp, p, replace); put = true; uint at = e.DosAttr & 0x27u; if ((at & 7) != 0) Disk.SetAttr(p, at);
                 lock (Res) { Res.Files++; Res.Bytes += n; } e.Out = p; return true;
             }
             catch (Exception ex) when (ex is InvalidDataException || ex is LaException) { Save(e, p, tmp, mem, ex, replace); put = mem == null; return false; }
@@ -105,9 +108,12 @@ namespace ZipNow
         /// <summary>임시 폴더에 이미 풀린 파일을 제자리로</summary>
         public bool Take(ZEntry e, string from, long size)
         {
-            string p = Claim(e, out bool replace); if (p == null) return false; Disk.Put(from, p, replace); e.Out = p; lock (Res) { Res.Files++; Res.Bytes += size; } return true;
+            string p = Claim(e, out bool replace); if (p == null) return false; if (_zone != null) { Labs.WriteZone(from, _zone); Stamp(from, e); } Disk.Put(from, p, replace); e.Out = p; lock (Res) { Res.Files++; Res.Bytes += size; } return true;
         }
         static void Stamp(FileStream f, ZEntry e) { if (e.Time == default) return; try { long t = e.Time.ToUniversalTime().ToFileTimeUtc(); if (t > 0) SetFileTime(f.SafeFileHandle, IntPtr.Zero, IntPtr.Zero, ref t); } catch (ArgumentOutOfRangeException) { } }
+
+        /// <summary>표시를 붙이면 고친 때가 바뀌므로 다시 적음</summary>
+        static void Stamp(string p, ZEntry e) { try { using (var f = new FileStream(Disk.L(p), FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) Stamp(f, e); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
         /// <summary>깨진 파일: 읽은 데까지 '이름 (손상).확장자' 로 남기고 오류로 적음. 있던 파일은 건드리지 않음</summary>
         void Save(ZEntry e, string p, string tmp, MemoryStream mem, Exception ex, bool had)
@@ -119,7 +125,7 @@ namespace ZipNow
                 if (n > 0)
                 {
                     string q; lock (_mine) { q = Path.Combine(Path.GetDirectoryName(p), Path.GetFileNameWithoutExtension(p) + " " + I18n.T("(손상)") + Path.GetExtension(p)); if (_mine.Contains(q) || Disk.Kind(q) != 0) q = Free(q); _mine.Add(q); }
-                    if (mem != null) using (var f = new FileStream(Disk.L(q), FileMode.CreateNew, FileAccess.Write, FileShare.None)) f.Write(mem.GetBuffer(), 0, (int)n); else Disk.Put(tmp, q, false);
+                    if (mem != null) using (var f = new FileStream(Disk.L(q), FileMode.CreateNew, FileAccess.Write, FileShare.None)) f.Write(mem.GetBuffer(), 0, (int)n); else Disk.Put(tmp, q, false); if (_zone != null) Labs.WriteZone(q, _zone);
                     say += " — " + I18n.F("읽은 데까지 '{0}' (으)로 남겼습니다", Path.GetFileName(q));
                 }
                 else if (mem == null) File.Delete(Disk.L(tmp));
@@ -127,7 +133,7 @@ namespace ZipNow
             catch (IOException) { if (mem == null) try { File.Delete(Disk.L(tmp)); } catch (IOException) { } }
             catch (UnauthorizedAccessException) { }
             if (had) say += " · " + I18n.T("있던 파일은 그대로 두었습니다");
-            lock (Res) Res.Errors.Add(e.Name + ": " + say);
+            lock (Res) Res.Errors.Add(Look.Show(e.Name) + ": " + say);
         }
 
         public void Dir(ZEntry e)

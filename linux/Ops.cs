@@ -67,7 +67,7 @@ namespace ZipNow
         /// <summary>압축 파일 열기 (암호가 필요하면 물어봄). 실패 = null</summary>
         public static async Task<Arc> Open(Visual owner, string path)
         {
-            Arc a = null; string err = null; string name = Path.GetFileName(path); async Task Try(string pw) { err = null; await Run(owner, I18n.F("여는 중: {0}", name), async (pr, ct) => { pr(-1, "목록을 읽는 중…"); await Task.Run(() => { try { a = Archive.Open(path, pw); } catch (Exception ex) { Kit.Log("열기 실패: " + ex.GetBaseException().Message); err = Nix.Say(ex); } }).WaitAsync(ct); }); }
+            Arc a = null; string err = null; string name = Path.GetFileName(path); async Task Try(string pw) { err = null; await Run(owner, I18n.F("여는 중: {0}", name), async (pr, ct) => { pr(-1, "목록을 읽는 중…"); await Task.Run(() => { try { a = Archive.Open(path, pw, ct); a.Finds = Look.Scan(a, ct); } catch (OperationCanceledException) { } catch (Exception ex) { Kit.Log("열기 실패: " + ex.GetBaseException().Message); err = Nix.Say(ex); } }).WaitAsync(ct); }); }
             await Try(null); if (a == null && err == Zip.Wrong) { var pw = await Dialogs.Input(owner, "목록까지 암호가 걸린 압축 파일입니다. 암호를 입력하세요.", "", name, true); if (string.IsNullOrEmpty(pw)) return null; await Try(pw); }
             if (a == null) { if (err != null) await Dialogs.Error(owner, name + "\n\n" + I18n.T(err)); return null; } string say = "암호가 걸린 압축 파일입니다. 암호를 입력하세요.";
             while (a.Encrypted && a.Password == null)
@@ -85,7 +85,8 @@ namespace ZipNow
             if (!CanWrite(dest)) { if (!await Dialogs.Confirm(owner, I18n.F("{0} 에 쓸 수 없습니다. 다른 폴더에 풀까요?", shown), "폴더 고르기…")) return null; var d = await Files.Folder(owner, "풀 폴더", Kit.Home); if (d == null) return null; dest = Archive.Dest(arc, mode ?? ExtractMode, d); }
             Conflict conflict = ConflictMode switch { "skip" => Conflict.Skip, "rename" => Conflict.Rename, _ => Conflict.Overwrite };
             if (ConflictMode == "ask") { int c = await Task.Run(() => Archive.Conflicts(arc, dest, only)); if (c > 0) { int k = await Dialogs.Choose(owner, I18n.F("{0} 에 같은 이름의 파일이 {1}개 있습니다.", shown, c), "덮어쓰기", "건너뛰기", "이름 바꾸기", "취소"); if (k < 0 || k == 3) return null; conflict = (Conflict)k; } }
-            OpResult res = null; again: bool ok = await Run(owner, I18n.F("풀기: {0}", Path.GetFileName(path)), async (pr, ct) => { pr(0, "푸는 중…"); res = await Task.Run(() => Archive.Extract(arc, dest, names, conflict, UiProg(pr), ct)); }); if (!ok || res == null) return null;
+            if (!await Allow(owner, arc, Look.TooBig(arc, only))) return null;
+            OpResult res = null; again: string big = null; bool ok = await Run(owner, I18n.F("풀기: {0}", Path.GetFileName(path)), async (pr, ct) => { pr(0, "푸는 중…"); try { res = await Task.Run(() => Archive.Extract(arc, dest, names, conflict, UiProg(pr), ct)); } catch (BigException ex) { big = ex.Message; } }); if (big != null) { if (await Allow(owner, arc, big)) goto again; return null; } if (!ok || res == null) return null;
             if (res.Errors.Any(e => e.EndsWith(I18n.T(Zip.Wrong)) || e.EndsWith(Zip.Wrong)) && res.Files == 0 && arc.Encrypted) { var pw = await Dialogs.Input(owner, "암호가 맞지 않습니다. 다시 입력하세요.", "", Path.GetFileName(path), true); if (string.IsNullOrEmpty(pw)) { try { if (!Directory.EnumerateFileSystemEntries(dest).Any()) Directory.Delete(dest); } catch (IOException) { } arc.Password = null; return null; } arc.Password = pw; goto again; }
             if (res.Errors.Count > 0) { await Dialogs.Error(owner, I18n.F("{0}개 항목을 풀지 못했습니다:\n\n{1}", res.Errors.Count, Lines(res.Errors))); return res; }
             await Tell(owner, "다 풀었지만 알아 둘 것이 있습니다:", res.Notes, "풀기");
@@ -97,6 +98,9 @@ namespace ZipNow
             }
             if (openAfter && OpenAfter) Kit.Open(dest); return res;
         }
+
+        /// <summary>풀면 지나치게 커지는 파일이면 물어봄. 풀어도 되면 true</summary>
+        static async Task<bool> Allow(Visual owner, Arc arc, string big) { if (big == null) return true; if (!await Dialogs.Confirm(owner, big + "\n\n" + I18n.T("이 파일을 어디서 받았는지 알고 있을 때만 푸세요."), "그래도 풀기", "풀지 않기", true)) return false; return arc.BigOk = true; }
 
         /// <summary>ZIP 고치기 (넣기 · 지우기). 성공 = true</summary>
         public static async Task<bool> Update(Visual owner, string zip, IList<string> inputs, string folder, IList<string> remove, string rename = null)

@@ -41,8 +41,11 @@ namespace ZipNow
             new() { Id = "sniff", Name = "내용을 보고 저장만 하기", Desc = "ZIP 을 만들 때 파일 앞부분을 시험 삼아 압축해 보고, 거의 줄지 않는 파일(확장자로는 모르는 동영상 · 암호화된 파일 등)은 저장만 해서 더 빠르게 만듭니다." },
             new() { Id = "nested", Name = "안에 든 압축 파일도 풀기", Desc = "압축 파일을 모두 푼 뒤, 거기서 나온 압축 파일(최대 20개)도 각각 새 폴더에 한 번 더 풉니다." },
             new() { Id = "paste", Name = "Ctrl+V 로 바로 압축", Desc = "파일 관리자에서 복사한 파일 · 폴더를 PackRat 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다)." },
+            new() { Id = "alike", Name = "비슷한 파일끼리 모아 압축", Desc = "tar.gz · tar.zst 를 만들 때 같은 종류의 파일을 붙여 놓아 더 작게 만듭니다. 글 · 코드가 많은 폴더에서 5~9% 줄었고, 7z · tar.xz 는 거의 그대로입니다. 사진 · 동영상과 ZIP 에는 효과가 없습니다." },
             new() { Id = "quiet", Name = "뒤에서 조용히 작업", Desc = "압축 · 풀기 · 변환을 가장 낮은 CPU · 디스크 우선순위로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다." },
         };
+        /// <summary>alike: 폴더 먼저, 파일은 종류(확장자) → 이름 → 차례로 (Windows 판: ../src/Extras.cs)</summary>
+        internal static List<TI> Alike<TI>(List<TI> items, Func<TI, bool> dir, Func<TI, string> name) { string Leaf(string n) { n = n.TrimEnd('/'); return n.Substring(n.LastIndexOf('/') + 1); } return items.Where(dir).Concat(items.Where(i => !dir(i)).OrderBy(i => Path.GetExtension(name(i)).ToLowerInvariant(), StringComparer.Ordinal).ThenBy(i => Leaf(name(i)), StringComparer.OrdinalIgnoreCase).ThenBy(name, StringComparer.Ordinal)).ToList(); }
         public static bool On(string id) => Kit.GetBool("lab." + id, false); public static void Set(string id, bool on) => Kit.Set("lab." + id, on ? true : null);
         public static string WatchDir { get { var d = Kit.Get("lab.watch.dir"); return d.Length > 0 ? d : Downloads; } set => Kit.Set("lab.watch.dir", value); }
         static string Downloads { get { try { string f = Path.Combine(Kit.ConfigHome, "user-dirs.dirs"); if (File.Exists(f)) foreach (var l in File.ReadLines(f)) if (l.StartsWith("XDG_DOWNLOAD_DIR=")) return l.Substring(17).Trim('"').Replace("$HOME", Kit.Home); } catch (IOException) { } return Path.Combine(Kit.Home, "Downloads"); } }

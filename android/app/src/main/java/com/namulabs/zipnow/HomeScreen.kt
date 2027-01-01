@@ -72,6 +72,7 @@ internal fun Home(act: MainActivity) {
                     BigAction(Modifier.weight(1f), Icons.Outlined.Unarchive, t("열기 · 풀기", "Open · Extract"), "ZIP · 7z · RAR · tar") { open.launch(arrayOf("*/*")) }
                 }
             }
+            item(span = all) { StashUi.HomeRow(act) }
             item(span = all) { SectionTitle(t("저장소 · 파일", "Storage · Files"), Modifier.padding(top = 8.dp)) }
             items(Storage.vols.toList(), key = { "v" + it.key }) { v -> VolCard(v) { act.askNotif(); if (!Cmd.openVol(v)) Ui.volAsk = v } }
             item(span = all) { Hint(if (!Storage.allAccess) t("저장소를 누르면 접근 방법을 고를 수 있습니다 (모든 파일 접근 · 폴더 하나만).", "Tap a storage to choose how PackRat may access it (All files · one folder).")

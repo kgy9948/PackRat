@@ -57,13 +57,13 @@ namespace ZipNow
 
         /// <summary>목록. 항목의 Eng 에 어느 쪽으로 읽었는지 (1 = libarchive, 2 = 앱 안)</summary>
         /// <param name="broken">잘렸거나 깨져 앞에서부터 찾아낸 것만일 때 그 까닭</param>
-        public static List<ZEntry> List(string path, string password, out string broken)
+        public static List<ZEntry> List(string path, string password, out string broken, CancellationToken ct = default)
         {
             broken = null; var parts = Parts(path); Exception first = null; var l = new List<ZEntry>(); const string Part = "압축 파일의 목록이 손상되었습니다. 찾아낸 항목만 보입니다"; bool Some(Exception ex) => l.Count > 0 && ex.Message != Zip.Wrong && !l.Any(e => e.Encrypted);
             if (La.Ok && !NeedsManaged(parts))
-                try { using var gz = IsGz(path) ? new GzIn(path) : null; La.Read(parts, password, gz == null && Single(path), (e, _) => l.Add(e), default, gz); if (Single(path) && l.Count == 1) { l[0].Name = Archive.BaseName(path); l[0].CSize = new FileInfo(path).Length; if (l[0].Time == default) l[0].Time = File.GetLastWriteTime(path); } if (l.Count > 0 && !l.Any(e => e.Encrypted)) return l; }
+                try { using var gz = IsGz(path) ? new GzIn(path) : null; La.Read(parts, password, gz == null && Single(path), (e, _) => l.Add(e), ct, gz); if (Single(path) && l.Count == 1) { l[0].Name = Archive.BaseName(path); l[0].CSize = new FileInfo(path).Length; if (l[0].Time == default) l[0].Time = File.GetLastWriteTime(path); } if (l.Count > 0 && !l.Any(e => e.Encrypted)) return l; }
                 catch (LaException ex) { if (Some(ex)) { broken = Part; return l; } first = ex; }
-            l.Clear(); try { Managed.List(parts, password, l, default); return l; } catch (Exception ex) when (ex is IOException or InvalidDataException && Some(ex)) { broken = Part; return l; } catch (Exception ex) when (first != null && ex is NotSupportedException) { throw new InvalidDataException(first.Message); }
+            l.Clear(); try { Managed.List(parts, password, l, ct); return l; } catch (Exception ex) when (ex is IOException or InvalidDataException && Some(ex)) { broken = Part; return l; } catch (Exception ex) when (first != null && ex is NotSupportedException) { throw new InvalidDataException(first.Message); }
         }
 
         /// <summary>gzip 은 우리가 풀어서 libarchive 에 넘김: libarchive 는 gzip 끝의 확인 값을 보지 않아, 내용이 바뀐 .tar.gz 를 멀쩡하다고 함</summary>
@@ -80,12 +80,12 @@ namespace ZipNow
         public static OpResult Extract(Arc a, string dest, Func<ZEntry, bool> only, Conflict conflict, Prog prog, CancellationToken ct, bool test) => OnThread(() =>
         {
             var sw = Stopwatch.StartNew(); var res = new OpResult { Output = dest }; var parts = Parts(a.Path); bool managed = !La.Ok || a.Entries.Any(e => e.Eng == 2) || NeedsManaged(parts), single = Single(a.Path); string one = single && a.Entries.Count == 1 ? a.Entries[0].Name : null;
-            long total = Math.Max(1, a.Entries.Where(e => !e.IsDir && (only == null || only(e))).Sum(e => e.USize)), done = 0, size = Math.Max(1, new FileInfo(a.Path).Length); var sink = new Sink(dest, conflict, res, test); sink.Room(a.Entries.Where(e => !e.IsDir && (only == null || only(e)))); var by = new Dictionary<string, ZEntry>(StringComparer.Ordinal); foreach (var e in a.Entries) by[e.Name] = e;
+            long total = Math.Max(1, a.Entries.Where(e => !e.IsDir && (only == null || only(e))).Select(e => e.USize).Total()), done = 0, limit = Look.Limit(a.OnDisk); var sink = new Sink(dest, conflict, res, test); sink.Room(a.Entries.Where(e => !e.IsDir && (only == null || only(e)))); var by = new Dictionary<string, ZEntry>(StringComparer.Ordinal); foreach (var e in a.Entries) by[e.Name] = e;
             void Each(ZEntry e, Func<Stream, long> copy)
             {
                 if (one != null) e.Name = one; if (only != null && !only(e)) return; uint k = e.Mode & St.Fmt; if (e.IsDir) { sink.Dir(e); return; } if (e.Hard || k == St.Lnk && e.Link != null) { sink.Link(e); return; }
-                if (k == St.Lnk) { var ms = new MemoryStream(); copy(ms); e.Link = Text(ms.ToArray()); if (e.Link.Length > 0) sink.Link(e); return; } if (k is not (0 or St.Reg)) { sink.Error(e.Name, "소켓 · 장치 파일이라 건너뜀"); sink.Skip(); return; }
-                try { if (sink.File_(e, o => { var m = new Meter(o, n => { done += n; prog?.Invoke(Math.Min(done, total), total, e.Name); }); return copy(m); }) && by.TryGetValue(e.Name, out var z)) z.Out = e.Out; }
+                if (k == St.Lnk) { var ms = new MemoryStream(); copy(new Meter(ms, _ => { if (ms.Length > 65536) throw new InvalidDataException("크기가 맞지 않음 (손상)"); })); e.Link = Text(ms.ToArray()); if (e.Link.Length > 0) sink.Link(e); return; } if (k is not (0 or St.Reg)) { sink.Error(e.Name, "소켓 · 장치 파일이라 건너뜀"); sink.Skip(); return; }
+                try { if (sink.File_(e, o => { var m = new Meter(o, n => { done += n; if (!test && !a.BigOk && done > limit) throw Look.Over(done); prog?.Invoke(Math.Min(done, total), total, e.Name); }); return copy(m); }) && by.TryGetValue(e.Name, out var z)) z.Out = e.Out; }
                 catch (LaException ex) { sink.Error(e.Name, ex.Message); if (ex.Message == Zip.Wrong) throw; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !Nix.Fatal(ex) && ex.Message != Zip.Wrong) { sink.Error(e.Name, Nix.Say(ex)); }
             }
@@ -94,6 +94,13 @@ namespace ZipNow
             if (managed && res.Errors.Count == 0) try { using var h = File.OpenRead(a.Path); if (h.ReadByte() == 0xFD && h.ReadByte() == 0x37) res.Notes.Add(I18n.T("이 시스템에는 libarchive 가 없어 .xz 의 확인 값은 견주지 못했습니다")); } catch (IOException) { }
             sink.Finish(); res.Time = sw.Elapsed; return res;
         });
+        /// <summary>쓰지 않고 항목마다 내용을 읽음 (비교)</summary>
+        internal static void Each(Arc a, Action<ZEntry, Func<Stream, long>> each, CancellationToken ct)
+        {
+            if (a.Kind == ArcKind.Gz1) { using var z = new GzIn(a.Path); each(a.Entries[0], o => { var b = new byte[1 << 18]; long t = 0; int n; while ((n = z.Read(b, 0, b.Length)) > 0) { ct.ThrowIfCancellationRequested(); o.Write(b, 0, n); t += n; } return t; }); return; }
+            var parts = Parts(a.Path); bool managed = !La.Ok || a.Entries.Any(e => e.Eng == 2) || NeedsManaged(parts), single = Single(a.Path); string one = single && a.Entries.Count == 1 ? a.Entries[0].Name : null; void Named(ZEntry e, Func<Stream, long> copy) { if (one != null) e.Name = one; each(e, copy); }
+            if (managed) Managed.Read(parts, a.Password, Named, ct); else { using var gz = IsGz(a.Path) ? new GzIn(a.Path) : null; La.Read(parts, a.Password, gz == null && single, Named, ct, gz); }
+        }
         sealed class Meter : Stream
         {
             readonly Stream _s; readonly Action<int> _n; public Meter(Stream s, Action<int> n) { _s = s; _n = n; } public override void Write(byte[] b, int o, int c) { _s.Write(b, o, c); _n(c); }
@@ -108,7 +115,7 @@ namespace ZipNow
             if (ext == ".7z" && !Lzma) throw new NotSupportedException("7z 를 만들려면 libarchive 나 7-Zip 이 필요합니다 (libarchive13 또는 7zip 꾸러미).");
             if (ext == ".tar.xz" && !Xz) throw new NotSupportedException("tar.xz 를 만들려면 libarchive 나 xz 가 필요합니다 (libarchive13 또는 xz-utils 꾸러미).");
             if (ext is not (".7z" or ".tar" or ".tar.gz" or ".tar.bz2" or ".tar.xz" or ".tar.zst")) throw new NotSupportedException("만들 수 없는 형식입니다: " + ext);
-            var items = Zip.WalkAll(inputs, Path.GetFullPath(output), res, ct, excl); long total = Math.Max(1, items.Where(i => i.St.IsReg).Sum(i => i.St.Size)), done = 0; void Step(long n, string name) { done += n; prog?.Invoke(done, total, name); }
+            var items = Zip.WalkAll(inputs, Path.GetFullPath(output), res, ct, excl); if (ext != ".tar" && Labs.On("alike")) items = Labs.Alike(items, i => i.St.IsDir, i => i.Rel); long total = Math.Max(1, items.Where(i => i.St.IsReg).Sum(i => i.St.Size)), done = 0; void Step(long n, string name) { done += n; prog?.Invoke(done, total, name); }
             try
             {
                 if (ext == ".7z" && (pw || !La.Ok)) SevenZip(part, items, level, password, res, prog, ct);
@@ -139,7 +146,7 @@ namespace ZipNow
                 var names = mine.Where(i => !i.St.IsDir || !items.Any(k => k != i && k.Rel.StartsWith(i.Rel, StringComparison.Ordinal))).Select(i => i.Rel.TrimEnd('/')).ToLookup(n => n.Any(char.IsSurrogate)); if (names[true].Sum(n => n.Length * 4 + 8) > 1 << 20) throw new IOException("이모지가 든 이름이 너무 많아 7-Zip 으로 넣을 수 없습니다. ZIP 을 쓰세요."); File.WriteAllText(list, string.Join("\n", names[false]) + "\n", new UTF8Encoding(false));
                 try
                 {
-                    var args = new List<string> { "a", "-t7z", "-mx=" + level, "-mmt=" + Zip.Threads, "-snl", "-y", "-bso0", "-bse2", "-bsp1", "-scsUTF-8", "-spd" }; if (!string.IsNullOrEmpty(password)) { args.Add("-p"); args.Add("-mhe=on"); } args.Add("--"); args.Add(Path.GetFullPath(part)); args.InsertRange(args.IndexOf("--"), names[true].Select(n => "-i!" + n)); if (names[false].Any()) args.Insert(args.IndexOf("--"), "-i@" + list);
+                    var args = new List<string> { "a", "-t7z", "-mx=" + level, "-mmt=" + Zip.Threads, "-snl", "-y", "-bso0", "-bse2", "-bsp1", "-scsUTF-8", "-spd" }; if (Labs.On("alike")) args.Add("-mqs=on"); if (!string.IsNullOrEmpty(password)) { args.Add("-p"); args.Add("-mhe=on"); } args.Add("--"); args.Add(Path.GetFullPath(part)); args.InsertRange(args.IndexOf("--"), names[true].Select(n => "-i!" + n)); if (names[false].Any()) args.Insert(args.IndexOf("--"), "-i@" + list);
                     var psi = Kit.Psi(Seven, args); psi.WorkingDirectory = g.Key; psi.RedirectStandardInput = psi.RedirectStandardOutput = psi.RedirectStandardError = true; psi.StandardInputEncoding = new UTF8Encoding(false); psi.Environment["LC_ALL"] = "C.UTF-8"; using var p = Process.Start(psi);
                     if (!string.IsNullOrEmpty(password)) { p.StandardInput.Write(password + "\n" + password + "\n"); } p.StandardInput.Close(); var err = p.StandardError.ReadToEndAsync(); using var reg = ct.Register(() => { try { p.Kill(true); } catch (InvalidOperationException) { } });
                     var sb = new StringBuilder(); int c; while ((c = p.StandardOutput.Read()) >= 0) { if (c is '\r' or '\n' or 8) { var m = Regex.Match(sb.ToString(), @"^\s*(\d+)%"); if (m.Success) prog?.Invoke(int.Parse(m.Groups[1].Value), 100, sb.ToString().Substring(m.Length).Trim(' ', '+', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9')); sb.Clear(); } else sb.Append((char)c); }

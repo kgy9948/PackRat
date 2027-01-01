@@ -195,7 +195,14 @@ namespace NowKit
             foreach (var k in NotForOthers) p.Environment.Remove(k);
             return p;
         }
-        public static string Quote(string a) => string.IsNullOrEmpty(a) ? "\"\"" : a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0 ? a : "\"" + a.Replace("\\\"", "\\\\\"").Replace("\"", "\\\"") + (a.EndsWith("\\") ? "\\" : "") + "\"";
+        /// <summary>명령줄 글의 인자 하나 (.NET 이 Arguments 를 나누는 규칙: 따옴표 앞과 맨 끝의 \\ 는 두 배로). 무엇이 들어 있어도 인자 하나로 남음</summary>
+        public static string Quote(string a)
+        {
+            if (string.IsNullOrEmpty(a)) return "\"\""; if (a.IndexOfAny(new[] { ' ', '\t', '\n', '\v', '"' }) < 0) return a;
+            var b = new StringBuilder("\""); int n = 0;
+            foreach (char c in a) { if (c == '\\') { n++; continue; } b.Append('\\', c == '"' ? n * 2 + 1 : n); n = 0; b.Append(c); }
+            return b.Append('\\', n * 2).Append('"').ToString();
+        }
         public static string JoinArgs(IEnumerable<string> args) => string.Join(" ", args.Select(Quote));
         /// <summary>sh 에 넣을 때의 따옴표</summary>
         public static string ShQuote(string a) => "'" + (a ?? "").Replace("'", "'\\''") + "'";

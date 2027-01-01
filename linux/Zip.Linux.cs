@@ -95,12 +95,13 @@ namespace ZipNow
         }
 
         /// <summary>이 엔진이 직접 풀 수 있는지. 못 하는 것(옛 압축 방식 · 인증서 암호)은 libarchive 로</summary>
-        public static bool CanNative(List<ZEntry> list) => list.All(e => e.IsDir || e.Real is 0 or 8 or 9 or 12 or 14 or 93 or 95 or 98 && (e.Flags & 0x40) == 0 && (e.Method != 99 || e.Aes is >= 1 and <= 3));
+        /// <remarks>모르는 방식은 그 항목만 오류로. 아주 옛 방식(Shrink · Reduce · Implode)이 든 것만 넘기고, 그때도 넘겨받는 쪽이 깨진 데이터에서 영원히 도는 방식이 섞였으면 넘기지 않음</remarks>
+        public static bool CanNative(List<ZEntry> list) { var f = list.Where(e => !e.IsDir).ToList(); return !f.Any(e => e.Method is >= 1 and <= 6 or 10) || f.Any(e => e.Method is 99 or 12 or 14 or 93 or 95 or 98); }
 
         /// <summary>안전한 대상 경로: ../ · 절대 경로를 막고, 한 이름이 255바이트를 넘으면(윈도우에서 만든 긴 한글 이름) 줄임</summary>
         public static string SafeJoin(string dest, string name)
         {
-            var parts = name.Split('/').Where(s => s.Length > 0 && s != "." && s != "..").Select(Fit).ToArray(); if (parts.Length == 0) return null;
+            if (Look.Endless(name)) return null; var parts = Look.Flat(name).Split('/').Where(s => s.Length > 0 && s != "." && s != "..").Select(Fit).ToArray(); if (parts.Length == 0) return null;
             if (OperatingSystem.IsWindows()) for (int i = 0; i < parts.Length; i++) parts[i] = string.Concat(parts[i].Select(c => c < 32 || "<>:\"|?*\\".Contains(c) ? '_' : c));
             string root = NoSlash(System.IO.Path.GetFullPath(dest)) + System.IO.Path.DirectorySeparatorChar, full = root + string.Join(System.IO.Path.DirectorySeparatorChar, parts); return full;
         }
@@ -116,7 +117,7 @@ namespace ZipNow
         public static OpResult Extract(string path, string dest, List<ZEntry> list, Func<ZEntry, bool> only, Conflict conflict, Prog prog, CancellationToken ct, bool test = false, int threads = 0, string password = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew(); var res = new OpResult { Output = dest }; list ??= List(path); var sel = list.Where(e => only == null || only(e)).ToList(); var sink = new Sink(dest, conflict, res, test); foreach (var e in sel) e.Out = null; sink.Room(sel.Where(e => !e.IsDir));
-            long total = Math.Max(1, sel.Where(e => !e.IsDir).Sum(e => e.USize)), done = 0; foreach (var d in sel.Where(e => e.IsDir)) sink.Dir(d);
+            long total = Math.Max(1, sel.Where(e => !e.IsDir).Select(e => e.USize).Total()), done = 0; foreach (var d in sel.Where(e => e.IsDir)) sink.Dir(d);
             var files = sel.Where(e => !e.IsDir).OrderByDescending(e => e.USize).ToList(); var q = new ConcurrentQueue<ZEntry>(files); threads = threads > 0 ? threads : Threads; Exception fatal = null; bool quiet = Labs.On("quiet");
             var workers = Enumerable.Range(0, Math.Max(1, Math.Min(threads, files.Count))).Select(_ => Task.Factory.StartNew(() =>
             {
@@ -129,9 +130,9 @@ namespace ZipNow
                         long Copy(Stream o)
                         {
                             fs.Position = e.Offset; if (r.ReadUInt32() != 0x04034b50) throw new InvalidDataException("로컬 헤더가 손상되었습니다"); fs.Position = e.Offset + 26; int nl = r.ReadUInt16(), xl = r.ReadUInt16(); fs.Position = e.Offset + 30 + nl + xl;
-                            Stream raw = new Bounded(fs, e.CSize); AesIn aes = null; if (e.Encrypted) { if (string.IsNullOrEmpty(password)) throw new CryptographicException(Wrong); raw = e.Method == 99 ? aes = new AesIn(raw, password, e.Aes, e.CSize) : new OldCrypt(raw, password, (e.Flags & 8) != 0 ? (byte)(e.DosTime >> 8) : (byte)(e.Crc >> 24)); }
-                            var src = e.Real is 0 or 8 ? Decoder(raw, e) : new Managed.Safe(() => Decoder(raw, e)); uint crc = 0; long w = 0; int n;
-                            while ((n = src.Read(buf, 0, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); crc = Crc32.Update(crc, buf, 0, n); o.Write(buf, 0, n); w += n; if (w > e.USize) break; prog?.Invoke(Interlocked.Add(ref done, n), total, e.Name); }
+                            Stream raw = new Bounded(fs, e.CSize); AesIn aes = null; if (e.Encrypted) { if (string.IsNullOrEmpty(password)) throw new CryptographicException(Wrong); if (e.Method == 99 && (e.Aes < 1 || e.Aes > 3)) throw new InvalidDataException("CRC 오류 (손상)"); raw = e.Method == 99 ? aes = new AesIn(raw, password, e.Aes, e.CSize) : new OldCrypt(raw, password, (e.Flags & 8) != 0 ? (byte)(e.DosTime >> 8) : (byte)(e.Crc >> 24)); }
+                            var src = e.Real is 0 or 8 ? Decoder(raw, e) : new Managed.Safe(() => Decoder(new Managed.Dry(raw), e)); uint crc = 0; long w = 0; int n;
+                            while ((n = src.Read(buf, 0, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); if (w + n > e.USize) { w += n; break; } crc = Crc32.Update(crc, buf, 0, n); o.Write(buf, 0, n); w += n; prog?.Invoke(Interlocked.Add(ref done, n), total, e.Name); }
                             if (src != raw) src.Dispose(); if (w != e.USize) throw new InvalidDataException("크기가 맞지 않음 (손상)"); if (!(e.Ae2 && e.Aes > 0) && crc != e.Crc) throw new InvalidDataException(e.Encrypted && aes == null ? Wrong : "CRC 오류 (손상)"); if (aes != null && !aes.Verify()) throw new InvalidDataException("CRC 오류 (손상)"); return w;
                         }
                         if (e.IsLink && e.USize is > 0 and < 65536) { var ms = new MemoryStream(); long n = Copy(ms); if (test) { lock (res) { res.Files++; res.Bytes += n; } } else { e.Link = Encoding.UTF8.GetString(ms.ToArray()); sink.Link(e); } }

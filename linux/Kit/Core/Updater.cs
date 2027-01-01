@@ -198,6 +198,8 @@ namespace NowKit
             finally { Interlocked.Exchange(ref _busy, 0); }
         }
         static readonly SemaphoreSlim Gate = new(1, 1);
+        /// <summary>이 앱을 낸 계정의 저장소에 올린 릴리스 파일의 주소인가 (저장소 이름은 바뀔 수 있어 계정까지만 봄). 시험 때는 가짜 사이트의 것</summary>
+        internal static bool Ours(string url, string repo) => Test != null && (url ?? "").StartsWith(Test + "/", StringComparison.Ordinal) || Regex.IsMatch(url ?? "", "^https://github\\.com/" + Regex.Escape(repo.Split('/')[0]) + @"/[\w.-]+/releases/download/[^/?#\\]+/[^/?#\\]+$", RegexOptions.IgnoreCase) && !url.Contains("..");
         public static async Task FetchAsync(ReleaseInfo r, IProgress<double> progress, CancellationToken ct)
         {
             string name = r.Match(AssetPattern) ?? throw new IOException(I18n.T("이 릴리스에 이 시스템용 파일이 없습니다")); await Gate.WaitAsync(ct).ConfigureAwait(false);
@@ -206,7 +208,9 @@ namespace NowKit
                 if (Pending?.Ver != r.Ver || PendingFile == null || !File.Exists(PendingFile))
                 {
                     r.Info.TryGetValue(name, out var i); string sha = await ShaAsync(r, name).ConfigureAwait(false);
-                    PendingFile = await DownloadAsync(r.UrlOf(name), Path.Combine(TempDir, name), i.size, progress, ct, sha).ConfigureAwait(false); Pending = r; Kit.Log("새 버전 받아 둠: " + r.VerText + (sha == null ? " (SHA-256 정보 없음, 크기만 확인)" : ""));
+                    // 확인 값이 없거나 이 앱을 낸 계정의 것이 아닌 파일은 쓰지 않음
+                    if (sha == null || !Ours(r.UrlOf(name), Kit.Meta.Repo)) throw new IOException(I18n.T("이 릴리스에는 파일이 진짜인지 확인할 값이 없어 설치하지 않습니다. 잠시 뒤 다시 해 보세요."));
+                    PendingFile = await DownloadAsync(r.UrlOf(name), Path.Combine(TempDir, name), i.size, progress, ct, sha).ConfigureAwait(false); Pending = r; Kit.Log("새 버전 받아 둠: " + r.VerText);
                 }
             }
             finally { Gate.Release(); }

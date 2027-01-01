@@ -303,13 +303,26 @@ namespace NowKit
             finally { Interlocked.Exchange(ref _busy, 0); }
         }
 
+        /// <summary>이 앱을 낸 계정의 저장소에 올린 릴리스 파일의 주소인가 (저장소 이름은 바뀔 수 있어 계정까지만 봄)</summary>
+        internal static bool Ours(string url, string repo) => Regex.IsMatch(url ?? "", "^https://github\\.com/" + Regex.Escape(repo.Split('/')[0]) + @"/[\w.-]+/releases/download/[^/?#\\]+/[^/?#\\]+$", RegexOptions.IgnoreCase) && !url.Contains("..");
+        /// <summary>릴리스 정보에 확인 값이 없을 때 (GitHub 요청 한도에 걸려 페이지로 읽었을 때 등): GitHub 에 그 태그를 묻고, 안 되면 사이트 목록에서 같은 주소를 찾음 (주소가 같은 파일의 값이므로 오래된 목록도 괜찮음)</summary>
+        static async Task<string> FindDigest(string tag, string url)
+        {
+            string In(object assets) => (MiniJson.Arr(assets) ?? new List<object>()).Where(a => string.Equals(MiniJson.Str(a, "browser_download_url"), url, StringComparison.OrdinalIgnoreCase)).Select(Digest).FirstOrDefault(d => d != null);
+            try { var d = In(MiniJson.Get(MiniJson.Parse(await Within(Http.GetStringAsync("https://api.github.com/repos/" + Kit.Meta.Repo + "/releases/tags/" + Uri.EscapeDataString(tag))).ConfigureAwait(false)), "assets")); if (d != null) return d; }
+            catch (Exception ex) { Kit.Log("확인 값을 읽지 못함 (GitHub): " + ex.GetBaseException().Message); }
+            try { return (MiniJson.Arr(MiniJson.Get(MiniJson.Get(MiniJson.Parse(await Within(Http.GetStringAsync("https://kgy9948.github.io/releases.json")).ConfigureAwait(false)), "repos"), Kit.Meta.Repo.Substring(Kit.Meta.Repo.IndexOf('/') + 1))) ?? new List<object>()).Select(r => In(MiniJson.Get(r, "assets"))).FirstOrDefault(d => d != null); }
+            catch (Exception ex) { Kit.Log("확인 값을 읽지 못함 (사이트): " + ex.GetBaseException().Message); return null; }
+        }
         static readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         /// <summary>이 릴리스의 설치 파일(포터블이면 zip)을 받아 둔다. 뒤에서 이미 받는 중이면 끝나길 기다려 그 파일을 씀</summary>
         public static async Task FetchAsync(ReleaseInfo r, IProgress<double> progress, CancellationToken ct)
         {
             string url = UseZip ? r.PortableUrl : r.SetupUrl, sha = UseZip ? r.PortableSha : r.SetupSha; long size = UseZip ? r.PortableSize : r.SetupSize;
             if (url == null) throw new IOException(I18n.T("이 릴리스에 설치 파일이 없습니다"));
-            if (Strict && (sha == null || !url.StartsWith("https://github.com/" + Kit.Meta.Repo + "/releases/download/", StringComparison.OrdinalIgnoreCase))) throw new IOException(I18n.T("이 릴리스에는 파일이 진짜인지 확인할 값이 없어, 관리자 권한으로는 설치하지 않습니다."));
+            if (sha == null && Ours(url, Kit.Meta.Repo)) sha = await FindDigest(r.Tag, url).ConfigureAwait(false);
+            // 확인 값이 없거나 이 앱을 낸 계정의 것이 아닌 파일은 권한과 상관없이 실행하지 않음
+            if (sha == null || !Ours(url, Kit.Meta.Repo)) throw new IOException(I18n.T("이 릴리스에는 파일이 진짜인지 확인할 값이 없어 설치하지 않습니다. 잠시 뒤 다시 해 보세요."));
             await _gate.WaitAsync(ct).ConfigureAwait(false);
             try
             {

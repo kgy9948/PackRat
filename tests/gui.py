@@ -46,6 +46,8 @@ class App:
         c = s.p.code(); c is None and s.p.kill(); return c
     def shot(s, name): os.environ.get('SHOTS') and [desk.shot(h, os.path.join(os.environ['SHOTS'], name + ('%d.png' % i))) for i, h in enumerate(s.p.tops())]
 def w(p, b): os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(b if isinstance(b, bytes) else b.encode())
+def nav(h, y):   # 왼쪽 메뉴 (한 컨트롤에 그려져 있어 자리로 누름)
+    c = min((c for c, t in kids(h) if 150 < desk.rect(c)[2] < 260 and desk.rect(c)[3] > 300), key=lambda c: desk.rect(c)[0]); [u.PostMessageW(c, m, k, y << 16 | 70) for m, k in ((0x200, 0), (0x201, 1), (0x202, 0))]
 def bin_(a): d = a.data + '/test-bin'; return os.listdir(d) if os.path.isdir(d) else []
 
 def t_recycle():
@@ -78,7 +80,7 @@ def t_edit():
 def t_settings():
     a = App('settings', ''); os.makedirs(a.dir, exist_ok=True); z = a.dir + '/m.zip'
     with zipfile.ZipFile(z, 'w') as f: [f.writestr('d%d/s%d/f.txt' % (i % 40, i), 'x') for i in range(20000)]
-    a.start('--open "%s"' % z); t = time.time(); is_('20,000 folders open quickly', a.wait('파일 20,000개', 30), a.text()); is_('in time', time.time() - t < 25, time.time() - t); main = max(a.p.tops(400), key=lambda h: desk.rect(h)[2]); a.click('설정'); is_('settings', a.wait('빼고 압축할 이름'), a.text()[:300])
+    a.start('--open "%s"' % z); t = time.time(); is_('20,000 folders open quickly', a.wait('파일 20,000개', 30), a.text()); is_('in time', time.time() - t < 25, time.time() - t); main = max(a.p.tops(400), key=lambda h: desk.rect(h)[2]); nav(main, 124); is_('settings', a.wait('빼고 압축할 이름'), a.text()[:300])
     e = [c for c, t in kids(main) if '.EDIT.' in cls(c).upper() and 'Thumbs.db' in t]; is_('box', bool(e)); [u.PostMessageW(e[0], 0x102, ord(x), 1) for x in 'zz;']; time.sleep(1); u.PostMessageW(main, 0x112, 0xF060, 0); a.end(); is_('typed names are kept when the window is closed at once', 'zz;' in json.load(open(a.data + '/settings.json', encoding='utf-8-sig')).get('exclude', ''), open(a.data + '/settings.json', encoding='utf-8').read())
 def t_many():
     a = App('many', '', **{'format': '.zip'}); n = 24; [w(a.dir + '/f%02d.txt' % i, str(i)) for i in range(n)]; ps = []
@@ -90,6 +92,15 @@ def cls(c): b = C.create_unicode_buffer(200); u.GetClassNameW(c, b, 200); return
 def t_shutdown():
     a = App('shutdown', '', **{'format': '.zip', 'level': 0}); d = a.dir + '/big'; w(d + '/a.txt', 'a'); f = open(d + '/big.bin', 'wb'); [f.write(os.urandom(1 << 20) * 8) for _ in range(120)]; f.close(); a.start('--compress "%s"' % d); is_('running', a.wait('big.bin') or a.wait('취소', 5), a.text()); time.sleep(.3)
     part = [x for x in os.listdir(a.dir) if x.endswith('.part')]; [(u.SendMessageW(h, 0x11, 0, 0), u.SendMessageW(h, 0x16, 1, 0)) for h in a.p.tops(100)]; a.end(10); left = [x for x in os.listdir(a.dir) if x not in ('app', 'big')]; is_('Windows shutdown: no half archive left', part and not left, (part, left)); is_('originals there', os.path.exists(d + '/big.bin'))
+def t_new():
+    import subprocess; a = App('new', ''); os.makedirs(a.dir, exist_ok=True); z = a.dir + '/safe.zip'; run = lambda *x: subprocess.run([a.app + '/PackRat.exe', *x], cwd=a.dir, capture_output=True, env=dict(os.environ, NOWKIT_AUTOSTART_SIM='x')).returncode
+    with zipfile.ZipFile(z, 'w') as f: f.writestr('사진.jpg.exe', 'x'); f.writestr('memo.txt', 'hello'); f.comment = '첫 메모'.encode()
+    a.start('--open "%s"' % z); is_('warns when opening', a.wait('조심할 것 1가지'), a.text()); main = max(a.p.tops(400), key=lambda h: desk.rect(h)[2]); a.shot('warn'); a.click('자세히'); is_('says which', a.wait('사진.jpg.exe') and a.wait('바이러스 검사는 아닙니다'), a.text()); a.click('확인'); time.sleep(.5)
+    lst = [c for c, t in kids(main) if 'SysListView32' in cls(c)][0]; [(u.PostMessageW(lst, 0x100, k, 1), time.sleep(.2)) for k in (0x28, 0x24)]; u.PostMessageW(lst, 0x100, 0x71, 1); is_('F2 asks for the name', a.wait('새 이름을 적어 주세요', 8), a.text()); a.type('renamed.txt'); a.shot('rename'); a.click('확인'); is_('renamed', a.wait('이름을 바꿨습니다', 15), a.text()); q = zipfile.ZipFile(z); is_('in the ZIP, note kept', 'renamed.txt' in q.namelist() and len(q.namelist()) == 2 and q.comment.decode() == '첫 메모', q.namelist()); q.close(); a.click('정보'); is_('info shows the note', a.wait('첫 메모', 8), a.text()); a.click('확인'); u.PostMessageW(main, 0x112, 0xF060, 0); a.end()
+    w(a.dir + '/big.zip', os.urandom(300000)); run('stash', 'big.zip', '-n', '4', '--lose', '2'); os.remove(a.dir + '/big.zip.2-4.stash'); os.rename(a.dir + '/big.zip', a.dir + '/keep.bin'); a.start('--open "%s"' % (a.dir + '/big.zip.1-4.stash')); is_('a piece opens the gather window', a.wait('조각 4개 가운데 3개를 찾았습니다'), a.text()); a.shot('gather'); a.click('되살리기'); is_('restored', a.wait('원본과 똑같은지 확인했습니다', 15) and open(a.dir + '/big.zip', 'rb').read() == open(a.dir + '/keep.bin', 'rb').read(), a.text()); main = max(a.p.tops(400), key=lambda h: desk.rect(h)[2]); u.PostMessageW(main, 0x112, 0xF060, 0); a.end()
+    with zipfile.ZipFile(a.dir + '/bomb.zip', 'w', zipfile.ZIP_DEFLATED) as f:
+        with f.open('zeros.bin', 'w', force_zip64=True) as g: [g.write(bytes(1 << 20)) for _ in range(2200)]
+    a.start('--extract-here "%s"' % (a.dir + '/bomb.zip')); is_('bomb: asks first', a.wait('디스크를 가득 채우려고'), a.text()); a.shot('bomb'); a.click('풀지 않기'); a.end(); is_('bomb: nothing written', not os.path.exists(a.dir + '/zeros.bin'))
 for n, f in list(globals().items()):
     if n.startswith('t_') and (not only or n[2:] in only):
         b = bad

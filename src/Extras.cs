@@ -118,13 +118,19 @@ namespace ZipNow
                 Desc = "탐색기에서 복사한 파일 · 폴더를 PackRat 창에서 Ctrl+V 하면 압축 설정대로 바로 압축합니다 (압축 파일만 복사했으면 풉니다)." },
             new Lab { Id = "quiet", Name = "뒤에서 조용히 작업",
                 Desc = "압축 · 풀기 · 변환하는 동안 PackRat 을 Windows 의 '백그라운드 모드'(CPU · 디스크 · 메모리 우선순위 낮춤)로 돌려, 큰 작업 중에도 다른 프로그램이 버벅이지 않게 합니다. 작업은 조금 느려질 수 있습니다." },
-            new Lab { Id = "motw", Name = "인터넷에서 받은 표시 옮기기",
-                Desc = "인터넷에서 받은 압축 파일(Zone.Identifier 가 붙은 것)을 풀면, 풀린 파일에도 같은 표시를 붙여 Windows 가 실행 전에 경고하게 합니다 (Windows 탐색기와 같은 동작)." },
+            new Lab { Id = "alike", Name = "비슷한 파일끼리 모아 압축",
+                Desc = "tar.gz · tar.zst 를 만들 때 같은 종류의 파일을 붙여 놓아 더 작게 만듭니다. 글 · 코드가 많은 폴더에서 5~9% 줄었고, 7z · tar.xz 는 거의 그대로입니다. 사진 · 동영상과 ZIP 에는 효과가 없습니다." },
             new Lab { Id = "longpaths", Name = "긴 경로 켜기 (시스템 설정)", System = true,
                 Desc = "Windows 의 긴 경로(260자 넘는 경로) 지원을 켜서, 폴더가 깊은 압축 파일도 오류 없이 풀고 만듭니다. 관리자 권한 · 레지스트리 값 1개를 바꾸고, 끄면 원래 값으로 정확히 되돌립니다." },
             new Lab { Id = "no8dot3", Name = "8.3 짧은 이름 만들기 끄기 (시스템 설정)", System = true,
                 Desc = "NTFS 가 새 파일마다 PROGRA~1 같은 짧은 이름을 같이 만드는 것을 꺼서, 수만 개짜리 압축 파일을 더 빨리 풉니다. 관리자 권한 · 레지스트리 값 1개를 바꾸고, 끄면 원래 값으로 정확히 되돌립니다." },
         };
+        /// <summary>alike: 폴더 먼저, 파일은 종류(확장자) → 이름 → 차례로. 비슷한 것끼리 붙어 있으면 7z · tar.* 가 더 작아짐. 풀면 똑같음</summary>
+        internal static List<TI> Alike<TI>(List<TI> items, Func<TI, bool> dir, Func<TI, string> name)
+        {
+            string Leaf(string n) { n = n.TrimEnd('/'); return n.Substring(n.LastIndexOf('/') + 1); }
+            return items.Where(dir).Concat(items.Where(i => !dir(i)).OrderBy(i => Path.GetExtension(name(i)).ToLowerInvariant(), StringComparer.Ordinal).ThenBy(i => Leaf(name(i)), StringComparer.OrdinalIgnoreCase).ThenBy(name, StringComparer.Ordinal)).ToList();
+        }
         public static bool On(string id) => SysTune.Find(id) is SysTune.Tune t ? SysTune.IsOn(t) : Kit.GetBool("lab." + id, false);
         public static void Set(string id, bool on) => Kit.Set("lab." + id, on ? (object)true : null);
 
@@ -148,10 +154,13 @@ namespace ZipNow
         static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr sa, uint disp, uint flags, IntPtr tmpl);
         const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000, OPEN_EXISTING = 3, CREATE_ALWAYS = 2;
 
+        /// <summary>인터넷에서 받은 압축 파일의 표시를 푼 파일에도 (기본 켬)</summary>
+        public static bool PassZone { get => Kit.GetBool("zone.pass", true); set => Kit.Set("zone.pass", value ? null : (object)false); }
+
         /// <summary>파일의 Zone.Identifier 내용 (없으면 null)</summary>
         public static string ReadZone(string path)
         {
-            using (var h = CreateFileW(path + ":Zone.Identifier", GENERIC_READ, 7, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero))
+            using (var h = CreateFileW(Disk.L(path) + ":Zone.Identifier", GENERIC_READ, 7, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero))
             {
                 if (h.IsInvalid) return null;
                 using (var fs = new FileStream(h, FileAccess.Read))
@@ -160,7 +169,7 @@ namespace ZipNow
         }
         public static bool WriteZone(string path, string content)
         {
-            using (var h = CreateFileW(path + ":Zone.Identifier", GENERIC_WRITE, 0, IntPtr.Zero, CREATE_ALWAYS, 0, IntPtr.Zero))
+            using (var h = CreateFileW(Disk.L(path) + ":Zone.Identifier", GENERIC_WRITE, 0, IntPtr.Zero, CREATE_ALWAYS, 0, IntPtr.Zero))
             {
                 if (h.IsInvalid) return false;
                 using (var fs = new FileStream(h, FileAccess.Write))
@@ -168,14 +177,14 @@ namespace ZipNow
                 return true;
             }
         }
-        /// <summary>인터넷(3) · 제한(4) 영역에서 온 압축 파일이면 그 표시</summary>
+        /// <summary>인터넷(3) · 제한(4) 영역에서 온 압축 파일이면 푼 파일에 붙일 표시 (받은 주소는 옮기지 않음)</summary>
         public static string InternetZone(string archive)
         {
             try
             {
                 var z = ReadZone(archive);
                 var m = z == null ? null : Regex.Match(z, @"ZoneId\s*=\s*(\d+)");
-                return m != null && m.Success && int.Parse(m.Groups[1].Value) >= 3 ? z : null;
+                return m != null && m.Success && int.Parse(m.Groups[1].Value) >= 3 ? "[ZoneTransfer]\r\nZoneId=" + m.Groups[1].Value + "\r\n" : null;
             }
             catch { return null; }
         }
@@ -186,7 +195,7 @@ namespace ZipNow
             if (z == null) return 0;
             int n = 0;
             foreach (var f in files)
-                try { if (File.Exists(f) && WriteZone(f, z)) n++; } catch { }
+                try { if (File.Exists(Disk.L(f))) { var t = File.GetLastWriteTimeUtc(Disk.L(f)); if (WriteZone(f, z)) { n++; File.SetLastWriteTimeUtc(Disk.L(f), t); } } } catch { }
             if (n > 0) Kit.Log("인터넷 표시를 붙임: " + n + "개 (" + Path.GetFileName(archive) + ")");
             return n;
         }

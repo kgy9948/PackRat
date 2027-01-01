@@ -218,7 +218,7 @@ private fun zipParallel(ctx: Context, srcs: List<Src>, level: Int, out: Uri, pro
             }
         }
         openOut(ctx, out).use { os ->
-            ZipArchiveOutputStream(BufferedOutputStream(os, 1 shl 17)).use { z ->
+            ZipArchiveOutputStream(BufferedOutputStream(os, 1 shl 17)).wholeNames().use { z ->
                 z.setUseZip64(Zip64Mode.AsNeeded)
                 creator.writeTo(z)
                 prog.phase = t("저장하는 중", "Saving")
@@ -333,12 +333,23 @@ private fun tar(ctx: Context, srcs: List<Src>, fmt: Fmt, level: Int, out: Uri, p
     }
 }
 
+/**
+ * 이름 · 메모의 마지막 글자가 깨지지 않게: commons-compress 는 자리가 모자라면 늘려 다시 쓰는데, 안드로이드의 글자 변환기는 반쯤 쓴 글자를 들고 있다가 그때 버린다
+ * (확장자 없는 '회의록' · '둘째' 같은 이름). UTF-8 바이트를 그대로 주는 것으로 바꿔 끼움
+ */
+internal fun <Z : Any> Z.wholeNames(): Z = apply { javaClass.getDeclaredField("zipEncoding").apply { isAccessible = true }.set(this, Whole) }
+private object Whole : org.apache.commons.compress.archivers.zip.ZipEncoding {
+    override fun canEncode(name: String) = true
+    override fun encode(name: String): java.nio.ByteBuffer = java.nio.ByteBuffer.wrap(name.toByteArray())
+    override fun decode(data: ByteArray) = String(data)
+}
+
 /** tar 쓰기 (+ gz · xz · bz2) */
 internal fun tarOut(b: OutputStream, fmt: Fmt, level: Int): TarArchiveOutputStream = TarArchiveOutputStream(when (fmt) {
     Fmt.TGZ -> GzipCompressorOutputStream(b, GzipParameters().apply { compressionLevel = deflateLevel(level) })
     Fmt.TXZ -> XZCompressorOutputStream(b, xzPreset(level))
     Fmt.TBZ2 -> BZip2CompressorOutputStream(b, intArrayOf(1, 5, 9)[level])
     else -> b
-}, "UTF-8").apply {
+}, "UTF-8").wholeNames().apply {
     setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX); setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX); setAddPaxHeadersForNonAsciiNames(true)
 }

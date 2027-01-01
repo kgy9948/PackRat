@@ -67,11 +67,11 @@ namespace ZipNow
         static bool Single(string p) => Singles.Any(e => p.EndsWith(e, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>libarchive 로 목록. 한 파일 압축이면 a.Kind = Gz1</summary>
-        public static void Open(Arc a)
+        public static void Open(Arc a, CancellationToken ct = default)
         {
             var l = new List<ZEntry>(); a.Kind = ArcKind.Tar; a.Entries = l; string warn = null; void W(string m) { if (warn == null) warn = m; }
             bool? tar = Single(a.Path) ? La.TarInside(a.Path) : true; if (tar == null) throw new InvalidDataException("지원하지 않는 형식이거나 손상된 압축 파일입니다"); bool one = tar == false;
-            if (!one) try { La.Read(a.Path, a.Password, false, (e, _) => { if (e.Name.Length > 0) l.Add(e); }, CancellationToken.None, W); }
+            if (!one) try { La.Read(a.Path, a.Password, false, (e, _) => { if (e.Name.Length > 0) l.Add(e); }, ct, W); }
             catch (LaException ex) when (l.Count > 0) { warn = ex.Message; }   // 뒤쪽이 깨짐: 읽은 데까지 보여 줌
             if (one)
             {
@@ -84,13 +84,13 @@ namespace ZipNow
         /// <summary>libarchive 로 풀기 · 검사: 항목이 나오는 차례대로 Sink 에</summary>
         public static OpResult Extract(Arc a, string dest, Func<ZEntry, bool> only, Conflict conflict, Prog prog, CancellationToken ct, bool test)
         {
-            var sw = Stopwatch.StartNew(); var res = new OpResult { Output = dest }; var sink = new Sink(dest, conflict, res, test); bool raw = a.Kind == ArcKind.Gz1; var sel = a.Entries.Where(e => !e.IsDir && (only == null || only(e))).ToList(); sink.Room(sel); int seen = 0;
-            long total = Math.Max(1, sel.Sum(e => e.USize)), done = 0; var outs = new Dictionary<string, string>(StringComparer.Ordinal); var left = a.Entries.GroupBy(e => e.Name).ToDictionary(g => g.Key, g => new Queue<ZEntry>(g));
+            var sw = Stopwatch.StartNew(); var res = new OpResult { Output = dest }; var sink = new Sink(dest, conflict, res, test, a.Path); bool raw = a.Kind == ArcKind.Gz1; var sel = a.Entries.Where(e => !e.IsDir && (only == null || only(e))).ToList(); sink.Room(sel); int seen = 0; long limit = Look.Limit(a.OnDisk);
+            long total = Math.Max(1, sel.Select(e => e.USize).Total()), done = 0; var outs = new Dictionary<string, string>(StringComparer.Ordinal); var left = a.Entries.GroupBy(e => e.Name).ToDictionary(g => g.Key, g => new Queue<ZEntry>(g));
             void Each(ZEntry e, Func<Stream, long> copy)
             {
                 if (raw) { e.Name = a.Entries[0].Name; e.Time = a.Entries[0].Time; } if (e.Name.Length == 0) return; seen++; if (a.Kind == ArcKind.Zip && left.TryGetValue(e.Name, out var was) && was.Count > 0) { e.Time = was.Peek().Time; e.Attr = was.Peek().Attr; } if (only != null && !only(e)) return; if (e.IsDir) { sink.Dir(e); return; }
                 uint k = e.Mode & 0xF000; if (e.Link != null) { sink.Link(e); return; } if (k != 0 && k != 0x8000) { lock (res) res.Notes.Add(e.Name + ": " + I18n.T("장치 파일이라 건너뜀")); sink.Skip(); return; }
-                try { if (sink.File_(e, o => copy(new Meter(o, n => { done += n; prog?.Invoke(Math.Min(done, total), total, e.Name); }))) && e.Out != null) { outs[e.Name] = e.Out; if (left.TryGetValue(e.Name, out var q) && q.Count > 0) q.Dequeue().Out = e.Out; } }
+                try { if (sink.File_(e, o => copy(new Meter(o, n => { done += n; if (!test && !a.BigOk && done > limit) throw Look.Over(done); prog?.Invoke(Math.Min(done, total), total, e.Name); }))) && e.Out != null) { outs[e.Name] = e.Out; if (left.TryGetValue(e.Name, out var q) && q.Count > 0) q.Dequeue().Out = e.Out; } }
                 catch (Exception ex) when (ex is InvalidDataException || ex is LaException) { sink.Error(e.Name, ex.Message); }
                 catch (Exception ex) when ((ex is IOException || ex is UnauthorizedAccessException) && !Disk.Full(ex)) { sink.Error(e.Name, ex.Message); }
             }
@@ -98,6 +98,11 @@ namespace ZipNow
             catch (LaException ex) { if (!res.Errors.Any(x => x.Contains(ex.Message))) res.Errors.Add(ex.Message); if (seen < a.Entries.Count) res.Errors.Add(I18n.F("여기서부터는 읽지 못했습니다: 항목 {0}개 중 {1}개까지", a.Entries.Count, seen)); }
             catch (IOException ex) when (Disk.Full(ex)) { throw new IOException(I18n.F("디스크가 가득 차 멈췄습니다. 파일 {0}개까지 풀었습니다.", res.Files), ex); }
             sink.Finish(outs); res.Time = sw.Elapsed; return res;
+        }
+        /// <summary>쓰지 않고 항목마다 내용을 읽음 (비교)</summary>
+        internal static void Each(Arc a, Action<ZEntry, Func<Stream, long>> each, CancellationToken ct)
+        {
+            if (!La.Ok) throw new NotSupportedException("이 형식은 Windows 10 1803 이상에서만 비교할 수 있습니다."); string bad = null; La.Read(a.Path, a.Password, a.Kind == ArcKind.Gz1, each, ct, m => bad = bad ?? m); if (bad != null) throw new LaException(bad);
         }
         sealed class Meter : Stream
         {
@@ -184,7 +189,7 @@ namespace ZipNow
             if (La.Ok)
             {
                 string f = ext.EndsWith(".gz") ? "gzip" : ext.EndsWith(".xz") ? "xz" : ext.EndsWith(".bz2") ? "bzip2" : ext.EndsWith(".zst") ? "zstd" : null; string full = Path.GetFullPath(output); res.Packed = new Dictionary<string, KeyValuePair<long, DateTime>>(StringComparer.OrdinalIgnoreCase);
-                var items = Zip.Gather(inputs, output, res, ct, excl); long sum = Math.Max(1, items.Where(i => !i.Dir).Sum(i => i.Size)), at = 0;
+                var items = Zip.Gather(inputs, output, res, ct, excl); if (ext != ".tar" && Labs.On("alike")) items = Labs.Alike(items, i => i.Dir, i => i.Name); long sum = Math.Max(1, items.Where(i => !i.Dir).Sum(i => i.Size)), at = 0;
                 try
                 {
                     La.Write(part, items, f, opts.Count > 0 ? string.Join(",", opts) : null, ext == ".7z", res, (k, name) => { at += k; prog?.Invoke(Math.Min(at, sum), sum, name); }, ct);

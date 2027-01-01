@@ -15,7 +15,7 @@ namespace NowKit
         public static object Parse(string s)
         {
             int i = 0;
-            var v = ParseValue(s, ref i);
+            var v = ParseValue(s, ref i, 0);
             return v;
         }
 
@@ -38,8 +38,9 @@ namespace NowKit
 
         static void Ws(string s, ref int i) { while (i < s.Length && char.IsWhiteSpace(s[i])) i++; }
 
-        static object ParseValue(string s, ref int i)
+        static object ParseValue(string s, ref int i, int deep)
         {
+            if (deep > 200) throw new FormatException("JSON 이 너무 깊음");   // 밖에서 온 글로 스택이 넘쳐 프로그램이 꺼지지 않게
             Ws(s, ref i);
             if (i >= s.Length) throw new FormatException("JSON 끝");
             char c = s[i];
@@ -55,7 +56,7 @@ namespace NowKit
                     Ws(s, ref i);
                     if (s[i] != ':') throw new FormatException("':' 필요");
                     i++;
-                    d[k] = ParseValue(s, ref i);
+                    d[k] = ParseValue(s, ref i, deep + 1);
                     Ws(s, ref i);
                     if (s[i] == ',') { i++; continue; }
                     if (s[i] == '}') { i++; return d; }
@@ -69,7 +70,7 @@ namespace NowKit
                 if (i < s.Length && s[i] == ']') { i++; return l; }
                 while (true)
                 {
-                    l.Add(ParseValue(s, ref i));
+                    l.Add(ParseValue(s, ref i, deep + 1));
                     Ws(s, ref i);
                     if (s[i] == ',') { i++; continue; }
                     if (s[i] == ']') { i++; return l; }

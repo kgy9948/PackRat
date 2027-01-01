@@ -101,7 +101,7 @@ internal fun CompressScreen(act: MainActivity) {
             if (here != null) Chips(listOfNotNull("here" to t("이 폴더: ", "Here: ") + Places.title(here), there?.let { "there" to t("받는 창: ", "Other pane: ") + Places.title(it) }, "pick" to t("다른 곳 고르기", "Choose elsewhere")), Ui.saveTo) { Ui.saveTo = it }
             Hint(if (Ui.saveTo == "pick" || here == null) t("다음 화면에서 저장할 곳을 고릅니다.", "You'll choose where to save next.") else t("같은 이름이 있으면 \"이름 (2)\" 로 만듭니다.", "If the name exists, \"name (2)\" is used."))
         }
-        Section(t("형식", "Format")) { Chips(Fmt.creatable.map { it.name to it.label }, Ui.fmt.name) { k -> Ui.fmt = Fmt.valueOf(k) }; Hint(fmtHint(Ui.fmt)) }
+        Section(t("형식", "Format")) { Chips(Fmt.creatable.map { it.name to it.label }, Ui.fmt.name) { k -> Ui.fmt = Fmt.valueOf(k) }; Hint(fmtHint(Ui.fmt)); if (n > 0) SubButton(t("미리 재 보기", "Estimate first"), enabled = !Work.running) { startGuess(ctx, Ui.picks.toList(), Ui.level) } }
         if (!more) QuietButton(if (Ui.fmt == Fmt.ZIP) t("암호 · 압축 수준", "Password · level") else t("압축 수준", "Level"), enabled = Ui.fmt != Fmt.TAR) { more = true }
         if (more && Ui.fmt == Fmt.ZIP) Section(t("암호 (선택)", "Password (optional)")) {
             if (badPw) Hint(t("암호에는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (한글 · 띄어쓰기 · \" · \\ 는 안 됨).", "Passwords can use English letters, digits and symbols only (no spaces, \" or \\)."), LocalPal.current.bad)      // 칸 위에: 자판이 떠 있어도 보이게
