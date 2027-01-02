@@ -7,7 +7,7 @@
     <UseSystemResourceKeys>false</UseSystemResourceKeys><!-- 오류 문장이 그대로 보이게 -->
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../src/BootScene.cs;../src/Zip.cs;../src/Archive.cs;../src/Extras.cs;../src/Look.cs;../src/Stash.cs;../src/Compare.cs;../src/Program.cs" LinkBase="Shared" />
+    <Compile Include="../src/BootScene.cs;../src/Zip.cs;../src/Archive.cs;../src/Extras.cs;../src/Look.cs;../src/Stash.cs;../src/Compare.cs;../src/Parts.cs;../src/Line.cs;../src/Squeeze.cs;../src/Seven.cs;../src/Preset.cs;../src/Bench.cs;../src/Check.cs;../src/CheckJob.cs;../src/Sums.cs;../src/Machine.cs;../src/Program.cs" LinkBase="Shared" />
     <EmbeddedResource Include="../src/i18n_en.tsv" LogicalName="i18n_en.tsv" />
     <PackageReference Include="SharpCompress" Version="1.0.0" />
   </ItemGroup>

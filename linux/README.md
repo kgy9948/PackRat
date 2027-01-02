@@ -32,7 +32,7 @@ AppImage 를 앱 메뉴에 등록하거나 꾸러미로 설치하면 '연결 프
 
 ```
 packrat a 백업.tar.zst 문서 사진 --verify     # .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar
-packrat x 받은파일.zip -o 폴더                 # l 목록 · t 검사 · u 넣기 · d 지우기 · cv 형식 바꾸기 (모두 --json)
+packrat x 받은파일.zip -o 폴더                 # l 목록 · t 검사 · u 넣기 · d 지우기 · cv 형식 바꾸기 · sum 확인 값 · bench 성능 테스트 (모두 --json)
 ```
 
 ## 빌드 · 시험

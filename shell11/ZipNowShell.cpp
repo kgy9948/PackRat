@@ -1,6 +1,6 @@
 // ZipNow · Windows 11 기본 오른쪽 클릭 메뉴 (IExplorerCommand). 앱 신원 패키지(sparse package)로 등록되어
 // '더 많은 옵션 표시' 를 누르지 않아도 첫 메뉴에 ZipNow 가 나온다. 누르면 같은 폴더의 ZipNow.exe 에 명령을 넘길 뿐이다.
-//   압축 파일:  ZipNow › 압축 해제 (여기에) · …후 삭제 · 파일 이름 폴더로 · …후 삭제 · 알아서 · …후 삭제 · 형식 바꾸기 › … · ZipNow 로 열기
+//   압축 파일:  ZipNow › 압축 해제 (여기에) · …후 삭제 · 파일 이름 폴더로 · …후 삭제 · 알아서 · …후 삭제 · 형식 바꾸기 › … · 검사 · ZipNow 로 열기
 //   모든 파일 · 폴더:  ZipNow 로 압축
 #include <windows.h>
 #include <shobjidl_core.h>
@@ -141,6 +141,7 @@ public:
         }
         if (HasWinRar()) conv->Subs.push_back(New(Ko() ? L"RAR (WinRAR) 로" : L"To RAR (WinRAR)", L"--convert-rar"));
         Subs.push_back(conv);
+        Subs.push_back(New(L2(L"PackRat 으로 검사", L"Test with PackRat"), L"--test", true));
         Subs.push_back(New(L2(L"PackRat 으로 열기", L"Open with PackRat"), L"--open", true));
     }
 };
@@ -152,7 +153,15 @@ public:
     Compress() { Title = L2(L"PackRat 으로 압축", L"Compress with PackRat"); Verb = L"--compress"; }
 };
 
+/// 폴더 메뉴 (안에 든 압축 파일 모두 검사)
+class __declspec(uuid("5d0c5f0e-3f0b-4f5e-9a55-0f6f2a1c7e13")) TestFolder : public Cmd
+{
+public:
+    TestFolder() { Title = L2(L"PackRat 으로 검사 (안의 압축 파일)", L"Test with PackRat (archives inside)"); Verb = L"--test"; }
+};
+
 CoCreatableClass(Root)
+CoCreatableClass(TestFolder)
 CoCreatableClass(Compress)
 
 STDAPI DllGetActivationFactory(HSTRING id, IActivationFactory** f) { return Module<ModuleType::InProc>::GetModule().GetActivationFactory(id, f); }

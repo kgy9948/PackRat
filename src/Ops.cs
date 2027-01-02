@@ -48,8 +48,9 @@ namespace ZipNow
         static string Speed(OpResult r) => I18n.F("{0}개 · {1} · {2}초", r.Files.ToString("N0"), Kit.Size(r.Bytes), r.Time.TotalSeconds.ToString("0.0"));
 
         /// <summary>압축. '각각 압축' 이 켜져 있고 여럿이면 항목마다 압축 파일 하나씩. 결과 목록 (취소 = null)</summary>
-        public static List<OpResult> CompressUi(IWin32Window owner, IList<string> paths, string ext, int level, string password, string output)
+        public static List<OpResult> CompressUi(IWin32Window owner, IList<string> paths, string ext, Preset kind, int level, string password, string output, bool ask = false)
         {
+            if (ask) { var c = PackUi.Choose(owner, paths, ext, kind, level); if (c == null) return null; ext = c.Ext; kind = c.Kind; level = c.Level; }
             if (password != null && password.Length == 0) password = null;
             if (password != null && ext != ".zip" && ext != ".7z") ext = ".zip";
             if (password != null && ext == ".7z") ext = ".zip";   // libarchive 는 7z 암호를 만들 수 없음 → ZIP(AES-256)
@@ -74,7 +75,7 @@ namespace ZipNow
                         sub(0, "파일 목록을 만드는 중…");
                         string o = output ?? Archive.DefaultOutput(g, ext);
                         Mark(o);
-                        var r = await Go(() => Archive.Create(o, g, level, password, UiProg(sub), ct, excl));
+                        var r = await Go(() => { var plan = Presets.Choose(kind, ext, g, excl, ct, level); if (plan.Why.Length > 0) sub(0, Presets.Name(plan.Kind) + ": " + plan.Why); var x = Archive.Create(o, g, plan, password, UiProg(sub), ct, excl); x.Why = plan.Why; return x; });
                         if (verify && File.Exists(o)) { sub(-1, "검사하는 중…"); await Go(() => Archive.Verify(r, password, UiProg((p, m) => sub(-1, m)), ct)); }
                         res.Add(r);
                     }
@@ -236,7 +237,7 @@ namespace ZipNow
         }
 
         /// <summary>형식 바꾸기 (새 파일을 원본 옆에 만듦, 원본은 그대로). 취소 · 실패 = null</summary>
-        public static OpResult ConvertUi(IWin32Window owner, Arc arc, string ext, int level)
+        public static OpResult ConvertUi(IWin32Window owner, Arc arc, string ext, Preset kind, int level)
         {
             string pw = ext == ".zip" ? arc.Password : null;
             while (!Archive.PasswordOk(pw))   // 옛 암호에 한글 등이 있으면 새 파일의 암호를 새로 정함
@@ -260,7 +261,7 @@ namespace ZipNow
                 ok = Dialogs.Progress(owner, I18n.F("변환: {0} → {1}", Path.GetFileName(arc.Path), Path.GetFileName(output)), async (pr, ct) =>
                 {
                     pr(0, "푸는 중…");
-                    res = await Go(() => Archive.Convert(arc, output, level, pw, UiProg(pr), ct));
+                    res = await Go(() => Archive.Convert(arc, output, Presets.Of(kind, ext, level), pw, UiProg(pr), ct));
                     if (verify) { pr(-1, "검사하는 중…"); await Go(() => Archive.Verify(res, pw, UiProg((p, m) => pr(-1, m)), ct)); }
                 });
             }
@@ -270,16 +271,7 @@ namespace ZipNow
             return res;
         }
 
-        public static OpResult TestUi(IWin32Window owner, Arc arc)
-        {
-            OpResult res = null;
-            if (!Dialogs.Progress(owner, I18n.F("검사: {0}", Path.GetFileName(arc.Path)), async (pr, ct) => { pr(0, "검사하는 중…"); res = await Go(() => Archive.Extract(arc, null, null, Conflict.Skip, UiProg(pr), ct, true)); }) || res == null) return null;
-            if (res.Errors.Count == 0) Dialogs.Info(owner, I18n.F("이상 없습니다. {0}", Speed(res)), I18n.T("검사"));
-            else Dialogs.Error(owner, I18n.F("문제가 있는 항목 {0}개:\n\n{1}", res.Errors.Count, string.Join("\n", res.Errors.Take(20).Select(I18n.T))));
-            return res;
-        }
-
-        static bool CanWrite(string dir)
+        internal static bool CanWrite(string dir)
         {
             try
             {

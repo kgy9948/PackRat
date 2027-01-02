@@ -108,7 +108,7 @@ internal fun ArchiveScreen(act: MainActivity, info: ArchiveInfo) {
             SubButton(if (here != null) t("다른 곳에…", "Elsewhere…") else t("고른 것 풀기", "Extract selected"), enabled = !Work.running) { act.askNotif(); pending = sel.toSet(); pickDest.launch(null) }
             if (here != null) MainButton(t("여기에 풀기", "Extract here"), enabled = !Work.running) { extractHere(sel.toSet()) }
         } else Dock(null) {
-            SubButton(t("검사", "Test"), icon = Icons.AutoMirrored.Outlined.FactCheck, enabled = !Work.running) { act.askNotif(); startTest(ctx, info) }
+            SubButton(t("검사", "Test"), icon = Icons.AutoMirrored.Outlined.FactCheck, enabled = !Work.running) { act.askNotif(); Checks.start(ctx, listOf(info.uri), Ui.here, listOfNotNull(info.password)) }
             if (here != null) SubButton(t("다른 곳에…", "Elsewhere…"), enabled = !Work.running) { act.askNotif(); pending = null; pickDest.launch(null) }
             MainButton(if (here != null) t("여기에 풀기", "Extract here") else t("모두 풀기", "Extract all"), icon = Icons.Outlined.Unarchive, enabled = !Work.running) { if (here != null) extractHere(null) else { act.askNotif(); pending = null; pickDest.launch(null) } }
         }

@@ -132,7 +132,7 @@ class NowRemote private constructor(private val sock: SSLSocket) : Remote {
     override fun upload(src: InputStream, path: String, offset: Long, total: Long, mtime: Long, p: Progress) {
         if (total < 0) {
             // 크기를 모르는 원본 → 캐시에 받아 크기를 안 뒤 보냄
-            val tmp = File.createTempFile("up", ".tmp", Sites.app.cacheDir)
+            val tmp = File.createTempFile("upload", ".tmp", Sites.app.cacheDir)
             try { tmp.outputStream().use { src.copyTo(it) }; tmp.inputStream().use { upload(it, path, offset, tmp.length(), mtime, p) } } finally { tmp.delete() }
             return
         }

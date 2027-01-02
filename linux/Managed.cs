@@ -73,7 +73,7 @@ namespace ZipNow
         static ZEntry Of(IEntry e)
         {
             uint m = e.Attrib is { } x && ((uint)x >> 16 & 0x1FF) != 0 && ((uint)x & 0x8000) != 0 ? (uint)x >> 16 : 0; bool dir = e.IsDirectory; string n = Tar.Clean(Encoding.UTF8.GetBytes((e.Key ?? "").Replace('\\', '/')));
-            return new ZEntry { Name = dir && !n.EndsWith('/') ? n + "/" : n, IsDir = dir, USize = Look.Sane(e.Size), CSize = e.CompressedSize > 0 ? e.CompressedSize : -1, Time = e.LastModifiedTime ?? default, Encrypted = e.IsEncrypted, Mode = m, Link = string.IsNullOrEmpty(e.LinkTarget) ? null : e.LinkTarget, Eng = 2 };
+            return new ZEntry { Name = dir && !n.EndsWith('/') ? n + "/" : n, IsDir = dir, USize = Look.Sane(e.Size), CSize = e.CompressedSize > 0 ? e.CompressedSize : -1, Time = e.LastModifiedTime ?? default, Encrypted = e.IsEncrypted && e.Size > 0, Mode = m, Link = string.IsNullOrEmpty(e.LinkTarget) ? null : e.LinkTarget, Eng = 2 };
         }
         /// <summary>7z · rar 의 목록만 (풀지 않고)</summary>
         public static void List(IList<string> parts, string password, List<ZEntry> l, CancellationToken ct)
@@ -87,7 +87,7 @@ namespace ZipNow
         // ── tar.* 읽기 ──
         static void Tar_(string path, Func<Stream, Stream> open, Action<ZEntry, Func<Stream, long>> each, CancellationToken ct)
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan); using var s = new Peek(open == null ? fs : Has(Head(path, 2), new byte[] { 0x1F, 0x8B }) ? new GzIn(path) : new Safe(() => open(fs))); var fi = new FileInfo(path);
+            using var fs = Parts.Open(path, FileOptions.SequentialScan); using var s = new Peek(open == null ? fs : Has(Head(path, 2), new byte[] { 0x1F, 0x8B }) ? new GzIn(path) : new Safe(() => open(fs))); var fi = new FileInfo(path);
             if (!TarHead(s.Head)) { if (TarName(path)) throw new InvalidDataException("압축 파일이 손상되었습니다 (안의 tar 를 읽을 수 없음)"); each(new ZEntry { Name = Path.GetFileNameWithoutExtension(path), Time = fi.LastWriteTime, CSize = fi.Length, Eng = 2 }, o => Pump(s, o, ct)); return; }
             using var t = new TarReader(s, true); TarEntry e;
             try
@@ -102,7 +102,7 @@ namespace ZipNow
             var rest = new byte[1 << 16]; while (s.Read(rest, 0, rest.Length) > 0) ct.ThrowIfCancellationRequested();   // 끝의 확인 값(gzip 의 CRC 등)까지 보게 마저 읽음
         }
         /// <summary>이름으로는 tar 인데 안이 tar 가 아니면 깨진 것: 푼 덩어리를 멀쩡한 파일처럼 내놓지 않음</summary>
-        static bool TarName(string p) => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(p), @"\.(tar\.[a-z0-9]+|tgz|tbz2?|txz|tzst|tlz)(\.[0-9a-f]{8}\.part)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static bool TarName(string p) => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(p), @"\.(tar\.[a-z0-9]+|tgz|tbz2?|txz|tzst|tlz)(\.[0-9a-f]{8}\.part|\.\d{3})?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         /// <summary>깨진 내용에서 나는 온갖 예외(배열 범위 등)를 '손상' 하나로</summary>
         internal sealed class Safe : Stream
         {
@@ -123,10 +123,11 @@ namespace ZipNow
 
         // ── tar.* 만들기 ──
         /// <summary>확인 값(checksum)을 넣어, 나중에 깨진 것을 알아챌 수 있게 (배포판의 옛 libarchive 는 넣지 않음)</summary>
-        static Stream Zstd(Stream o, int level) { var z = new Sc.ZStandard.CompressionStream(o, level <= 1 ? 1 : level >= 9 ? 19 : level * 2, 0, true); z.SetParameter(Sc.ZStandard.Unsafe.ZSTD_cParameter.ZSTD_c_checksumFlag, 1); if (Zip.Threads > 1) z.SetParameter(Sc.ZStandard.Unsafe.ZSTD_cParameter.ZSTD_c_nbWorkers, Zip.Threads); return z; }
-        public static void Write(string file, List<Zip.Src> items, string ext, int level, OpResult res, Action<long, string> step, CancellationToken ct)
+        static Stream Zstd(Stream o, Plan p) { int level = p.Level; var z = new Sc.ZStandard.CompressionStream(o, p.Zstd > 0 ? p.Zstd : level <= 1 ? 1 : level >= 9 ? 19 : level * 2, 0, true); if (p.Long) { z.SetParameter(Sc.ZStandard.Unsafe.ZSTD_cParameter.ZSTD_c_enableLongDistanceMatching, 1); z.SetParameter(Sc.ZStandard.Unsafe.ZSTD_cParameter.ZSTD_c_windowLog, 27); } z.SetParameter(Sc.ZStandard.Unsafe.ZSTD_cParameter.ZSTD_c_checksumFlag, 1); if (p.Zs > 1) z.SetParameter(Sc.ZStandard.Unsafe.ZSTD_cParameter.ZSTD_c_nbWorkers, p.Zs); return z; }
+        public static void Write(string file, List<Zip.Src> items, string ext, Plan plan, OpResult res, Action<long, string> step, CancellationToken ct)
         {
-            using var fs = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20); Stream z = ext switch { ".tar.gz" => new ParGzip(fs, level, Zip.Threads, ct), ".tar.bz2" => new ParBz2(fs, Zip.Threads, ct), ".tar.zst" => Zstd(fs, level), _ => fs };
+            int level = plan.Level;
+            using var fs = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20); Stream z = ext switch { ".tar.gz" => new ParGzip(fs, level, plan.Cores, ct), ".tar.bz2" => new ParBz2(fs, plan.Cores, ct), ".tar.zst" => Zstd(fs, plan), _ => fs };
             using (var t = new TarWriter(z, TarEntryFormat.Pax, true))
             {
                 var seen = new Dictionary<(long, ulong), string>();
@@ -167,11 +168,11 @@ namespace ZipNow
         /// <summary>여러 코어로 만드는 gzip: 1 MB 조각을 따로 압축해 한 줄기로 이음 (어느 gzip 으로도 풀림)</summary>
         sealed class ParGzip : Stream
         {
-            readonly Stream _o; readonly CompressionLevel _lv; readonly int _max; readonly CancellationToken _ct; readonly Queue<Task<MemoryStream>> _q = new(); byte[] _b = new byte[1 << 20]; int _n; uint _crc, _len; bool _end;
-            public ParGzip(Stream o, int level, int threads, CancellationToken ct) { _o = o; _ct = ct; _max = threads + 2; _lv = level <= 0 ? CompressionLevel.NoCompression : level <= 2 ? CompressionLevel.Fastest : level >= 9 ? CompressionLevel.SmallestSize : CompressionLevel.Optimal; o.Write(new byte[] { 0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 3 }); }
+            readonly Stream _o; readonly CompressionLevel _lv; readonly int _max; readonly CancellationToken _ct; readonly Queue<Task<MemoryStream>> _q = new(); byte[] _b = new byte[1 << 20]; int _n; uint _crc, _len; bool _end; readonly int _tight; byte[] _tail = [];
+            public ParGzip(Stream o, int level, int threads, CancellationToken ct) { _o = o; _ct = ct; _max = threads + 2; _tight = level >= 6 ? level >= 9 ? 2 : 1 : level is 1 or 2 ? 3 : 0; _lv = level <= 0 ? CompressionLevel.NoCompression : level <= 2 ? CompressionLevel.Fastest : level >= 9 ? CompressionLevel.SmallestSize : CompressionLevel.Optimal; o.Write(new byte[] { 0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 3 }); }
             public override void Write(byte[] b, int o, int c) { while (c > 0) { int n = Math.Min(c, _b.Length - _n); Buffer.BlockCopy(b, o, _b, _n, n); _n += n; o += n; c -= n; if (_n == _b.Length) Send(); } }
             public override void Write(ReadOnlySpan<byte> s) { while (s.Length > 0) { int n = Math.Min(s.Length, _b.Length - _n); s[..n].CopyTo(_b.AsSpan(_n)); _n += n; s = s[n..]; if (_n == _b.Length) Send(); } }
-            void Send() { if (_n == 0) return; var b = _b; int n = _n; _crc = Crc32.Update(_crc, b, 0, n); _len += (uint)n; _b = new byte[1 << 20]; _n = 0; _q.Enqueue(Task.Run(() => { var m = new MemoryStream(n / 2 + 64); long cut; using (var z = new DeflateStream(m, _lv, true)) { z.Write(b, 0, n); z.Flush(); cut = m.Length; } m.SetLength(cut); return m; }, _ct)); while (_q.Count >= _max) Take(); }
+            void Send() { if (_n == 0) return; var b = _b; int n = _n; _crc = Crc32.Update(_crc, b, 0, n); _len += (uint)n; _b = new byte[1 << 20]; _n = 0; if (_tight > 0) { var was = _tail; _tail = b[Math.Max(0, n - Squeeze.Win)..n]; _q.Enqueue(Task.Run(() => { var m = new MemoryStream(n / 2 + 64); var tail = was; for (int at = 0; at < n; at += Squeeze.Chunk) { int k = Math.Min(Squeeze.Chunk, n - at); var x = new byte[tail.Length + k]; tail.CopyTo(x, 0); Buffer.BlockCopy(b, at, x, tail.Length, k); m.Write(Squeeze.Pack(x, tail.Length, k, false, _tight % 3)); tail = x[Math.Max(0, x.Length - Squeeze.Win)..]; } return m; }, _ct)); while (_q.Count >= _max) Take(); return; } _q.Enqueue(Task.Run(() => { var m = new MemoryStream(n / 2 + 64); long cut; using (var z = new DeflateStream(m, _lv, true)) { z.Write(b, 0, n); z.Flush(); cut = m.Length; } m.SetLength(cut); return m; }, _ct)); while (_q.Count >= _max) Take(); }
             // DeflateStream 을 닫을 때 붙는 끝 표시는 버리고 Flush 까지(바이트 경계)만 씀
             void Take() { var m = _q.Dequeue().GetAwaiter().GetResult(); _ct.ThrowIfCancellationRequested(); m.WriteTo(_o); }
             protected override void Dispose(bool d) { if (!d || _end) return; _end = true; if (_ct.IsCancellationRequested) return; Send(); while (_q.Count > 0) Take(); _o.Write(new byte[] { 3, 0 }); _o.Write(BitConverter.GetBytes(_crc)); _o.Write(BitConverter.GetBytes(_len)); }

@@ -101,3 +101,5 @@ RAR 로 만들려면 rar 명령이 필요합니다 (RAR 은 압축 방식이 공
 이모지가 든 이름이 너무 많아 7-Zip 으로 넣을 수 없습니다. ZIP 을 쓰세요.	Too many names with emoji to pass to 7-Zip. Use ZIP.
 tar.xz 를 만들려면 libarchive 나 xz 가 필요합니다 (libarchive13 또는 xz-utils 꾸러미).	Making tar.xz needs libarchive or xz (package libarchive13 or xz-utils).
 (cab · iso · lzh 는 libarchive 를 설치하면)	(cab, iso and lzh with libarchive installed)
+파일 관리자 메뉴로 압축할 때도 크기와 시간을 보고 고르기	Also show size and time when compressing from the file manager menu
+오른쪽 클릭 메뉴 (압축 · 풀기 · 풀고 삭제 · 형식 바꾸기 · 검사)	Right-click menu (compress · extract · extract and delete · convert · test)

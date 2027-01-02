@@ -34,7 +34,10 @@ class DebugReceiver : BroadcastReceiver() {
             "addzip" -> { val t = Cmd.pane.at!!; val x = at(a); Queue.add(JobKind.MOVE, listOf(JobItem(x, t / x.name)), "addzip", Policy.OVERWRITE) { r -> say("addzip files=${r.files} err=${r.errors}") } }
             "file" -> openArchive(ctx, android.net.Uri.fromFile(File(at(a).path)), b)
             "stash" -> { val f = File(at(a).path); StashUi.split = StashUi.Job(android.net.Uri.fromFile(f), f.name, f.length(), at(a).parent) }
-            "guess" -> startGuess(ctx, listOf(pickOf(ctx, android.net.Uri.fromFile(File(at(a).path)), File(at(a).path).isDirectory)), 1)
+            "guess" -> startGuess(ctx, listOf(pickOf(ctx, android.net.Uri.fromFile(File(at(a).path)), File(at(a).path).isDirectory)), Presets.of(Preset.AUTO))
+            "pack" -> { Ui.newCompress(listOf(pickOf(ctx, android.net.Uri.fromFile(File(at(a).path)), File(at(a).path).isDirectory)), at(a).parent) }
+            "check" -> Checks.startPaths(ctx, a!!.split("|").map { at(it) })
+            "bench" -> { BenchUi.open = true; if (a == "demo") BenchUi.demo() }
             "resume" -> Queue.jobs.filter { it.st == QJob.St.BROKEN }.forEach { Queue.resume(it) }
             "jobs" -> say("jobs " + Queue.jobs.joinToString { "${it.spec.kind}:${it.st}:${it.result?.files}:${it.result?.errors}" })
             "scan" -> { Ui.home(); Ui.go(Scr.CLEAN); val t0 = System.currentTimeMillis(); Clean.scan(at(a)); thread { while (Clean.scanning) Thread.sleep(50); say("scan ${Clean.tree?.count} files ${System.currentTimeMillis() - t0} ms err=${Clean.error}") } }

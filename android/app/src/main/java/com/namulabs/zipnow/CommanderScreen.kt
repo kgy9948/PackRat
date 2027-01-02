@@ -503,6 +503,7 @@ private fun itemAll(act: MainActivity): List<M> {
         M(t("이름 바꾸기", "Rename"), Icons.Outlined.DriveFileRenameOutline, n == 1 && !ro, true) { Do.rename() },
         M(t("여러 개 이름 바꾸기", "Multi-rename"), Icons.Outlined.TextFields, n > 0 && !ro && at?.fs !is ArchiveFs, n > 1) { Do.multi() },
         if (f && one!!.isArchive && at != null && Places.canAsk(at)) M(t("여기에 풀기", "Extract here"), Icons.Outlined.Unarchive, first = true) { startExtractHere(act, paths().map { Places.uriOf(it) }, at); pn.sel = emptySet() } else null,
+        if (n > 0 && rs.all { it.isArchive || it.ent.dir || Checks.piece(it.ent.name) } && at != null && Places.canAsk(at)) M(if (rs.all { it.ent.dir }) t("안의 압축 파일 검사", "Test archives inside") else t("압축 파일 검사", "Test archives"), Icons.AutoMirrored.Outlined.FactCheck, first = rs.none { it.ent.dir }) { act.askNotif(); Checks.startPaths(act, paths()); pn.sel = emptySet() } else null,
         if (f && one!!.isArchive && at != null && Places.canAsk(at)) M(t("형식 바꾸기", "Convert"), Icons.Outlined.SwapHoriz) { Cmd.dlg = Dlg.Convert(paths()[0]) } else null,
         if (n > 1 && rs.all { it.isArchive } && at != null && Places.canAsk(at)) M(t("모두 여기에 풀기", "Extract all here"), Icons.Outlined.Unarchive, first = true) { startExtractHere(act, paths().map { Places.uriOf(it) }, at); pn.sel = emptySet() } else null,
         M(t("공유", "Share"), Icons.Outlined.Share, n > 0 && rs.none { it.ent.dir }, true) { share(act, paths()) },

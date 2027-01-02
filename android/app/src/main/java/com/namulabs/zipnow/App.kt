@@ -52,7 +52,8 @@ data class Recent(val uri: Uri, val name: String, val time: Long, val created: B
 object Prefs {
     private lateinit var p: SharedPreferences
     var format by mutableStateOf(Fmt.ZIP)          // 기본 압축 형식
-    var level by mutableStateOf(1)                 // 0 빠르게 · 1 보통 · 2 작게
+    var preset by mutableStateOf(Preset.AUTO)     // 기본 세기
+    var ownLevel by mutableStateOf(6)             // '직접 고름' 의 단계 1~9
     var lang by mutableStateOf("auto")             // auto · ko · en
     /** 처음 설정을 봤는지 (열자마자 true — 중간에 나가도, 업데이트 뒤에도 다시 뜨지 않음) */
     var setupDone = false; private set
@@ -62,7 +63,8 @@ object Prefs {
         p = ctx.getSharedPreferences("zipnow", Context.MODE_PRIVATE)
         initTheme(ctx)
         format = Fmt.creatable.firstOrNull { it.name == p.getString("format", null) } ?: Fmt.ZIP
-        level = p.getInt("level", 1).coerceIn(0, 2)
+        // 1.12 까지의 수준(0 · 1 · 2)을 바꿔 둔 사람은 그대로 '직접 고름'
+        val old = p.getInt("level", 1); ownLevel = p.getInt("level.own", intArrayOf(1, 6, 9)[old.coerceIn(0, 2)]); preset = Preset.entries.firstOrNull { it.name == p.getString("preset", null) } ?: if (old == 1) Preset.AUTO else Preset.OWN
         lang = p.getString("lang", "auto") ?: "auto"
         // 처음 설정이 생기기 전부터 쓰던 사람 (저장된 값이 있음) → 업데이트 뒤에 처음 설정을 띄우지 않음
         if (!p.contains("setup.done") && p.all.isNotEmpty()) p.edit().putBoolean("setup.done", true).apply()
@@ -82,7 +84,8 @@ object Prefs {
         for ((k, dark) in listOf("theme.light" to false, "theme.dark" to true)) p.getString(k, null)?.let { NowThemes.chooseSide(dark, ThemeIds.canon(it)); p.edit().remove(k).apply() }
     }
     fun saveFormat(v: Fmt) { format = v; p.edit().putString("format", v.name).apply() }
-    fun saveLevel(v: Int) { level = v; p.edit().putInt("level", v).apply() }
+    fun savePreset(v: Preset) { preset = v; p.edit().putString("preset", v.name).apply() }
+    fun saveLevel(v: Int) { ownLevel = v; p.edit().putInt("level.own", v).apply() }
     fun saveLang(v: String) { lang = v; p.edit().apply { if (v == "auto") remove("lang") else putString("lang", v) }.apply() }
     fun markSetupDone() { setupDone = true; p.edit().putBoolean("setup.done", true).apply() }
 

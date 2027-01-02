@@ -43,7 +43,8 @@ namespace ZipNow
                 return 0;
             }
             if (args.Length > 0 && args[0] == "--lab-sys") return SysTune.Cli(args);
-            if (args.Length > 0 && (args[0] == "--compress" || args[0].StartsWith("--extract-") || args[0].StartsWith("--convert-"))) return Verb(args[0], args.Skip(1).ToList());
+            if (args.Length > 0 && (args[0] == "--compress" || args[0] == "--compress-ask" || args[0].StartsWith("--extract-") || args[0].StartsWith("--convert-"))) return Verb(args[0], args.Skip(1).ToList());
+            if (args.Length > 1 && args[0] == "--test") { var l = Shell.Collect("--test", args.Skip(1)); if (l == null || l.Count == 0) return 0; SetupWizard.MarkExistingUser(); Gui(); Kit.RunGui(() => new MainForm(null) { Testing = l }); return 0; }   // 탐색기 › 검사
             if (args.Length > 3 && args[0] == "--unpack-at") { Gui(); Ops.ExtractUi(null, args[1], "here", args[2], args.Length > 4 ? args.Skip(4).ToList() : null, true, recycle: args[3].Contains("d"), rule: args[3][0] - '0'); return 0; }   // 관리자 권한으로 다시 (Ops.ExtractUi)
             if (args.Length > 0 && args[0] == "--open") { SetupWizard.MarkExistingUser(); Gui(); Shell.Refresh(); Kit.RunGui(() => new MainForm(args.Length > 1 ? args[1] : null)); return 0; }
             if (args.Length > 0 && (!args[0].StartsWith("--") || new[] { "--json", "--quiet", "--yes", "--version" }.Contains(args[0].ToLowerInvariant()))) return CliMain(args[0] == "--version" ? new[] { "version" } : args);
@@ -73,7 +74,7 @@ namespace ZipNow
             Gui();
             try
             {
-                if (verb == "--compress") Ops.CompressUi(null, paths, Kit.Get("format", ".zip"), (int)Kit.GetNum("level", 5), null, null);
+                if (verb == "--compress" || verb == "--compress-ask") Ops.CompressUi(null, paths, Kit.Get("format", ".zip"), Presets.Saved, (int)Kit.GetNum("level", 5), null, null, verb == "--compress-ask" || PackUi.AskMenu);
                 else if (verb.StartsWith("--convert-"))
                 {
                     // 오른쪽 클릭 › ZipNow › 형식 바꾸기 › 7z · zip · tar.* · rar: 원본 옆에 새 파일 (원본은 그대로)
@@ -81,7 +82,7 @@ namespace ZipNow
                     foreach (var p in paths.Where(File.Exists))
                     {
                         var arc = Ops.OpenUi(null, p);
-                        if (arc != null) Ops.ConvertUi(null, arc, ext, (int)Kit.GetNum("level", 5));
+                        if (arc != null) Ops.ConvertUi(null, arc, ext, Presets.Saved, (int)Kit.GetNum("level", 5));
                     }
                 }
                 else
@@ -102,7 +103,7 @@ namespace ZipNow
         {
             Cli.Begin(); I18n.Init(Kit.Get("lang", "auto"));
             // -p 다음 것은 무엇이든 암호 (-y 나 -q 로 시작해도 옵션으로 보지 않음)
-            var raw = argv.ToList(); int pi = raw.FindIndex(1, x => x.Equals("-p", StringComparison.OrdinalIgnoreCase)); if (pi > 0 && pi + 1 < raw.Count) { raw[pi] = "-p=" + raw[pi + 1]; raw.RemoveAt(pi + 1); }
+            var raw = argv.ToList(); for (int pi = 1; (pi = raw.FindIndex(pi, x => x.Equals("-p", StringComparison.OrdinalIgnoreCase))) > 0 && pi + 1 < raw.Count; pi++) { raw[pi] = "-p=" + raw[pi + 1]; raw.RemoveAt(pi + 1); if (pi + 1 >= raw.Count) break; }
             var a = Cli.Parse(raw.ToArray()); if (a.Count == 0) { Help(); return 2; }
             string cmd = a[0].ToLowerInvariant(); a.RemoveAt(0);
             var cts = new CancellationTokenSource();
@@ -113,7 +114,9 @@ namespace ZipNow
                 {
                     case "a": case "add": case "c": case "create": return Create(a, cts.Token);
                     case "x": case "extract": case "e": return Extract(a, cts.Token, false);
-                    case "t": case "test": return Extract(a, cts.Token, true);
+                    case "t": case "test": case "check": return TestCmd(a, cts.Token);
+                    case "sum": case "sums": case "hash": return SumCmd(a, cts.Token);
+                    case "bench": return BenchCmd(a, cts.Token);
                     case "l": case "list": return ListCmd(a);
                     case "cv": case "convert": return ConvertCmd(a, cts.Token);
                     case "u": case "update": return UpdateCmd(a, cts.Token, false);
@@ -172,18 +175,20 @@ namespace ZipNow
             Cli.Out(I18n.T("사용법: packrat <명령> [옵션] [--json] [-q] [-y]"));
             Cli.Out("");
             foreach (var (u, d) in new[] {
-                ("a <압축 파일> <파일|폴더>... [--store|--fast|--max|-l 0-9] [-p 암호] [-t 코어 수] [-x 패턴]... [--verify]", "만들기 — 확장자로 형식 결정: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar · -x 는 뺄 이름 (* ? 사용, 여러 번)"),
-                ("cv <압축 파일> <새 압축 파일> [-p 암호] [--fast|--max|-l 0-9] [--verify]", "형식 바꾸기 — 예: packrat cv 받은파일.rar 받은파일.zip (원본은 그대로)"),
+                ("a <압축 파일> <파일|폴더>... [--preset loose|auto|tight | -l 0-9] [-p 암호] [-t 코어 수] [-x 패턴]... [--verify]", "만들기 — 확장자로 형식 결정: .zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar · 세기는 넉넉하게(loose) · 자동(auto, 기본) · 빡빡하게(tight) 또는 0~9 · -x 는 뺄 이름 (* ? 사용, 여러 번)"),
+                ("cv <압축 파일> <새 압축 파일> [-p 암호] [--preset loose|auto|tight | -l 0-9] [--verify]", "형식 바꾸기 — 예: packrat cv 받은파일.rar 받은파일.zip (원본은 그대로)"),
                 ("x <압축 파일> [-o 폴더] [--here|--folder] [-y|--skip|--rename] [-p 암호] [-t 코어 수] [항목...]", "풀기 — 기본은 똑똑하게 (맨 위 항목이 여럿이면 새 폴더)"),
                 ("l <압축 파일>", "목록"),
                 ("u <압축 파일.zip> <파일|폴더>... [--in 폴더] [--store|--fast]", "ZIP 에 넣기 (같은 이름은 바꿈, 나머지는 다시 압축하지 않음)"),
                 ("d <압축 파일.zip> <항목>...", "ZIP 에서 항목 지우기 (폴더면 안의 것까지)"),
                 ("rn <압축 파일.zip> <항목> <새 이름>", "ZIP 안에서 이름 바꾸기 · 다른 폴더로 옮기기 (다시 압축하지 않음)"),
                 ("note <압축 파일.zip> [글 | --clear]", "ZIP 에 적힌 메모 보기 · 바꾸기 · 지우기"),
-                ("t <압축 파일>", "검사 (CRC 확인, 쓰지 않음)"),
+                ("t <압축 파일|폴더>... [-p 암호]... [--nested] [--slow] [--report 파일.txt|.csv] [--rescue] [--move 폴더]", "검사 — 여러 개 · 폴더째. 읽기만 함. 모두 온전하면 0, 손상 3, 암호 필요 2, 압축 파일 아님 4. --nested 는 안에 든 압축 파일도, --rescue 는 손상된 것에서 온전한 파일만 꺼냄, --move 는 손상된 것을 그 폴더로 옮김"),
+                ("sum <파일>... [--sha256|--sha512|--sha1|--md5|--crc32] [-o 파일] | --check <목록>... | --is <값>", "확인 값 — 계산 · 파일로 저장(.sha256 · .sfv) · 목록이나 받은 값과 견주기"),
+                ("bench [--long] [파일|폴더...]", "성능 테스트 — 형식 · 세기마다 MB/s · 크기 · 코어 · 메모리 (15초쯤, --long 은 1분쯤)"),
                 ("look <압축 파일>", "풀기 전에 살펴보기 — 꾸민 이름 · 폴더 밖을 노리는 이름 · 지나치게 커지는 파일. 위험한 것이 있으면 종료 코드 4"),
                 ("cmp <압축 파일|폴더> <압축 파일|폴더> [--all]", "비교 — 다르거나 한쪽에만 있는 파일. 모두 같으면 0, 다르면 1"),
-                ("guess <파일|폴더>... [--fast|--max|-l 0-9]", "미리 재 보기 — 형식마다 어림한 크기와 시간"),
+                ("guess <파일|폴더>... [--preset loose|auto|tight | --presets | -l 0-9]", "미리 재 보기 — 형식마다 어림한 크기와 시간 (--presets 는 세 가지 세기를 나란히)"),
                 ("stash <파일> [-n 조각 수] [--lose 잃어도 되는 수] [-o 폴더]...", "나눠 두기 — 조각 몇 개를 잃거나 상해도 되살림 (기본 5개, 2개까지). 조각은 암호가 아닙니다"),
                 ("gather <조각|폴더>... [-o 폴더] [--check | --refill]", "조각 모으기 — 원본 되살리기 · 조각 검사 · 없는 조각 다시 만들기"),
                 ("shell on|off|status", MenuHelp),
@@ -247,10 +252,9 @@ namespace ZipNow
 
         static int Create(List<string> a, CancellationToken ct)
         {
-            string pw = Pw(a), th = Cli.Opt(a, "-t"), lv = Cli.Opt(a, "-l");
+            string pw = Pw(a), th = Cli.Opt(a, "-t"); var (kind_, level) = Strength(a);
             if (pw == "") { Cli.Err(I18n.T("암호가 비어 있습니다. 암호 없이 만들려면 -p 를 빼세요.")); return 2; }
             if (!Archive.PasswordOk(pw)) { Cli.Err(I18n.T(Archive.PasswordRule)); return 2; }
-            int level = Cli.Flag(a, "--store") ? 0 : Cli.Flag(a, "--fast") ? 1 : Cli.Flag(a, "--max") ? 9 : lv != null ? Num(lv, "-l", 0, 9) : 5;
             bool verify = Cli.Flag(a, "--verify");
             var pats = new List<string>(); for (string x; (x = Cli.Opt(a, "-x")) != null;) pats.Add(x);
             var excl = Excl.Parse(pats);
@@ -265,7 +269,7 @@ namespace ZipNow
             if (File.Exists(output) && !Cli.Confirm(I18n.F("{0} 이(가) 이미 있습니다. 덮어쓸까요?", output))) return 1;
             Zip.ThreadOverride = cores;
             {
-                var r = Archive.Create(output, inputs, level, pw, CliProg("압축"), ct, excl);
+                var plan = Presets.Choose(kind_, kind, inputs, excl, ct, level); var r = Archive.Create(output, inputs, plan, pw, CliProg("압축"), ct, excl); if (plan.Why.Length > 0 && !Cli.Json) { Cli.ProgressEnd(); Cli.Out(Presets.Name(plan.Kind) + ": " + plan.Why); }
                 if (verify && File.Exists(output)) Archive.Verify(r, pw, Cli.Quiet ? null : CliProg("검사"), ct);
                 Report(r, "압축");
                 if (r.Verified == true && !Cli.Json) Cli.Out(I18n.T("검사 통과"));
@@ -277,8 +281,7 @@ namespace ZipNow
         /// <summary>cv: 형식 바꾸기 (임시 폴더에 풀고 → 새 형식으로 압축)</summary>
         static int ConvertCmd(List<string> a, CancellationToken ct)
         {
-            string pw = Pw(a), th = Cli.Opt(a, "-t"), lv = Cli.Opt(a, "-l");
-            int level = Cli.Flag(a, "--store") ? 0 : Cli.Flag(a, "--fast") ? 1 : Cli.Flag(a, "--max") ? 9 : lv != null ? Num(lv, "-l", 0, 9) : 5;
+            string pw = Pw(a), th = Cli.Opt(a, "-t"); var (kind, level) = Strength(a);
             bool verify = Cli.Flag(a, "--verify");
             Zip.ThreadOverride = Num(th, "-t", 0, 64); Unknown(a, true);
             if (a.Count < 2) { Cli.Err(I18n.T("바꿀 압축 파일과 새 이름을 주세요. 예: packrat cv 받은파일.rar 받은파일.zip")); return 2; }
@@ -292,11 +295,50 @@ namespace ZipNow
             string outPw = output.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? pw : null;
             if (!Archive.PasswordOk(outPw)) { Cli.Err(I18n.T(Archive.PasswordRule)); return 2; }
             if (pw != null && outPw == null) Cli.Err(I18n.T("이 형식은 암호를 걸 수 없어 암호 없이 만듭니다."));
-            var r = Archive.Convert(arc, output, level, outPw, Cli.Quiet ? null : CliProg("변환"), ct);
+            var r = Archive.Convert(arc, output, Presets.Of(kind, Archive.MakeExt(output), level), outPw, Cli.Quiet ? null : CliProg("변환"), ct);
             if (verify && File.Exists(output)) Archive.Verify(r, outPw, Cli.Quiet ? null : CliProg("검사"), ct);
             Report(r, "변환");
             if (r.Verified == true && !Cli.Json) Cli.Out(I18n.T("검사 통과"));
             return r.Errors.Count > 0 ? 3 : 0;
+        }
+
+        /// <summary>--preset 이름, 또는 직접 고른 단계 (--store · --fast · --max · -l). 없으면 자동</summary>
+        static (Preset, int) Strength(List<string> a)
+        {
+            string p = Cli.Opt(a, "--preset"), lv = Cli.Opt(a, "-l"); int level = Cli.Flag(a, "--store") ? 0 : Cli.Flag(a, "--fast") ? 1 : Cli.Flag(a, "--max") ? 9 : lv != null ? Num(lv, "-l", 0, 9) : -1; if (p == null) return level < 0 ? (Preset.Auto, 5) : (Preset.Own, level);
+            var k = Presets.Parse(p); if (k == null || k == Preset.Own) throw new UsageException(I18n.F("--preset 뒤에는 loose · auto · tight 가운데 하나를 주세요: {0}", p)); if (level >= 0) throw new UsageException(I18n.T("--preset 과 단계(-l · --fast · --max · --store)는 함께 쓸 수 없습니다")); return (k.Value, 5);
+        }
+
+        /// <summary>t: 검사. 압축 파일 하나와 그 안의 항목 이름을 주면 예전처럼 그 항목만</summary>
+        static int TestCmd(List<string> a, CancellationToken ct)
+        {
+            var o = new CheckOptions(); if (Cli.Flag(a, "--ask")) { a.Add("--ask"); o.Passwords.Add(Pw(a)); } for (string x; (x = Cli.Opt(a, "-p")) != null;) o.Passwords.Add(x); string report = Cli.Opt(a, "--report"), move = Cli.Opt(a, "--move"); Zip.ThreadOverride = Num(Cli.Opt(a, "-t"), "-t", 0, 64); o.Nested = Cli.Flag(a, "--nested"); o.Gentle = Cli.Flag(a, "--slow"); o.Sums = !Cli.Flag(a, "--no-sums"); bool rescue = Cli.Flag(a, "--rescue"); Unknown(a, true);
+            if (a.Count < 1) { Cli.Err(I18n.T("검사할 압축 파일이나 폴더를 주세요.")); return 2; }
+            if (a.Count > 1 && report == null && move == null && !rescue && File.Exists(a[0]) && a.Skip(1).All(x => !File.Exists(x) || !Check.Looks(x))) { Arc first = null; try { first = Archive.Open(a[0], o.Passwords.FirstOrDefault(), ct); } catch (Exception ex) when (!(ex is OperationCanceledException)) { } if (a.Skip(1).All(x => !File.Exists(x) && !Directory.Exists(x)) || first != null && a.Skip(1).All(x => { var s = Archive.Selector(new[] { x }); return first.Entries.Any(s); })) { if (o.Passwords.Count > 0) a.Add("-p=" + o.Passwords[0]); return Extract(a, ct, true); } }
+            var miss = a.Where(p => !File.Exists(p) && !Directory.Exists(p) && Parts.Of(p, true).Files.Count(File.Exists) == 0).ToList(); if (miss.Count > 0) { Cli.Err(I18n.F("찾을 수 없음: {0}", string.Join(", ", miss))); return 2; }
+            var st = new CheckState { Rows = Check.Collect(a, ct) }; if (st.Rows.Count == 0) { Cli.Err(I18n.T("폴더 안에 압축 파일이 없습니다.")); return 2; } var last = DateTime.MinValue;
+            Check.Run(st, o, r => { if (Cli.Quiet || Cli.Json) return; lock (o) { if (r.Done) { Cli.ProgressEnd(); string line = Check.Line(r); Cli.Out((r.Broken ? "! " : r.State == Health.Fine || r.State == Health.Shape ? "  " : "? ") + Check.Word(r.State) + "  " + Look.Show(r.Path) + (line.Length > 0 ? "  (" + line + ")" : "")); return; } if ((DateTime.Now - last).TotalMilliseconds < 200) return; last = DateTime.Now; Cli.Progress(I18n.F("검사 {0}% · {1}/s · {2} 남음  {3}", (int)(st.Part * 100), Kit.Size((long)st.Speed), st.Left < 0 ? "?" : Guess.Span(st.Left), Look.Show(r.Name, 50))); } }, ct); Cli.ProgressEnd();
+            if (report != null) File.WriteAllText(report, report.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? Check.Csv(st) : Check.Report(st), new System.Text.UTF8Encoding(false)); var saved = new List<object>(); if (rescue && !ct.IsCancellationRequested) foreach (var r in st.Rows.Where(r => r.State == Health.Damaged || r.State == Health.Cut)) try { string d = Check.RescueDir(r); var x = Check.Rescue(r, d, Cli.Quiet || Cli.Json ? null : CliProg("꺼내기"), ct); Cli.ProgressEnd(); saved.Add(new Dictionary<string, object> { ["from"] = r.Path, ["to"] = d, ["files"] = x.Files }); if (!Cli.Json) Cli.Out(I18n.F("{0}: 온전한 파일 {1}개를 꺼냈습니다", r.Name, x.Files) + " → " + d); } catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is LaException || ex is NotSupportedException || ex is UnauthorizedAccessException) { Cli.ProgressEnd(); Cli.Err(r.Name + ": " + I18n.T(ex.Message)); }
+            int code = Check.Code(st); if (move != null && !ct.IsCancellationRequested) { var bad = st.Rows.Where(r => r.State == Health.Damaged || r.State == Health.Cut).ToList(); var errs = Check.Move(bad, Path.GetFullPath(move)); foreach (var e in errs) Cli.Err("! " + e); if (!Cli.Json && bad.Count > 0) Cli.Out(I18n.F("손상된 {0}개를 {1} (으)로 옮겼습니다", bad.Count - errs.Count, Path.GetFullPath(move))); }
+            if (Cli.Json) { var one = st.Rows.Count == 1 ? Check.Json(st.Rows[0]) : new Dictionary<string, object>(); if (st.Rows.Count == 1) one["errors"] = (code == 0 ? new List<string>() : st.Rows[0].Bad.Select(b => b.Name + ": " + I18n.T(b.Why)).DefaultIfEmpty(I18n.T(st.Rows[0].Why)).ToList()).Cast<object>().ToList(); one["code"] = code; one["seconds"] = Math.Round(st.Seconds, 3); if (rescue) one["rescued"] = saved; one["archives"] = st.Rows.Select(r => (object)Check.Json(r)).ToList(); Cli.JsonOut(one); return code; }
+            if (st.Rows.Count == 1) { var r = st.Rows[0]; if (r.Bad.Count > 1) foreach (var b in r.Bad.Take(30)) Cli.Err("! " + Look.Show(b.Name) + ": " + I18n.T(b.Why)); if (r.State == Health.Shape) Cli.Out(I18n.T(r.Proof)); Cli.Out(I18n.F("파일 {0}개 · {1} · {2}초 ({3} MB/s)", r.Files.ToString("N0"), Kit.Size(r.Bytes), r.Seconds.ToString("0.00"), (r.Bytes / 1048576.0 / Math.Max(.001, r.Seconds)).ToString("0"))); string ad = Check.Advice(r); if (r.State != Health.Fine && ad.Length > 0) Cli.Out(ad); } else { Cli.Out(""); Cli.Out(I18n.F("{0}개 · {1} · {2}초", st.Rows.Count, Kit.Size(st.Total), st.Seconds.ToString("0.0")) + " · " + Check.Summary(st)); } foreach (var r in st.Rows.Where(r => r.Alarm >= 2).Take(20)) { Cli.Out(Look.Show(r.Name) + ":"); Cli.Out(Look.Text(r.Finds.Where(f => f.Level >= 2).ToList())); } return code;
+        }
+        static int SumCmd(List<string> a, CancellationToken ct)
+        {
+            var kinds = new List<SumKind>(); foreach (var (f, k) in new[] { ("--sha256", SumKind.Sha256), ("--sha512", SumKind.Sha512), ("--sha1", SumKind.Sha1), ("--md5", SumKind.Md5), ("--crc32", SumKind.Crc32), ("--sfv", SumKind.Crc32) }) if (Cli.Flag(a, f) && !kinds.Contains(k)) kinds.Add(k); string output = Cli.Opt(a, "-o"), value = Cli.Opt(a, "--is"); bool check = Cli.Flag(a, "--check"); Unknown(a, true); if (a.Count < 1) { Cli.Err(I18n.T("파일을 주세요. 예: packrat sum 백업.zip · packrat sum --check SHA256SUMS")); return 2; } var miss = a.Where(p => !File.Exists(p)).ToList(); if (miss.Count > 0) { Cli.Err(I18n.F("찾을 수 없음: {0}", string.Join(", ", miss))); return 2; } var pr = Cli.Quiet || Cli.Json ? null : CliProg("계산"); var hits = new List<SumHit>(); int gone = 0;
+            if (check || value != null)
+            {
+                if (value != null) { if (Sums.Parse(value).Count == 0) { Cli.Err(I18n.T("확인 값이 아닙니다 (CRC32 8자 · MD5 32자 · SHA-1 40자 · SHA-256 64자)")); return 2; } hits = Sums.Paste(a, value, pr, ct); } else foreach (var l in a) { string dir = Path.GetDirectoryName(Path.GetFullPath(l)); var w = Sums.Parse(File.ReadAllText(l)); foreach (var g in w.GroupBy(x => x.Name ?? Path.GetFileNameWithoutExtension(l))) { string f = Path.GetFullPath(Path.Combine(dir, g.Key.Replace('/', Path.DirectorySeparatorChar))); if (!File.Exists(f)) { gone++; if (!Cli.Json) { Cli.ProgressEnd(); Cli.Err(I18n.F("찾을 수 없음: {0}", Look.Show(g.Key))); } continue; } hits.AddRange(Sums.Compare(f, g.Select(x => (x, Path.GetFileName(l))).ToList(), pr, ct)); } }
+                Cli.ProgressEnd(); bool ok = hits.Count > 0 && gone == 0 && hits.All(h => h.Same == true); if (Cli.Json) Cli.JsonOut(new Dictionary<string, object> { ["same"] = ok, ["missing"] = gone, ["files"] = hits.Select(h => (object)new Dictionary<string, object> { ["file"] = h.File, ["kind"] = Sums.Title(h.Kind), ["want"] = h.Want, ["got"] = h.Got, ["same"] = h.Same }).ToList() }); else foreach (var h in hits) Cli.Out((h.Same == true ? "  " : "! ") + Sums.Say(h)); if (hits.Count == 0 && gone == 0) Cli.Err(I18n.T("견줄 확인 값을 찾지 못했습니다")); return ok ? 0 : hits.Count == 0 && gone == 0 ? 2 : 3;
+            }
+            if (kinds.Count == 0) kinds.Add(SumKind.Sha256); if (output != null) { if (kinds.Count > 1) { Cli.Err(I18n.T("파일로 저장할 때는 한 가지만 고르세요.")); return 2; } if (File.Exists(output) && !Cli.Confirm(I18n.F("{0} 이(가) 이미 있습니다. 덮어쓸까요?", output))) return 1; string made = Sums.Write(a, kinds[0], output, pr, ct); Cli.ProgressEnd(); Cli.Out("→ " + made); return 0; }
+            var res = a.Select(f => (f, Sums.Compute(f, kinds, pr, ct))).ToList(); Cli.ProgressEnd(); if (Cli.Json) Cli.JsonOut(res.Select(x => (object)new Dictionary<string, object>(x.Item2.ToDictionary(k => k.Key.ToString().ToLowerInvariant(), k => (object)k.Value)) { ["file"] = x.f }).ToList()); else foreach (var (f, h) in res) foreach (var k in kinds) Console.WriteLine(k == SumKind.Crc32 ? f + " " + h[k].ToUpperInvariant() : h[k] + "  " + f); return 0;
+        }
+        static int BenchCmd(List<string> a, CancellationToken ct)
+        {
+            bool big = Cli.Flag(a, "--long"); Cli.Flag(a, "--short"); Zip.ThreadOverride = Num(Cli.Opt(a, "-t"), "-t", 0, 64); bool keep = !Cli.Flag(a, "--no-keep"); Unknown(a, true); var miss = a.Where(p => !File.Exists(p) && !Directory.Exists(p)).ToList(); if (miss.Count > 0) { Cli.Err(I18n.F("찾을 수 없음: {0}", string.Join(", ", miss))); return 2; }
+            if (!Cli.Json && !Cli.Quiet) Cli.Err(I18n.T(big ? "1분쯤 걸립니다. 그동안 다른 무거운 작업은 쉬게 두면 정확합니다 (Ctrl+C 로 그만두기)" : "15초쯤 걸립니다. 그동안 다른 무거운 작업은 쉬게 두면 정확합니다 (Ctrl+C 로 그만두기)")); var r = Bench.Run(big, a.Select(Path.GetFullPath).ToList(), null, (p, s, row) => { if (!Cli.Quiet && !Cli.Json) Cli.Progress(I18n.F("재는 중 {0}%  {1}", (int)(p * 100), I18n.T(s))); }, ct); Cli.ProgressEnd(); if (r.Rows.Count == 0) { Cli.Err(I18n.T("압축할 내용이 없습니다.")); return 1; } if (keep && !r.Own) Bench.Keep(r);
+            if (Cli.Json) { Cli.JsonOut(Bench.Json(r)); return 0; } Cli.Table(Bench.Head, r.Rows.Select(x => (IList<string>)Bench.Cells(x))); Cli.Out(Bench.Best(r)); foreach (var w in Bench.Warn(r)) Cli.Out("! " + w); return 0;
         }
 
         static int Extract(List<string> a, CancellationToken ct, bool test)
@@ -368,10 +410,10 @@ namespace ZipNow
         }
         static int GuessCmd(List<string> a, CancellationToken ct)
         {
-            string lv = Cli.Opt(a, "-l"); int level = Cli.Flag(a, "--store") ? 0 : Cli.Flag(a, "--fast") ? 1 : Cli.Flag(a, "--max") ? 9 : lv != null ? Num(lv, "-l", 0, 9) : 5; var pats = new List<string>(); for (string x; (x = Cli.Opt(a, "-x")) != null;) pats.Add(x); Unknown(a, true); if (a.Count < 1) { Cli.Err(I18n.T("재 볼 파일이나 폴더를 주세요. 예: packrat guess 사진")); return 2; }
-            var miss = a.Where(p => !File.Exists(p) && !Directory.Exists(p)).ToList(); if (miss.Count > 0) { Cli.Err(I18n.F("찾을 수 없음: {0}", string.Join(", ", miss))); return 2; } var r = Guess.Run(a.Select(Path.GetFullPath).ToList(), level, Excl.Parse(pats), Cli.Quiet || Cli.Json ? null : (Action<double, string>)((p, n) => Cli.Progress(I18n.F("{0} {1}%  {2}", I18n.T("재 보는 중"), (int)(p * 100), n))), ct); Cli.ProgressEnd();
-            if (Cli.Json) { Cli.JsonOut(new Dictionary<string, object> { ["files"] = r.Files, ["bytes"] = r.Bytes, ["sampled"] = r.Sampled, ["formats"] = r.Rows.Select(x => (object)new Dictionary<string, object> { ["ext"] = x.Ext, ["size"] = x.Size, ["seconds"] = Math.Round(x.Seconds, 1) }).ToList() }); return 0; }
-            Cli.Table(new[] { I18n.T("형식"), I18n.T("크기"), I18n.T("줄어듦"), I18n.T("시간") }, r.Rows.Select(x => (IList<string>)new[] { x.Name, Kit.Size(x.Size), Math.Max(0, 100 - x.Size * 100 / Math.Max(1, r.Bytes)) + "%", Guess.Span(x.Seconds) })); Cli.Out(I18n.F("파일 {0}개 · {1} 가운데 {2} 을(를) 압축해 보고 어림했습니다. 실제와 다를 수 있습니다.", r.Files.ToString("N0"), Kit.Size(r.Bytes), Kit.Size(r.Sampled))); return 0;
+            bool three = Cli.Flag(a, "--presets"); var (kind, level) = Strength(a); var pats = new List<string>(); for (string x; (x = Cli.Opt(a, "-x")) != null;) pats.Add(x); Unknown(a, true); if (a.Count < 1) { Cli.Err(I18n.T("재 볼 파일이나 폴더를 주세요. 예: packrat guess 사진")); return 2; }
+            var miss = a.Where(p => !File.Exists(p) && !Directory.Exists(p)).ToList(); if (miss.Count > 0) { Cli.Err(I18n.F("찾을 수 없음: {0}", string.Join(", ", miss))); return 2; } var fm = Tar.Formats().Where(f => f.ext != ".rar").ToList(); var r = Guess.Run(a.Select(Path.GetFullPath).ToList(), fm.SelectMany(f => (three ? Presets.Three : new[] { kind }).Select(k => (f.ext, k, level))).ToList(), Excl.Parse(pats), Cli.Quiet || Cli.Json ? null : (Action<double, string>)((p, n) => Cli.Progress(I18n.F("{0} {1}%  {2}", I18n.T("재 보는 중"), (int)(p * 100), n))), null, ct); Cli.ProgressEnd();
+            if (Cli.Json) { Cli.JsonOut(new Dictionary<string, object> { ["files"] = r.Files, ["bytes"] = r.Bytes, ["sampled"] = r.Sampled, ["formats"] = r.Rows.Select(x => (object)new Dictionary<string, object> { ["ext"] = x.Ext, ["preset"] = Presets.Key(x.Kind), ["why"] = x.Why, ["size"] = x.Size, ["seconds"] = Math.Round(x.Seconds, 1) }).ToList() }); return 0; }
+            Cli.Table(new[] { I18n.T("형식"), I18n.T("세기"), I18n.T("크기"), I18n.T("줄어듦"), I18n.T("시간") }, r.Rows.Select(x => (IList<string>)new[] { x.Name, Presets.Name(x.Kind), Kit.Size(x.Size), Math.Max(0, 100 - x.Size * 100 / Math.Max(1, r.Bytes)) + "%", Guess.Span(x.Seconds) })); Cli.Out(I18n.F("파일 {0}개 · {1} 가운데 {2} 을(를) 압축해 보고 어림했습니다. 실제와 다를 수 있습니다.", r.Files.ToString("N0"), Kit.Size(r.Bytes), Kit.Size(r.Sampled))); return 0;
         }
         static int StashCmd(List<string> a, CancellationToken ct)
         {

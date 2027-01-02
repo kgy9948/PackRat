@@ -80,7 +80,7 @@ def t_edit():
 def t_settings():
     a = App('settings', ''); os.makedirs(a.dir, exist_ok=True); z = a.dir + '/m.zip'
     with zipfile.ZipFile(z, 'w') as f: [f.writestr('d%d/s%d/f.txt' % (i % 40, i), 'x') for i in range(20000)]
-    a.start('--open "%s"' % z); t = time.time(); is_('20,000 folders open quickly', a.wait('파일 20,000개', 30), a.text()); is_('in time', time.time() - t < 25, time.time() - t); main = max(a.p.tops(400), key=lambda h: desk.rect(h)[2]); nav(main, 124); is_('settings', a.wait('빼고 압축할 이름'), a.text()[:300])
+    a.start('--open "%s"' % z); t = time.time(); is_('20,000 folders open quickly', a.wait('파일 20,000개', 30), a.text()); is_('in time', time.time() - t < 25, time.time() - t); main = max(a.p.tops(400), key=lambda h: desk.rect(h)[2]); nav(main, 164); is_('settings', a.wait('빼고 압축할 이름'), a.text()[:300])
     e = [c for c, t in kids(main) if '.EDIT.' in cls(c).upper() and 'Thumbs.db' in t]; is_('box', bool(e)); [u.PostMessageW(e[0], 0x102, ord(x), 1) for x in 'zz;']; time.sleep(1); u.PostMessageW(main, 0x112, 0xF060, 0); a.end(); is_('typed names are kept when the window is closed at once', 'zz;' in json.load(open(a.data + '/settings.json', encoding='utf-8-sig')).get('exclude', ''), open(a.data + '/settings.json', encoding='utf-8').read())
 def t_many():
     a = App('many', '', **{'format': '.zip'}); n = 24; [w(a.dir + '/f%02d.txt' % i, str(i)) for i in range(n)]; ps = []
@@ -101,6 +101,22 @@ def t_new():
     with zipfile.ZipFile(a.dir + '/bomb.zip', 'w', zipfile.ZIP_DEFLATED) as f:
         with f.open('zeros.bin', 'w', force_zip64=True) as g: [g.write(bytes(1 << 20)) for _ in range(2200)]
     a.start('--extract-here "%s"' % (a.dir + '/bomb.zip')); is_('bomb: asks first', a.wait('디스크를 가득 채우려고'), a.text()); a.shot('bomb'); a.click('풀지 않기'); a.end(); is_('bomb: nothing written', not os.path.exists(a.dir + '/zeros.bin'))
+def t_check():
+    import subprocess; a = App('check', ''); d = a.dir; w(d + '/s/a.txt', 'hello ' * 3000); w(d + '/s/b.bin', os.urandom(200000)); run = lambda *x: subprocess.run([a.app + '/PackRat.exe', *x], cwd=d, capture_output=True, env=dict(os.environ, NOWKIT_AUTOSTART_SIM='x')).returncode
+    os.makedirs(d + '/z'); run('a', 'z/good.zip', 's'); run('a', 'z/locked.zip', 's', '-p', 'Right1!'); b = bytearray(open(d + '/z/good.zip', 'rb').read()); b[zipfile.ZipFile(d + '/z/good.zip').getinfo('s/b.bin').header_offset + 9000] ^= 1; w(d + '/z/bad.zip', bytes(b)); w(d + '/z/page.zip', '<html>no</html>'); was = {f: open(d + '/z/' + f, 'rb').read() for f in os.listdir(d + '/z')}
+    a.start('--test "%s"' % (d + '/z')); is_('a folder from the Explorer menu: all tested', a.wait('이상 없음 1') and a.wait('문제 1') and a.wait('암호 필요 1') and a.wait('그 밖 1'), a.text()); a.shot('check'); is_('the damaged file is shown with its name', a.wait('s/b.bin'), a.text()); is_('nothing changed', was == {f: open(d + '/z/' + f, 'rb').read() for f in os.listdir(d + '/z')})
+    a.click('온전한 것만 꺼내기…'); is_('rescue', a.wait('온전한 파일 1개를'), a.text()); a.shot('rescue'); a.click('닫기'); r = d + '/z/bad (구한 파일)/s'; is_('only the good file', os.listdir(r) == ['a.txt'], os.listdir(d + '/z')); time.sleep(.5)
+    a.click('암호 넣기…'); is_('asks for the password', a.wait('써 볼 암호를'), a.text()); a.type('Right1!'); a.click('확인'); is_('with the password it is fine too', a.wait('이상 없음 2'), a.text()); main = max(a.p.tops(400), key=lambda h: desk.rect(h)[2]); u.PostMessageW(main, 0x112, 0xF060, 0); is_('closes', a.end() == 0)
+    ps = []
+    for f in ('good', 'bad', 'page'): a.start('--test "%s"' % (d + '/z/' + f + '.zip')); ps.append(a.p)
+    t = time.time(); txt = ''
+    while time.time() - t < 20 and '3개 · ' not in txt: txt = ' | '.join(x for p in ps if p.code() is None for h in p.tops() for _, x in kids(h) if x); time.sleep(.3)
+    is_('three files picked in Explorer: one window with all three', '3개 · ' in txt and sum(p.code() is None for p in ps) == 1, (txt[:300], [p.code() for p in ps])); [p.code() is None and p.kill() for p in ps]
+def t_preset():
+    a = App('preset', '', **{'format': '.zip'}); d = a.dir; w(d + '/docs/a.txt', ' '.join('word%d' % (i * 7919 % 5000) for i in range(200000))); w(d + '/docs/b.jpg', os.urandom(300000)); a.start('--compress-ask "%s"' % (d + '/docs')); is_('asks with three strengths', a.wait('다음부터 묻지 않고') , a.text()); is_('sizes are estimated', a.wait('파일 2개 · '), a.text()); time.sleep(4); a.shot('preset'); a.click('압축하기'); a.end(); z = zipfile.ZipFile(d + '/docs.zip'); is_('packed: photo stored, text packed', {os.path.basename(i.filename): i.compress_type for i in z.infolist() if not i.is_dir()} == {'a.txt': 8, 'b.jpg': 0} and z.testzip() is None); z.close(); os.remove(d + '/docs.zip')
+    a.start('--compress-ask "%s"' % (d + '/docs')); a.wait('다음부터 묻지 않고'); a.click('취소'); a.end(); is_('cancel makes nothing', sorted(os.listdir(d)) == ['app', 'docs'], os.listdir(d)); a.start('--compress "%s"' % (d + '/docs')); a.end(); is_('the quick menu does not ask', os.path.exists(d + '/docs.zip'))
+def t_bench():
+    a = App('bench', ''); os.makedirs(a.dir, exist_ok=True); a.start(''); is_('window', a.wait('열린 압축 파일이 없습니다'), a.text()); main = max(a.p.tops(400), key=lambda h: desk.rect(h)[2]); u.SetWindowPos(main, None, 0, 0, 1100, 1500, 0x14); nav(main, 70); is_('home', a.wait('성능 테스트…'), a.text()); time.sleep(.5); a.click('성능 테스트…'); is_('opens', a.wait('내 파일로…'), a.text()); a.click('시작'); time.sleep(1.5); a.click('재기'); is_('runs', a.wait('ZIP · ', 20), a.text()); a.click('잠깐 멈춤'); time.sleep(.5); is_('pauses', a.wait('계속', 5), a.text()); a.click('계속'); is_('finishes with a result', a.wait('가장 작게:', 150), a.text()); a.shot('bench'); s = json.load(open(a.data + '/settings.json', encoding='utf-8')); is_('remembered for Auto', s.get('bench.zip.auto', 0) > 0 and 'bench.best' in s, s); a.p.kill()
 for n, f in list(globals().items()):
     if n.startswith('t_') and (not only or n[2:] in only):
         b = bad

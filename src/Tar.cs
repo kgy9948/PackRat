@@ -38,7 +38,7 @@ namespace ZipNow
             return r;
         }
 
-        static readonly string[] Exts = { ".7z", ".tar", ".tgz", ".tar.gz", ".tbz", ".tbz2", ".tar.bz2", ".txz", ".tar.xz", ".tzst", ".tar.zst", ".tar.lz4", ".rar", ".cab", ".iso", ".xar", ".cpio", ".lzh", ".lha", ".gz", ".bz2", ".xz", ".zst" };
+        static readonly string[] Exts = { ".7z", ".tar", ".tgz", ".tar.gz", ".tbz", ".tbz2", ".tar.bz2", ".txz", ".tar.xz", ".tzst", ".tar.zst", ".tar.lz4", ".rar", ".cab", ".iso", ".xar", ".cpio", ".lzh", ".lha", ".gz", ".bz2", ".xz", ".zst", ".001" };
         public static bool Handles(string path) => Exts.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
         public static string[] OpenExts => Exts;
 
@@ -70,13 +70,13 @@ namespace ZipNow
         public static void Open(Arc a, CancellationToken ct = default)
         {
             var l = new List<ZEntry>(); a.Kind = ArcKind.Tar; a.Entries = l; string warn = null; void W(string m) { if (warn == null) warn = m; }
-            bool? tar = Single(a.Path) ? La.TarInside(a.Path) : true; if (tar == null) throw new InvalidDataException("지원하지 않는 형식이거나 손상된 압축 파일입니다"); bool one = tar == false;
+            bool? tar = Single(Parts.Plain(a.Path)) ? La.TarInside(a.Path) : true; if (tar == null) throw new InvalidDataException("지원하지 않는 형식이거나 손상된 압축 파일입니다"); bool one = tar == false;
             if (!one) try { La.Read(a.Path, a.Password, false, (e, _) => { if (e.Name.Length > 0) l.Add(e); }, ct, W); }
             catch (LaException ex) when (l.Count > 0) { warn = ex.Message; }   // 뒤쪽이 깨짐: 읽은 데까지 보여 줌
             if (one)
             {
                 l.Add(new ZEntry { NoSize = true });
-                var fi = new FileInfo(a.Path); l[0].Name = Path.GetFileNameWithoutExtension(a.Path); l[0].CSize = fi.Length; l[0].Time = fi.LastWriteTime; if (a.Path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)) l[0].USize = Archive.GzSize(a.Path); a.Kind = ArcKind.Gz1; return;
+                string pl = Parts.Plain(a.Path); l[0].Name = Path.GetFileNameWithoutExtension(pl); l[0].CSize = Parts.Size(a.Path); l[0].Time = Parts.Time(a.Path).ToLocalTime(); if (pl.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)) l[0].USize = Archive.GzSize(a.Path); a.Kind = ArcKind.Gz1; return;
             }
             if (warn != null) a.Broken = warn;
         }
@@ -169,34 +169,61 @@ namespace ZipNow
             return l.StartsWith("tar.exe: ") ? l.Substring(9) : l;
         }
 
-        /// <summary>만들기. ext = .7z · .tar.gz … / level 0(저장) ~ 9</summary>
-        public static OpResult Create(string output, IList<string> inputs, string ext, int level, string password, Prog prog, CancellationToken ct, int fileCount, long totalBytes, Excl excl = null)
+        /// <summary>gzip 머리 · 꼬리를 붙여 여러 코어로. 나온 것은 조각 하나짜리 보통 gz</summary>
+        static Line Gzip(Stream o, int level, int threads, CancellationToken ct, Action<int> done)
         {
-            var sw = Stopwatch.StartNew();
+            int effort = level <= 2 ? 0 : level >= 9 ? 2 : level >= 6 ? 1 : 0; var head = new byte[] { 0x1F, 0x8B, 8, 0, 0, 0, 0, 0, (byte)(level >= 9 ? 2 : 0), 11 }; o.Write(head, 0, 10); uint crc = 0; long size = 0;
+            return new Line(o, Squeeze.Chunk, Squeeze.Win, threads, null, ct, (b, dict, n, last) => Squeeze.Pack(b, dict, n, last, effort), done) { Seen = (b, at, n) => { crc = Crc32.Update(crc, b, at, n); size += n; }, Tail = () => BitConverter.GetBytes(crc).Concat(BitConverter.GetBytes((uint)size)).ToArray() };
+        }
+        /// <summary>파일 하나를 읽어 to 에. 읽지 못하면 오류를 적고 false (작은 파일은 다 읽은 뒤에 넣으므로 반만 들어가지 않음)</summary>
+        static bool Feed(Zip.Item it, Action<byte[], int> to, OpResult res, Action<int> step, CancellationToken ct)
+        {
+            FileStream f = null; var buf = new byte[1 << 20]; try
+            {
+                f = Zip.Open(it); long planned = it.Size, size = f.Length, read = 0; int n; if (size <= 16 << 20) { var all = new MemoryStream((int)size); while ((n = Zip.Get(f, buf, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); all.Write(buf, 0, n); } to(all.GetBuffer(), (int)all.Length); step((int)all.Length); Zip.Took(it, all.Length, planned, res); return true; }
+                string cut = null; while (true) { ct.ThrowIfCancellationRequested(); try { n = Zip.Get(f, buf, buf.Length); } catch (IOException ex) { cut = ex.Message; break; } if (n == 0) break; to(buf, n); read += n; step(n); }
+                if (cut != null) lock (res) { res.Files++; res.Errors.Add(Disk.S(it.Full) + ": " + cut + I18n.T(" — 압축 파일 안의 이 파일은 온전하지 않습니다")); } else Zip.Took(it, read, planned, res); return true;
+            }
+            catch (IOException ex) when (Zip.IsSource(ex)) { res.Errors.Add(Disk.S(it.Full) + ": " + ex.Message); res.Skipped++; return false; }
+            finally { f?.Dispose(); }
+        }
+
+        /// <summary>만들기. ext = .7z · .tar.gz … / level 0(저장) ~ 9</summary>
+        public static OpResult Create(string output, IList<string> inputs, string ext, Plan plan, string password, Prog prog, CancellationToken ct, int fileCount, long totalBytes, Excl excl = null)
+        {
+            int level = plan.Level; var sw = Stopwatch.StartNew();
             var res = new OpResult { Output = output };
-            int th = Zip.Threads;
+            int th = plan.Cores;
             string fmt = ext == ".7z" ? "--format 7zip" : ext == ".zip" ? "--format zip" : "--format pax";
             string filt = ext.EndsWith(".gz") ? " --gzip" : ext.EndsWith(".xz") ? " --xz" : ext.EndsWith(".bz2") ? " --bzip2" : ext.EndsWith(".zst") ? " --zstd" : "";
             var opts = new List<string>();
             if (ext == ".7z") { opts.Add("7zip:compression=" + (level == 0 ? "store" : Lzma ? "lzma2" : "deflate")); if (level > 0) opts.Add("7zip:compression-level=" + level); }
             else if (ext == ".zip") { opts.Add("zip:compression=" + (level == 0 ? "store" : "deflate")); if (level > 0) opts.Add("zip:compression-level=" + level); if (!string.IsNullOrEmpty(password)) opts.Add("zip:encryption=aes256"); }
             else if (ext.EndsWith(".gz")) opts.Add("gzip:compression-level=" + Math.Max(1, level));
-            else if (ext.EndsWith(".xz")) { opts.Add("xz:compression-level=" + Math.Max(0, level)); opts.Add("xz:threads=" + th); }
+            else if (ext.EndsWith(".xz")) { opts.Add("xz:compression-level=" + Math.Max(0, level)); opts.Add("xz:threads=" + plan.Lzma); }
             else if (ext.EndsWith(".bz2")) opts.Add("bzip2:compression-level=" + Math.Max(1, level));
-            else if (ext.EndsWith(".zst")) { opts.Add("zstd:compression-level=" + (level <= 1 ? 1 : level >= 9 ? 19 : level * 2)); opts.Add("zstd:threads=" + th); }
+            else if (ext.EndsWith(".zst")) { opts.Add("zstd:compression-level=" + (plan.Zstd > 0 ? plan.Zstd : level <= 1 ? 1 : level >= 9 ? 19 : level * 2)); if (plan.Long) opts.Add("zstd:long=27"); opts.Add("zstd:threads=" + plan.Zs); }
             if (!string.IsNullOrEmpty(password)) throw new NotSupportedException("이 형식은 암호를 걸 수 없습니다. ZIP 을 쓰세요.");
             string part = Disk.Temp(Path.GetFullPath(output));
             if (La.Ok)
             {
                 string f = ext.EndsWith(".gz") ? "gzip" : ext.EndsWith(".xz") ? "xz" : ext.EndsWith(".bz2") ? "bzip2" : ext.EndsWith(".zst") ? "zstd" : null; string full = Path.GetFullPath(output); res.Packed = new Dictionary<string, KeyValuePair<long, DateTime>>(StringComparer.OrdinalIgnoreCase);
-                var items = Zip.Gather(inputs, output, res, ct, excl); if (ext != ".tar" && Labs.On("alike")) items = Labs.Alike(items, i => i.Dir, i => i.Name); long sum = Math.Max(1, items.Where(i => !i.Dir).Sum(i => i.Size)), at = 0;
+                var items = Zip.Gather(inputs, output, res, ct, excl); if (ext != ".tar" && Labs.On("alike")) items = Labs.Alike(items, i => i.Dir, i => i.Name); long sum = Math.Max(1, items.Where(i => !i.Dir).Sum(i => i.Size)), at = 0; var by = new Dictionary<string, Zip.Item>(StringComparer.Ordinal); foreach (var i in items) by[i.Full] = i;
                 try
                 {
-                    La.Write(part, items, f, opts.Count > 0 ? string.Join(",", opts) : null, ext == ".7z", res, (k, name) => { at += k; prog?.Invoke(Math.Min(at, sum), sum, name); }, ct);
+                    string now = ""; void Half(long k) { long v = Interlocked.Add(ref at, k); prog?.Invoke(Math.Min(v / 2, sum), sum, now); }   // 읽은 것과 압축한 것을 반씩
+                    if (ext == ".7z" && level > 0)
+                        Lzma2.Write(part, items.Select(i => new SevenItem { Name = i.Name, Full = i.Full, Dir = i.Dir, Time = i.Time, Size = i.Size, Attr = (uint)i.Attr & 0x27 | (i.Dir ? 0x10u : 0x20u) }).ToList(), level, plan.Lzma, plan.Seg, (x, to) => { var it = by[x.Full]; now = it.Name; return Feed(it, to, res, n => Half(n), ct); }, n => Half(n), ct);
+                    else if (ext == ".7z") Lzma2.Write(part, items.Select(i => new SevenItem { Name = i.Name, Full = i.Full, Dir = i.Dir, Time = i.Time, Size = i.Size, Attr = (uint)i.Attr & 0x27 | (i.Dir ? 0x10u : 0x20u) }).ToList(), 0, 1, plan.Seg, (x, to) => { var it = by[x.Full]; now = it.Name; return Feed(it, to, res, n => Half(n * 2L), ct); }, null, ct);
+                    else
+                    {
+                        Func<Stream, Line> own = null; if (f == "gzip") own = o => Gzip(o, level, th, ct, n => Half(n)); else if (f == "bzip2") own = o => new Line(o, 9 * 900000, 0, th, null, ct, (b, _, n, last) => n == 0 && !last ? new byte[0] : La.Encode(b, n, "bzip2", "bzip2:compression-level=" + Math.Max(1, level), ct), n => Half(n)); bool two = own != null;
+                        La.Write(part, items, own != null ? null : f, own == null && opts.Count > 0 ? string.Join(",", opts) : null, res, (k, name) => { now = name; Half(two ? k : k * 2); }, ct, own);
+                    }
                     if (File.Exists(full)) { var a = new Arc { Path = part }; Open(a); var t = Extract(a, null, null, Conflict.Skip, null, ct, true); if (a.Broken != null || t.Errors.Count > 0 || t.Files != res.Files) throw new IOException(I18n.F("만든 압축 파일을 다시 읽어 보니 문제가 있어, 있던 파일을 그대로 두었습니다: {0}", a.Broken ?? t.Errors.FirstOrDefault() ?? "")); }
                     Disk.Put(part, full, true);
                 }
-                catch { try { File.Delete(part); } catch (IOException) { } throw; }
+                catch { try { File.Delete(part); } catch (IOException) { } throw; } finally { Squeeze.Free(); }
                 res.Time = sw.Elapsed; return res;
             }
             var sb = new StringBuilder("-cvf " + Q(part) + " " + fmt + filt);

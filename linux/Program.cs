@@ -18,7 +18,7 @@ namespace ZipNow
         [STAThread]
         static int Main(string[] args)
         {
-            if (args.Length > 0 && args[0] == "--open") args = args.Skip(1).ToArray(); bool verb = args.Length > 0 && (args[0] == "--compress" || args[0].StartsWith("--extract-") || args[0].StartsWith("--convert-")); if (verb) NowApp.Single = false;
+            if (args.Length > 0 && args[0] == "--open") args = args.Skip(1).ToArray(); bool verb = args.Length > 0 && (args[0] == "--compress" || args[0] == "--compress-ask" || args[0].StartsWith("--extract-") || args[0].StartsWith("--convert-")); if (verb) NowApp.Single = false;
             var meta = new AppMeta
             {
                 Name = "PackRat", OldNames = new[] { "ZipNow" }, Repo = "kgy9948/PackRat", Brand = System.Drawing.Color.FromArgb(0x1F, 0x5B, 0xD8), BrandDark = System.Drawing.Color.FromArgb(0x69, 0x93, 0xEA), DescKo = "가볍고 빠른 압축 · 풀기", DescEn = "Light, fast archiver", UpdateKo = "열어 둔 압축 파일 창이 닫힙니다. 파일 관리자 메뉴는 다음에 켤 때 새 버전에 맞춰집니다.", UpdateEn = "The open archive window will close. The file manager menu is refreshed the next time PackRat starts.",
@@ -27,7 +27,7 @@ namespace ZipNow
             if (args.Length > 0 && Own.Contains(args[0])) { Kit.Meta = meta; I18n.Init(Kit.Get("lang", "auto")); Cli.Begin(); return CliMain(args); }   // 받은 인자를 그대로: 암호가 "-y" 처럼 생겼어도 옵션으로 먼저 떼어 내지 않게
             return NowApp.Run(args, meta, () => verb && !Shot.On ? new JobWindow(args[0], args.Skip(1).ToList()) : new MainWindow(), (cmd, a) => Own.Contains(cmd) ? CliMain(a.Prepend(cmd).ToArray()) : null, Help);
         }
-        static readonly HashSet<string> Own = new() { "a", "add", "c", "create", "x", "extract", "e", "t", "test", "l", "list", "cv", "convert", "u", "update", "d", "delete", "rn", "rename", "note", "look", "cmp", "compare", "guess", "stash", "gather", "formats", "shell", "assoc" };
+        static readonly HashSet<string> Own = new() { "a", "add", "c", "create", "x", "extract", "e", "t", "test", "check", "sum", "sums", "hash", "bench", "l", "list", "cv", "convert", "u", "update", "d", "delete", "rn", "rename", "note", "look", "cmp", "compare", "guess", "stash", "gather", "formats", "shell", "assoc" };
     }
 
     /// <summary>파일 관리자 메뉴로 부른 작업: 작은 창 하나에 진행만 보이고 끝나면 닫힘</summary>
@@ -44,8 +44,8 @@ namespace ZipNow
         static async Task Run(string verb, List<string> paths)
         {
             if (paths.Count == 0) { await Dialogs.Error(null, "고른 파일을 찾지 못했습니다."); return; } int level = (int)Kit.GetNum("level", 5);
-            if (verb == "--compress") { await Ops.Compress(null, paths, Kit.Get("format", ".zip"), level, null); return; }
-            if (verb.StartsWith("--convert-")) { foreach (var p in paths.Where(File.Exists)) if (await Ops.Open(null, p) is { } a) await Ops.Convert(null, a, "." + verb.Substring(10), level); return; }
+            if (verb is "--compress" or "--compress-ask") { await Ops.Compress(null, paths, Kit.Get("format", ".zip"), Presets.Saved, level, null, null, verb == "--compress-ask" || PackUi.AskMenu); return; }
+            if (verb.StartsWith("--convert-")) { foreach (var p in paths.Where(File.Exists)) if (await Ops.Open(null, p) is { } a) await Ops.Convert(null, a, "." + verb.Substring(10), Presets.Saved, level); return; }
             foreach (var p in paths.Where(File.Exists)) await Ops.Extract(null, p, verb.Contains("-folder") ? "folder" : verb.Contains("-here") ? "here" : "smart", null, null, paths.Count == 1, recycle: verb.EndsWith("-del") ? true : null);
         }
         async Task<bool> Work(string title, Func<Action<double, string>, CancellationToken, Task> work)

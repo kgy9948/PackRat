@@ -91,48 +91,51 @@ namespace ZipNow
         public static string Summary(DiffResult r) => r.Equal ? I18n.F("모두 같습니다. 파일 {0}개", r.Rows.Count.ToString("N0")) : I18n.F("다름 {0} · 왼쪽에만 {1} · 오른쪽에만 {2} · 같음 {3}", r.Count(DiffKind.Differ), r.Count(DiffKind.OnlyA), r.Count(DiffKind.OnlyB), r.Count(DiffKind.Same)) + (r.Count(DiffKind.Unsure) > 0 ? " · " + I18n.F("내용은 모름 {0}", r.Count(DiffKind.Unsure)) : "");
     }
 
-    /// <summary>미리 재 보기: 고른 것에서 고르게 뽑은 조각(많아야 24 MB)을 형식마다 정말로 압축해 보고 크기 · 시간을 어림함</summary>
+    /// <summary>미리 재 보기: 고른 것에서 고르게 뽑은 조각(많아야 24 MB)을 형식 · 세기마다 정말로 압축해 보고 크기 · 시간을 어림함</summary>
     public static class Guess
     {
-        public sealed class Row { public string Ext, Name; public long Size; public double Seconds; }
+        public sealed class Row { public string Ext, Name, Why = ""; public long Size; public double Seconds; public Preset Kind = Preset.Own; }
         public sealed class Result { public long Files, Bytes, Sampled; public bool Whole; public List<Row> Rows = new List<Row>(); }
-        const int Chunk = 256 << 10, Chunks = 96;
+        const int Chunk = 256 << 10;
 
-        public static Result Run(IList<string> inputs, int level, Excl excl, Action<double, string> say, CancellationToken ct)
+        /// <summary>모두 이어 붙였다고 보고 고른 간격으로 뽑아 src 에: 큰 파일은 여러 군데, 작은 파일은 통째로. 반환 = 뽑은 바이트</summary>
+        internal static long Sample(IList<string> inputs, Excl excl, string src, int chunks, CancellationToken ct, out long files, out long bytes)
         {
-            var res = new Result(); var junk = new OpResult(); string tmp = Path.Combine(Path.GetTempPath(), "packrat-guess-" + Guid.NewGuid().ToString("N").Substring(0, 8)), src = Path.Combine(tmp, "s");
+            var all = Presets.List(inputs, excl, ct); files = all.Count; bytes = all.Select(i => i.Item2).Total(); if (bytes == 0) return 0; Directory.CreateDirectory(src);
+            bool whole = bytes <= (long)Chunk * chunks; long step = whole ? Chunk : bytes / chunks, at = 0, next = 0, left = Chunk, took = 0; var buf = new byte[1 << 16]; int k = 0;
+            foreach (var (full, size) in all)
+            {
+                ct.ThrowIfCancellationRequested(); long end = at + size; if (end <= next) { at = end; continue; }
+                try
+                {
+                    using (var s = new FileStream(Disk.L(full), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        while (next < end)
+                        {
+                            long from = Math.Max(0, next - at), n = Math.Min(left, size - from); s.Position = from; string to = Path.Combine(src, (k / 500).ToString(), k++ + Path.GetExtension(full)); Directory.CreateDirectory(Path.GetDirectoryName(to));
+                            using (var o = File.Create(to)) for (long g = n; g > 0;) { int r = s.Read(buf, 0, (int)Math.Min(buf.Length, g)); if (r <= 0) break; o.Write(buf, 0, r); g -= r; took += r; }
+                            next += n; left -= n; if (left == 0) { left = Chunk; if (!whole) next += step - Chunk; }
+                        }
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { next = Math.Max(next, end); }
+                at = end;
+            }
+            return took;
+        }
+        /// <summary>형식마다, 고른 세기로</summary>
+        public static Result Run(IList<string> inputs, Plan plan, Excl excl, Action<double, string> say, CancellationToken ct) => Run(inputs, Tar.Formats().Where(x => x.ext != ".rar").Select(x => (x.ext, plan.Kind, plan.Level)).ToList(), excl, say, null, ct);
+        /// <summary>한 형식을 세 가지 세기로</summary>
+        public static Result Three(IList<string> inputs, string ext, Excl excl, Action<double, string> say, Action<Row, Result> got, CancellationToken ct) => Run(inputs, Presets.Three.Select(p => (ext, p, 5)).ToList(), excl, say, got, ct, 48);
+        public static Result Run(IList<string> inputs, List<(string ext, Preset kind, int level)> what, Excl excl, Action<double, string> say, Action<Row, Result> got, CancellationToken ct, int chunks = 96)
+        {
+            var res = new Result(); string tmp = Path.Combine(Path.GetTempPath(), "packrat-guess-" + Guid.NewGuid().ToString("N").Substring(0, 8)), src = Path.Combine(tmp, "s");
             try
             {
-                var all = new List<(string Full, string Name, long Size)>();
-#if LINUX
-                foreach (var i in Zip.Walk(inputs, junk.Errors, ct, excl)) if (i.Link == null && i.St.IsReg) all.Add((i.Full, i.Rel, i.St.Size));
-#else
-                foreach (var i in Zip.Gather(inputs, Path.Combine(tmp, "x"), junk, ct, excl)) if (!i.Dir) all.Add((i.Full, i.Name, i.Size));
-#endif
-                res.Files = all.Count; res.Bytes = all.Select(i => i.Size).Total(); if (res.Bytes == 0) return res; Directory.CreateDirectory(src);
-                // 모두 이어 붙였다고 보고 고른 간격으로 뽑음: 큰 파일은 여러 군데, 작은 파일은 통째로
-                res.Whole = res.Bytes <= (long)Chunk * Chunks; long step = res.Whole ? Chunk : res.Bytes / Chunks, at = 0, next = 0, left = Chunk; var buf = new byte[1 << 16]; int k = 0; var took = 0L;
-                foreach (var f in all)
+                long took = res.Sampled = Sample(inputs, excl, src, chunks, ct, out res.Files, out res.Bytes); res.Whole = took >= res.Bytes; if (took == 0) return res; double times = res.Bytes / (double)took; int done = 0; var names = Tar.Formats(); var list = Presets.List(inputs, excl, ct);
+                foreach (var (ext, kind, level) in what)
                 {
-                    ct.ThrowIfCancellationRequested(); long end = at + f.Size; if (end <= next) { at = end; continue; }
-                    try
-                    {
-                        using (var s = new FileStream(Disk.L(f.Full), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                            while (next < end)
-                            {
-                                long from = Math.Max(0, next - at), n = Math.Min(left, f.Size - from); s.Position = from; string to = Path.Combine(src, (k / 500).ToString(), k++ + Path.GetExtension(f.Name)); Directory.CreateDirectory(Path.GetDirectoryName(to));
-                                using (var o = File.Create(to)) for (long g = n; g > 0;) { int r = s.Read(buf, 0, (int)Math.Min(buf.Length, g)); if (r <= 0) break; o.Write(buf, 0, r); g -= r; took += r; }
-                                next += n; left -= n; if (left == 0) { left = Chunk; if (!res.Whole) next += step - Chunk; }
-                            }
-                    }
-                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { next = Math.Max(next, end); }
-                    at = end;
-                }
-                res.Sampled = took; if (took == 0) return res; double times = res.Bytes / (double)took; var fm = Tar.Formats().Where(x => x.ext != ".rar").ToList(); int done = 0;
-                foreach (var (ext, name) in fm)
-                {
-                    ct.ThrowIfCancellationRequested(); say?.Invoke(done++ / (double)fm.Count, name); string o = Path.Combine(tmp, "g" + ext); var sw = System.Diagnostics.Stopwatch.StartNew(); var r = Archive.Create(o, new[] { src }, level, null, null, ct);
-                    res.Rows.Add(new Row { Ext = ext, Name = name, Size = (long)(new FileInfo(o).Length * times), Seconds = sw.Elapsed.TotalSeconds * times }); File.Delete(o);
+                    ct.ThrowIfCancellationRequested(); string name = names.Where(x => x.ext == ext).Select(x => x.name).FirstOrDefault() ?? ext; say?.Invoke(done++ / (double)what.Count, kind == Preset.Own ? name : name + " · " + Presets.Name(kind)); string o = Path.Combine(tmp, "g" + ext); var plan = kind == Preset.Auto ? Presets.Auto(ext, list, ct) : Presets.Of(kind, ext, level); var sw = System.Diagnostics.Stopwatch.StartNew(); Archive.Create(o, new[] { src }, plan, null, null, ct);
+                    double s = sw.Elapsed.TotalSeconds * times; if (ext == ".7z" || ext == ".tar.xz") { double seg = ext == ".7z" ? plan.Seg : plan.Level >= 9 ? 192 << 20 : plan.Level == 8 ? 96 << 20 : plan.Level == 7 ? 48 << 20 : 24 << 20, a = Math.Min(plan.Lzma, Math.Ceiling(took / seg)), b = Math.Min(plan.Lzma, Math.Ceiling(res.Bytes / seg)); s *= a / Math.Max(1, b * (b > 4 ? .8 : .95)); }   // 표본은 몇 조각뿐이라 한두 코어만 쓰지만, 실제로는 여러 코어가 나눠 함
+                    var r = new Row { Ext = ext, Name = name, Kind = kind, Why = plan.Why, Size = (long)(new FileInfo(o).Length * times), Seconds = s }; res.Rows.Add(r); File.Delete(o); got?.Invoke(r, res);
                 }
                 return res;
             }

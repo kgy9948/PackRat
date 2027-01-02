@@ -58,6 +58,7 @@ namespace ZipNow
             if (open != null) _pendingOpen = open;
             AddFillPage("browse", "압축 파일", "\uF012", BuildBrowse);
             AddPage("home", "압축 · 풀기", "\uE7B8", BuildHome);
+            AddFillPage("check", "검사", "\uE73E", () => new CheckPage(this, p => Gather(new[] { p }), OpenArchive));
             ExtraSettings = BuildMore;
             AddSettingsPage();
             AllowDrop = true;
@@ -65,8 +66,8 @@ namespace ZipNow
             DragDrop += (s, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] f) BeginInvoke(new Action(() => HandleDrop(f))); };
             Shown += (s, e) =>
             {
-                bool first = _pendingOpen == null && !SetupWizard.Done && !DevShot.On;   // 파일을 열려고 켠 때는 다음에 (그 파일부터)
-                if (_pendingOpen != null) { var p = _pendingOpen; _pendingOpen = null; OpenArchive(p); }
+                bool first = _pendingOpen == null && Testing == null && !SetupWizard.Done && !DevShot.On;   // 파일을 열려고 켠 때는 다음에 (그 파일부터)
+                if (_pendingOpen != null) { var p = _pendingOpen; _pendingOpen = null; OpenArchive(p); } if (Testing != null) { first = false; TestThese(Testing); Testing = null; }
                 SyncWatch(); _ready = true; BeginInvoke(new Action(() => AskEdits(false)));   // 지난번에 열어 고친 채 남은 파일도
                 if (first) BeginInvoke(new Action(RunSetup));
             };
@@ -74,7 +75,8 @@ namespace ZipNow
             FormClosed += (s, e) => { _fsw?.Dispose(); _fsw = null; _wt?.Dispose(); _wt = null; };
         }
 
-        bool _ready;
+        bool _ready; internal List<string> Testing;   // 켜자마자 검사할 것 (탐색기 메뉴)
+        internal void TestThese(IList<string> files) { CheckJob.Start(files, Kit.GetBool("check.nested", false), Kit.GetBool("check.gentle", false)); ShowPage("check"); }
         protected override void OnFormClosing(FormClosingEventArgs e)   // 업데이트를 설치하기 전에 먼저 물음
         {
             if (!e.Cancel && e.CloseReason != CloseReason.WindowsShutDown && e.CloseReason != CloseReason.TaskManagerClosing && _ready && !Rebuilding && !AskEdits(true)) e.Cancel = true;
@@ -175,8 +177,6 @@ namespace ZipNow
 
         static bool Unlocked(string p) { try { using (new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.None)) return true; } catch { return false; } }
 
-        internal static readonly string[] LevelNames = { "저장", "빠르게", "보통", "최대" };
-        internal static readonly int[] LevelVals = { 0, 1, 5, 9 };
         internal static string Fmt { get => Kit.Get("format", ".zip"); set => Kit.Set("format", value); }
         internal static int Lv { get => (int)Kit.GetNum("level", 5); set => Kit.Set("level", value); }
 
@@ -196,14 +196,15 @@ namespace ZipNow
             var b1 = new TButton("파일 고르기…", BtnKind.Normal, ""); b1.Click += (s, e) => PickFiles();
             var b2 = new TButton("폴더 고르기…", BtnKind.Normal, ""); b2.Click += (s, e) => PickFolder();
             var b3 = new TButton("압축 파일 열기…", BtnKind.Primary, ""); b3.Click += (s, e) => PickArchive();
-            var row = Actions(b3, b1, b2); row.Margin = new Padding(0, 0, 0, T.Dpi(12));
+            var b4 = new TButton("압축 파일 검사…", BtnKind.Normal, ""); b4.Click += (s, e) => ShowPage("check");
+            var row = Actions(b3, b1, b2, b4); row.Margin = new Padding(0, 0, 0, T.Dpi(12));
             f.Controls.Add(row);
 
             var c = new TCard("압축 설정", "끌어다 놓거나 탐색기 메뉴로 압축할 때 씁니다");
             var fmts = Tar.Formats();
             var fc = new TCombo(T.Dpi(200), fmts.Select(x => x.name).ToArray());
             fc.SelectedIndex = Math.Max(0, fmts.FindIndex(x => x.ext == Fmt));
-            var lv = new TSegment(LevelNames.Select(I18n.T).ToArray()); lv.SelectedIndex = Math.Max(0, Array.IndexOf(LevelVals, Lv) is int i && i >= 0 ? i : 2);
+            var names = Presets.Three.Concat(new[] { Preset.Own }).ToArray(); var lv = new TSegment(names.Select(Presets.Name).ToArray()) { SelectedIndex = (int)Presets.Saved };
             var pw = new TInput(T.Dpi(200)); pw.Box.UseSystemPasswordChar = true; pw.Box.ImeMode = ImeMode.Disable;
             var note = Sub("");
             // 쓸 수 없는 글자는 치거나 붙여 넣어도 들어가지 않음
@@ -222,19 +223,23 @@ namespace ZipNow
                     e == ".tar.zst" ? "tar.zst: 빠르고 압축률도 좋음. 여러 코어 사용." : e == ".tar.xz" ? "tar.xz: 압축률이 좋고 여러 코어 사용." :
                     "tar 계열: 리눅스 · macOS 와 주고받을 때.");
             }
-            void Note2() { Note(); if (fmts[Math.Max(0, fc.SelectedIndex)].ext == ".zip" && lv.SelectedIndex == 3) note.Text += " " + I18n.T("ZIP 은 '최대' 도 '보통' 과 같게 압축합니다. 더 작게 만들려면 7z 를 고르세요."); }
+            Label say = Sub(""); Panel det = null; void Note2() { Note(); say.Text = Presets.Say(Presets.Saved); (det?.Tag as Action)?.Invoke(); }
+            det = PackUi.Details(() => Fmt, () => Presets.Saved, () => Lv, v => { Lv = v; Presets.Saved = Preset.Own; if (lv.SelectedIndex != 3) lv.SelectedIndex = 3; else Note2(); });
             fc.SelectedIndexChanged += (s, e) => { Fmt = fmts[fc.SelectedIndex].ext; Note2(); };
-            lv.SelectedIndexChanged += (s, e) => { Lv = LevelVals[Math.Max(0, lv.SelectedIndex)]; Note2(); };
+            lv.SelectedIndexChanged += (s, e) => { Presets.Saved = names[Math.Max(0, lv.SelectedIndex)]; Note2(); };
+            var more = new TCheck("자세히") { Checked = Presets.Saved == Preset.Own }; det.Visible = more.Checked; more.CheckedChanged += (s, e) => { det.Visible = more.Checked; c.PerformLayout(); }; lv.SelectedIndexChanged += (s, e) => { if (Presets.Saved == Preset.Own) more.Checked = true; }; var askB = new TCheck("압축하기 전에 크기와 시간을 보고 고르기") { Checked = PackUi.Ask }; askB.CheckedChanged += (s, e) => PackUi.Ask = askB.Checked;
             Note2();
             var each = new TSegment(new[] { I18n.T("하나로 묶기"), I18n.T("각각 따로") }) { SelectedIndex = Ops.Each ? 1 : 0 };
             each.SelectedIndexChanged += (s, e) => Kit.Set("compress.each", each.SelectedIndex == 1 ? (object)true : null);
-            Row(c, "형식", fc); Row(c, "압축 수준", lv); Row(c, "여러 개를 놓으면", each); Row(c, "암호 (선택)", pw);
+            Row(c, "형식", fc); Row(c, "세기", lv); Full(c, say); Full(c, more); Full(c, det); Full(c, askB); Row(c, "여러 개를 놓으면", each); Row(c, "암호 (선택)", pw);
             Full(c, note);
             _pw = pw;
             f.Controls.Add(c);
 
             var mc = new TCard("더 할 수 있는 것");
             void More(string name, string say, Action act) { var b = new TButton(name, BtnKind.Normal, ""); b.Click += (s, e) => act(); Full(mc, L.Row(b, L.Text(I18n.T(say), true, 520))); }
+            More("압축 파일 검사…", "깨지거나 잘린 파일, 빠진 조각을 찾습니다. 여러 개도 폴더째도", () => ShowPage("check"));
+            More("성능 테스트…", "이 PC 가 형식마다 얼마나 빨리, 작게 압축하는지 잽니다", () => PackUi.Bench_(this));
             More("미리 재 보기…", "압축하기 전에 형식마다 크기와 시간을 어림합니다", () => { var m = new ContextMenuStrip { Renderer = new TMenuRenderer() }; m.Items.Add(I18n.T("파일…"), null, (o, a) => GuessFirst(false)); m.Items.Add(I18n.T("폴더…"), null, (o, a) => GuessFirst(true)); m.Show(Cursor.Position); });
             More("비교…", "압축 파일이나 폴더 둘에서 다르거나 빠진 파일을 찾습니다", () => Tools.CompareUi(this, null));
             More("나눠 두기…", "조각으로 나눠 여러 곳에 두고, 몇 개를 잃어도 되살립니다", () => Tools.Split(this, null));
@@ -258,7 +263,7 @@ namespace ZipNow
         void GuessFirst(bool folder)
         {
             string[] fs = null; if (folder) { using (var d = new FolderBrowserDialog { Description = I18n.T("재 볼 폴더") }) if (d.ShowDialog(this) == DialogResult.OK) fs = new[] { d.SelectedPath }; } else using (var d = new OpenFileDialog { Multiselect = true, Title = I18n.T("재 볼 파일") }) if (d.ShowDialog(this) == DialogResult.OK) fs = d.FileNames;
-            if (fs == null) return; var ext = Tools.GuessUi(this, fs, Lv); if (ext != null) Compress(fs, ext);
+            if (fs == null) return; var ext = Tools.GuessUi(this, fs, Presets.Of(Presets.Saved, Fmt, Lv)); if (ext != null) Compress(fs, ext, false);
         }
         void Gather(IList<string> files)
         {
@@ -283,15 +288,15 @@ namespace ZipNow
             Compress(files);
         }
 
-        void Compress(IList<string> files, string ext = null)
+        void Compress(IList<string> files, string ext = null, bool? ask = null)
         {
-            var rs = Ops.CompressUi(this, files, ext ?? Fmt, Lv, _pw != null && !_pw.IsDisposed ? _pw.Box.Text : null, null);
+            var rs = Ops.CompressUi(this, files, ext ?? Fmt, Presets.Saved, Lv, _pw != null && !_pw.IsDisposed ? _pw.Box.Text : null, null, ask ?? PackUi.Ask);
             if (rs == null) return;
             string msg = null;
             foreach (var r in rs.Where(x => File.Exists(x.Output)))
             {
                 long size = new FileInfo(r.Output).Length;
-                msg = I18n.F("{0} 만듦 — {1} → {2} · {3}초", Path.GetFileName(r.Output), Kit.Size(r.Bytes), Kit.Size(size), r.Time.TotalSeconds.ToString("0.0")) + (r.Verified == true ? "  ·  " + I18n.T("검사 통과") : "");
+                msg = I18n.F("{0} 만듦 — {1} → {2} · {3}초", Path.GetFileName(r.Output), Kit.Size(r.Bytes), Kit.Size(size), r.Time.TotalSeconds.ToString("0.0")) + (r.Verified == true ? "  ·  " + I18n.T("검사 통과") : "") + (string.IsNullOrEmpty(r.Why) ? "" : "  ·  " + Presets.Name(Preset.Auto) + ": " + r.Why);
                 _recent.Add((msg, r.Output));
             }
             if (msg == null) return;
@@ -378,7 +383,7 @@ namespace ZipNow
                 var m = new ContextMenuStrip { Renderer = new TMenuRenderer() }; void I(string text, Action act, bool on = true) => m.Items.Add(new ToolStripMenuItem(I18n.T(text), null, (o, a) => act()) { Enabled = on });
                 if (_arc != null) { I("위치 보기", () => Shell.Reveal(_arc.Path)); I("이름 바꾸기…  (F2)", () => _rename?.Invoke(), Editable); I("메모…", EditNote, _arc.Kind == ArcKind.Zip); I("이 압축 파일과 비교…", () => Tools.CompareUi(this, _arc)); I("이 압축 파일 나눠 두기…", () => Tools.Split(this, _arc.Path)); m.Items.Add(new ToolStripSeparator()); }
                 else { I("비교…", () => Tools.CompareUi(this, null)); I("파일 나눠 두기…", () => Tools.Split(this, null)); }
-                I("조각 모으기…", () => Gather(null)); I("미리 재 보기: 파일…", () => GuessFirst(false)); I("미리 재 보기: 폴더…", () => GuessFirst(true)); m.Show(toolB, new Point(0, toolB.Height));
+                m.Items.Add(new ToolStripSeparator()); I("여러 압축 파일 검사…", () => ShowPage("check")); I("성능 테스트…", () => PackUi.Bench_(this)); m.Items.Add(new ToolStripSeparator()); I("조각 모으기…", () => Gather(null)); I("미리 재 보기: 파일…", () => GuessFirst(false)); I("미리 재 보기: 폴더…", () => GuessFirst(true)); m.Show(toolB, new Point(0, toolB.Height));
             };
             foreach (var b in new Control[] { allB, selB, testB, convB, infoB, upB, search }) b.Enabled = has;
             addB.Enabled = delB.Enabled = Editable;
@@ -504,7 +509,7 @@ namespace ZipNow
                 m.Show(convB, new Point(0, convB.Height));
             };
             selB.Click += (s, e) => ExtractSelected(list);
-            testB.Click += (s, e) => Ops.TestUi(this, _arc);
+            testB.Click += (s, e) => { if (_arc.Password != null) { CheckJob.Start(new[] { _arc.Path }, Kit.GetBool("check.nested", false), false).Opt.Passwords.Add(_arc.Password); ShowPage("check"); } else TestThese(new[] { _arc.Path }); };
             infoB.Click += (s, e) =>
             {
                 int enc = _arc.Entries.Count(x => x.Encrypted);
@@ -544,7 +549,7 @@ namespace ZipNow
 
         void ConvertTo(string ext)
         {
-            var r = Ops.ConvertUi(this, _arc, ext, Lv);
+            var r = Ops.ConvertUi(this, _arc, ext, Presets.Saved, Lv);
             if (r == null || !File.Exists(r.Output)) return;
             long size = new FileInfo(r.Output).Length, old = File.Exists(_arc.Path) ? new FileInfo(_arc.Path).Length : 0;
             string msg = I18n.F("{0} 만듦 — {1} → {2} · {3}초", Path.GetFileName(r.Output), Kit.Size(old), Kit.Size(size), r.Time.TotalSeconds.ToString("0.0")) + (r.Verified == true ? "  ·  " + I18n.T("검사 통과") : "");
@@ -578,7 +583,7 @@ namespace ZipNow
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
 
         /// <summary>열린 ZIP 을 고칠 수 있는지 (ZipNow 엔진으로 읽는 암호 없는 ZIP)</summary>
-        bool Editable => _arc != null && _arc.Kind == ArcKind.Zip && _arc.Native && !_arc.Entries.Any(e => e.Encrypted);
+        bool Editable => _arc != null && _arc.Kind == ArcKind.Zip && _arc.Native && !_arc.Split && !_arc.Entries.Any(e => e.Encrypted);
 
         void Reopen()
         {
@@ -647,7 +652,7 @@ namespace ZipNow
             f.Controls.Add(su);
 
             var c = new TCard("탐색기 연결", "현재 사용자에게만 등록합니다 (관리자 권한 필요 없음)");
-            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · PackRat › 풀기 · 풀고 삭제 · 형식 바꾸기)") { Checked = Shell.MenuOn };
+            var m = new TCheck("오른쪽 클릭 메뉴 (압축 · PackRat › 풀기 · 풀고 삭제 · 형식 바꾸기 · 검사)") { Checked = Shell.MenuOn };
             var w11 = new TCheck("Windows 11 기본 오른쪽 클릭 메뉴에도 (처음 한 번 관리자 권한)") { Checked = Win11Menu.Supported && Win11Menu.Pref && Win11Menu.Trusted, Enabled = Win11Menu.Supported };
             var st = new TCheck("보내기 메뉴에 'PackRat 으로 압축'") { Checked = Shell.SendToOn };
             var ow = new TCheck("'연결 프로그램' 목록에 PackRat 추가 (.zip · .7z · .rar …)") { Checked = Shell.OpenWithOn };
@@ -696,7 +701,8 @@ namespace ZipNow
                 if (rc.Checked && !Ops.RecycleInputs && !Dialogs.Confirm(this, I18n.T("압축이 끝나면 원본 파일 · 폴더를 휴지통으로 보냅니다. 휴지통에서 되살릴 수 있지만, 휴지통을 비우면 되돌릴 수 없습니다. 켤까요?"), "켜기", "취소", true)) { rc.Checked = false; return; }
                 Kit.Set("after.compress.recycle", rc.Checked ? (object)true : null);
             };
-            Full(z, vf); Full(z, rc);
+            var am = new TCheck("탐색기 메뉴로 압축할 때도 크기와 시간을 보고 고르기") { Checked = PackUi.AskMenu }; am.CheckedChanged += (s, e) => PackUi.AskMenu = am.Checked; var wishes = new[] { 0, 10, 30, 60, 300, 1800 }; var wish = new TCombo(T.Dpi(200), wishes.Select(v => (object)(v == 0 ? I18n.T("정하지 않음") : I18n.F("{0} 안에", Presets.Long(v)))).ToArray()) { SelectedIndex = Math.Max(0, Array.IndexOf(wishes, Presets.Wish)) }; wish.SelectedIndexChanged += (s, e) => Presets.Wish = wishes[wish.SelectedIndex];
+            Row(z, "자동일 때 바라는 시간", wish); Full(z, Sub("어림한 시간이 이보다 길면 '자동' 이 더 가볍게 압축합니다. 어림이라 조금 넘을 수 있습니다.")); Full(z, am); Full(z, vf); Full(z, rc);
             f.Controls.Add(z);
 
             var p = new TCard("성능");
@@ -705,7 +711,7 @@ namespace ZipNow
             var th = new TCombo(T.Dpi(200), opts.Select(n => n == 0 ? I18n.F("자동 ({0}개)", cores) : I18n.F("{0}개", n)).ToArray());
             th.SelectedIndex = Math.Max(0, opts.IndexOf((int)Kit.GetNum("threads", 0)));
             th.SelectedIndexChanged += (s, e) => Kit.Set("threads", opts[th.SelectedIndex] == 0 ? null : (object)opts[th.SelectedIndex]);
-            Row(p, "동시에 쓸 코어", th);
+            Row(p, "동시에 쓸 코어", th); var bn = new TButton("성능 테스트…", BtnKind.Normal, ""); bn.Click += (s, e) => PackUi.Bench_(this); string bw = Kit.Get("bench.when", ""); Full(p, L.Row(bn, L.Text(I18n.T("형식과 세기마다 빠르기를 잽니다") + (bw.Length > 0 ? " · " + I18n.F("마지막 {0}", bw) : ""), true, 560)));
             string libs = string.Join(" · ", new[] { (Tar.Lzma, "7z · xz"), (Tar.Zstd, "zstd"), (Tar.Bz2, "bz2") }.Where(x => x.Item1).Select(x => x.Item2));
             var lib = System.Text.RegularExpressions.Regex.Match(Tar.Version, @"libarchive [\d.]+").Value;
             Full(p, Sub(Tar.Available ? I18n.F("ZIP 은 PackRat 자체 엔진, 그 밖의 형식은 Windows 에 들어 있는 {0} ({1})", lib, libs) : I18n.T("Windows 의 tar 를 찾지 못해 ZIP · gz 만 다룹니다.")));
@@ -780,7 +786,7 @@ namespace ZipNow
         // DevShot 용
         public static void Demo()
         {
-            _dir = "프로젝트";
+            _dir = "프로젝트"; CheckJob.Demo();
             _recent.Clear();
             _recent.Add(("사진 2026.zip 만듦 — 3.8 GB → 3.6 GB · 4.1초", @"C:\Users\Public\사진 2026.zip"));
             _recent.Add(("project-src.tar.zst 만듦 — 812 MB → 96.4 MB · 1.3초", @"C:\Users\Public\project-src.tar.zst"));
@@ -798,6 +804,9 @@ namespace ZipNow
             _arc = new Arc { Path = @"D:\Backup\프로젝트 백업.zip", Kind = ArcKind.Zip, Native = true, Entries = es };
         }
 
+        static Guess.Result Three() => new Guess.Result { Files = 2008, Bytes = 657L << 20, Sampled = 12L << 20, Rows = { new Guess.Row { Ext = ".zip", Name = "ZIP", Kind = Preset.Loose, Size = 421L << 20, Seconds = 1.8 }, new Guess.Row { Ext = ".zip", Name = "ZIP", Kind = Preset.Auto, Size = 402L << 20, Seconds = 3.4, Why = I18n.T("사진 · 동영상은 저장만, 글은 세게") }, new Guess.Row { Ext = ".zip", Name = "ZIP", Kind = Preset.Tight, Size = 391L << 20, Seconds = 14 } } };
+        static BenchResult Table() { var r = new BenchResult { Seconds = 15, Cores = 12, Memory = 32L << 30 }; double[] v = { 610, 1900, 41.2, 5.8, 240, 1850, 38.6, 10.4, 52, 1900, 36.9, 11.6, 130, 620, 37.5, 5.9, 38, 640, 33.1, 10.9, 9.5, 600, 31.8, 7.2, 940, 1400, 38.9, 5.1, 420, 1350, 35.8, 9.7, 22, 1100, 32.9, 9.1 }; int i = 0; foreach (var x in new[] { ".zip", ".7z", ".tar.zst" }) foreach (var k in Presets.Three) { r.Rows.Add(new BenchRow { Ext = x, Name = x == ".zip" ? "ZIP" : x.TrimStart('.'), Kind = k, Pack = v[i], Unpack = v[i + 1], Percent = v[i + 2], Cores = v[i + 3], Memory = (80L + i * 20) << 20 }); i += 4; } return r; }
+
         // --shot … --dlg : 대화 상자 (지어낸 내용)
         public override IEnumerable<KeyValuePair<string, Action>> DevDialogs(string page)
         {
@@ -807,6 +816,7 @@ namespace ZipNow
                 ["compare"] = () => Tools.Result(this, @"D:\Backup\프로젝트 백업.zip", @"D:\프로젝트", new DiffResult { Rows = { new DiffRow { Name = "docs/설계.pdf", Kind = DiffKind.Differ, SizeA = 1200000, SizeB = 1250400, TimeA = D(3), TimeB = D(20) }, new DiffRow { Name = "src/Engine.cs", Kind = DiffKind.Differ, SizeA = 48210, SizeB = 49100, TimeA = D(3), TimeB = D(19) }, new DiffRow { Name = "build/옛 파일.dll", Kind = DiffKind.OnlyA, SizeA = 220160, TimeA = D(1) }, new DiffRow { Name = "assets/새 로고.png", Kind = DiffKind.OnlyB, SizeB = 88123, TimeB = D(21) }, new DiffRow { Name = "README.md", Kind = DiffKind.Same, SizeA = 2100, SizeB = 2100, TimeA = D(2), TimeB = D(2) } } }),
                 ["guess"] = () => Tools.Pick(this, new Guess.Result { Files = 2008, Bytes = 657L << 20, Sampled = 24L << 20, Rows = { new Guess.Row { Ext = ".zip", Name = "ZIP", Size = 402L << 20, Seconds = 2.7 }, new Guess.Row { Ext = ".7z", Name = "7z", Size = 331L << 20, Seconds = 96 }, new Guess.Row { Ext = ".tar.gz", Name = "tar.gz", Size = 399L << 20, Seconds = 14 }, new Guess.Row { Ext = ".tar.zst", Name = "tar.zst", Size = 361L << 20, Seconds = 3.2 }, new Guess.Row { Ext = ".tar.xz", Name = "tar.xz", Size = 328L << 20, Seconds = 41 } } }),
                 ["split"] = () => { string f = Path.Combine(dir, "사진 2026.zip"); using (var s = File.Create(f)) s.SetLength(741L << 20); try { Tools.Split(this, f, @"D:\조각  ·  E:\조각"); } finally { File.Delete(f); } }, ["gather"] = () => Tools.Gather(this, new[] { ps[0].File }), ["note"] = () => Tools.NoteUi(this, zip, true), ["rename"] = () => Tools.RenameUi(this, zip, "a.txt"),
+                ["preset"] = () => PackUi.Choose(this, new[] { @"D:\프로젝트", @"D:\사진" }, ".zip", Preset.Auto, 5, Three()), ["bench"] = () => PackUi.Bench_(this, Table()),
                 ["warn"] = () => Dialogs.Info(this, Look.Text(new List<Finding> { new Finding { Level = 3, Text = "다른 종류로 보이게 꾸민 이름입니다. 열면 프로그램이 실행될 수 있습니다", Count = 1, Names = { "영수증/영수증.pdf.exe" } }, new Finding { Level = 1, Text = "실행되는 파일이 들어 있습니다. 보낸 사람을 아는지 확인하세요", Count = 1, Names = { "영수증/설치.bat" } } }), I18n.T("조심할 것")),
             };
         }

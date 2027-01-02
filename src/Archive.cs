@@ -19,15 +19,13 @@ namespace ZipNow
         public long Size; public DateTime Time;   // 연 때의 파일 (그 뒤에 바뀌면 목록을 다시 읽음)
         public string Broken; // 잘렸거나 목록이 깨져 전부는 아닐 때 그 까닭 (null = 온전함)
         public long Total => Entries.Where(e => !e.IsDir).Select(e => e.USize).Total();
-#if LINUX
         /// <summary>디스크에서 차지하는 크기 (나뉜 조각이면 모두)</summary>
-        public long OnDisk => Tar.Parts(Path).Select(p => new FileInfo(p).Length).Total();
-#else
-        public long OnDisk => new FileInfo(Path).Length;
-#endif
+        public long OnDisk => Parts.Size(Path);
+        /// <summary>여러 조각으로 나뉜 것 (고칠 수 없음)</summary>
+        public bool Split => Parts.All(Path).Count > 1;
         public List<Finding> Finds;   // 살펴본 결과 (창에서 열 때)
         public bool BigOk;    // 풀면 지나치게 커져도 된다고 사용자가 답함
-        public long Packed => Kind == ArcKind.Zip ? Entries.Select(e => e.CSize).Total() : new FileInfo(Path).Length;
+        public long Packed => Kind == ArcKind.Zip ? Entries.Select(e => e.CSize).Total() : OnDisk;
         public int FileCount => Entries.Count(e => !e.IsDir);
         public bool Encrypted => Entries.Any(e => e.Encrypted);
     }
@@ -35,13 +33,13 @@ namespace ZipNow
     public static class Archive
     {
         public static readonly string[] OpenExts = new[] { ".zip", ".zipx" }.Concat(Tar.OpenExts).Distinct().ToArray();
-        public static bool IsArchive(string path) => File.Exists(path) && (OpenExts.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase)) || Zip.IsZip(path));
+        public static bool IsArchive(string path) => Parts.Exists(path) && (OpenExts.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase)) || Zip.IsZip(path));
 
         static bool Single(string path) => (path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase));
 
         public static Arc Open(string path, string password = null, CancellationToken ct = default)
         {
-            var a = new Arc { Path = Path.GetFullPath(path), Password = password }; var now = new FileInfo(a.Path); a.Size = now.Length; a.Time = now.LastWriteTimeUtc;
+            var a = new Arc { Path = Path.GetFullPath(path), Password = password }; var set = Parts.Of(a.Path); if (set.Files.Count > 1) a.Path = path = set.First; a.Size = Parts.Size(a.Path); a.Time = Parts.Time(a.Path);
             if (Zip.IsZip(path))
             {
                 a.Kind = ArcKind.Zip;
@@ -53,7 +51,7 @@ namespace ZipNow
 #if !LINUX
             if (La.Ok) { Tar.Open(a, ct); return a; }
 #endif
-            if (Single(path) && !LooksTar(path))
+            if (Single(Parts.Plain(path)) && !LooksTar(path))
             {
                 a.Kind = ArcKind.Gz1;
                 var fi = new FileInfo(path);
@@ -70,17 +68,17 @@ namespace ZipNow
             return a;
         }
 
-        internal static long GzSize(string path) { try { using (var f = File.OpenRead(path)) { if (f.Length < 4) return 0; f.Position = f.Length - 4; var b = new byte[4]; f.Read(b, 0, 4); return BitConverter.ToUInt32(b, 0); } } catch { return 0; } }
+        internal static long GzSize(string path) { try { using (var f = Parts.Open(path)) { if (f.Length < 4) return 0; f.Position = f.Length - 4; var b = new byte[4]; f.Read(b, 0, 4); return BitConverter.ToUInt32(b, 0); } } catch { return 0; } }
         static bool LooksTar(string path)
         {
-            try { using (var f = File.OpenRead(path)) using (var z = new GZipStream(f, CompressionMode.Decompress)) { var b = new byte[512]; int n = 0, r; while (n < 512 && (r = z.Read(b, n, 512 - n)) > 0) n += r; return n == 512 && b[257] == 'u' && b[258] == 's' && b[259] == 't' && b[260] == 'a' && b[261] == 'r'; } }
+            try { using (var f = Parts.Open(path)) using (var z = new GZipStream(f, CompressionMode.Decompress)) { var b = new byte[512]; int n = 0, r; while (n < 512 && (r = z.Read(b, n, 512 - n)) > 0) n += r; return n == 512 && b[257] == 'u' && b[258] == 's' && b[259] == 't' && b[260] == 'a' && b[261] == 'r'; } }
             catch { return false; }
         }
 
         /// <summary>압축 파일 이름에서 확장자 떼기 (a.tar.gz → a)</summary>
         public static string BaseName(string path)
         {
-            string n = Path.GetFileName(path);
+            string n = Path.GetFileName(Parts.Plain(path)); var vol = System.Text.RegularExpressions.Regex.Match(n, @"^(.+)\.part0*1\.rar$", System.Text.RegularExpressions.RegexOptions.IgnoreCase); if (vol.Success) return vol.Groups[1].Value;
             foreach (var e in new[] { ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tar.lz4" }) if (n.EndsWith(e, StringComparison.OrdinalIgnoreCase)) return n.Substring(0, n.Length - e.Length);
             return Path.GetFileNameWithoutExtension(n);
         }
@@ -115,7 +113,7 @@ namespace ZipNow
 
         public static OpResult Extract(Arc a, string dest, IList<string> names, Conflict conflict, Prog prog, CancellationToken ct, bool test = false)
         {
-            var now = new FileInfo(a.Path); if (now.Exists && (now.Length != a.Size || now.LastWriteTimeUtc != a.Time)) { var b = Open(a.Path, a.Password); a.Kind = b.Kind; a.Entries = b.Entries; a.Native = b.Native; a.Broken = b.Broken; a.Size = b.Size; a.Time = b.Time; }
+            if (Parts.Exists(a.Path) && (Parts.Size(a.Path) != a.Size || Parts.Time(a.Path) != a.Time)) { var b = Open(a.Path, a.Password); a.Kind = b.Kind; a.Entries = b.Entries; a.Native = b.Native; a.Broken = b.Broken; a.Size = b.Size; a.Time = b.Time; }
             var only = Selector(names); foreach (var e in a.Entries) e.Out = null;
             if (names != null && a.Entries.Count > 0 && !a.Entries.Any(only)) throw new FileNotFoundException(NowKit.I18n.F("압축 파일에 없는 항목: {0}", string.Join(", ", names.Take(5))));
             if (!test && Look.TooBig(a, only) is string big) throw new BigException(big);
@@ -260,8 +258,8 @@ namespace ZipNow
         /// <summary>만들 형식 (이름의 확장자로). 모르는 확장자면 null: 이름과 다른 형식의 파일을 만들지 않게</summary>
         public static string MakeExt(string output) => Makes.FirstOrDefault(m => m.Any(e => output.EndsWith(e, StringComparison.OrdinalIgnoreCase)))?[0];
 
-        /// <summary>level: 0 저장 · 1 빠르게 · 5 보통 · 9 최대</summary>
-        public static OpResult Create(string output, IList<string> inputs, int level, string password, Prog prog, CancellationToken ct, Excl excl = null)
+        /// <summary>plan = 세기 (숫자 하나를 주면 0 저장 · 1 빠르게 · 5 보통 · 9 최대)</summary>
+        public static OpResult Create(string output, IList<string> inputs, Plan plan, string password, Prog prog, CancellationToken ct, Excl excl = null)
         {
             if (!PasswordOk(password)) throw new ArgumentException(PasswordRule);
 #if LINUX
@@ -269,17 +267,19 @@ namespace ZipNow
 #endif
             inputs = inputs.Where(p => !string.Equals(Path.GetFullPath(p), Path.GetFullPath(output), Zip.Cmp)).ToList(); if (inputs.Count == 0) throw new ArgumentException(NowKit.I18n.T("압축할 파일이 없습니다."));
             string ext = MakeExt(output); if (ext == null) throw new NotSupportedException(NowKit.I18n.F("만들 수 없는 형식입니다: {0} (.zip .7z .tar.gz .tar.zst .tar.xz .tar.bz2 .tar)", Path.GetFileName(output)));
-            if (ext == ".rar") return Rar.Create(output, inputs, level, password, ct
+            if (ext == ".rar") return Rar.Create(output, inputs, plan.Level, password, ct
 #if !LINUX
                 , excl
 #endif
                 );
             if (ext == ".zip" && (Zip.OwnAes || string.IsNullOrEmpty(password)))
-                return Zip.Create(output, inputs, level == 0 ? Level.Store : level <= 2 ? Level.Fast : Level.Normal, prog, ct, 0, excl, password);
+                return Zip.Create(output, inputs, ZipLevel(plan), prog, ct, plan.Cores, excl, password, plan.Mix);
             if (!Tar.Available) throw new NotSupportedException("이 형식으로 만들려면 Windows 의 tar 가 필요합니다 (Windows 10 1803 이상).");
             var (n, b) = Measure(inputs, ct, excl);
-            return Tar.Create(output, inputs, ext, level, password, prog, ct, n, b, excl);
+            return Tar.Create(output, inputs, ext, plan, password, prog, ct, n, b, excl);
         }
+
+        static Level ZipLevel(Plan p) => p.Mix ? p.Kind == Preset.Tight ? Level.Max : p.Level > 5 ? Level.Strong : Level.Normal : p.Level == 0 ? Level.Store : p.Level <= 2 ? Level.Fast : p.Level <= 6 ? Level.Normal : p.Level <= 8 ? Level.Strong : Level.Max;
 
         /// <summary>압축 후 검사: 만든 파일을 다시 열어 CRC 확인. 결과는 r.Verified, 문제는 r.Errors 에</summary>
         public static void Verify(OpResult r, string password, Prog prog, CancellationToken ct)
@@ -321,7 +321,7 @@ namespace ZipNow
         }
 
         /// <summary>형식 바꾸기: 임시 폴더(만들 파일과 같은 드라이브)에 다 풀고 → 새 형식으로 압축. 원본은 그대로</summary>
-        public static OpResult Convert(Arc a, string output, int level, string password, Prog prog, CancellationToken ct)
+        public static OpResult Convert(Arc a, string output, Plan plan, string password, Prog prog, CancellationToken ct)
         {
             string dir = Path.GetDirectoryName(Path.GetFullPath(output));
             string tmp = Path.Combine(dir, ".zipnow-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -334,7 +334,7 @@ namespace ZipNow
                 if (x.Errors.Count > 0) throw new IOException(string.Join("\n", x.Errors.Take(10)));
                 var inputs = Directory.EnumerateFileSystemEntries(tmp).ToList();
                 if (inputs.Count == 0) throw new InvalidDataException("빈 압축 파일입니다");
-                var r = Create(output, inputs, level, password, prog == null ? null : (Prog)((d, t, c) => prog(t + d, t * 2, c)), ct);
+                if (plan.Kind == Preset.Auto && plan.Why.Length == 0) plan = Presets.Choose(Preset.Auto, MakeExt(output), inputs, null, ct); var r = Create(output, inputs, plan, password, prog == null ? null : (Prog)((d, t, c) => prog(t + d, t * 2, c)), ct);
                 if (r.Errors.Count == 0 && r.Files != x.Files) r.Errors.Add(NowKit.I18n.F("푼 파일은 {0}개인데 {1}개만 넣었습니다", x.Files, r.Files));
 #if !LINUX
                 if (Labs.PassZone) Labs.CopyZone(a.Path, new[] { output });   // 형식만 바꿔 표시를 떼지 못하게

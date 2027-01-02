@@ -15,7 +15,7 @@ namespace ZipNow
     {
         static Prog Say(Action<double, string> pr) { var last = DateTime.MinValue; return (d, t, cur) => { var n = DateTime.Now; if ((n - last).TotalMilliseconds < 80) return; last = n; pr(t > 0 ? Math.Min(1, d / (double)t) : -1, Look.Show(cur, 90)); }; }
         /// <summary>진행 창과 함께. 취소 · 실패(알림은 이미 함) = false</summary>
-        static bool Work(IWin32Window owner, string title, Action<Prog, System.Threading.CancellationToken> f)
+        internal static bool Work(IWin32Window owner, string title, Action<Prog, System.Threading.CancellationToken> f)
         {
             System.Threading.Interlocked.Increment(ref Ops.Busy); try { using (Labs.Quiet()) return Dialogs.Progress(owner, title, async (pr, ct) => { pr(0, "준비 중…"); await Ops.Go(() => f(Say(pr), ct)); }); } finally { System.Threading.Interlocked.Decrement(ref Ops.Busy); }
         }
@@ -85,7 +85,7 @@ namespace ZipNow
 
         // ── 미리 재 보기 ──
         /// <summary>형식을 골라 압축하겠다고 하면 그 확장자, 아니면 null</summary>
-        public static string GuessUi(Form owner, IList<string> paths, int level)
+        public static string GuessUi(Form owner, IList<string> paths, Plan level)
         {
             Guess.Result r = null; if (!Work(owner, I18n.T("미리 재 보기"), (p, ct) => r = Guess.Run(paths, level, Excl.Parse(Ops.ExcludeText), (d, n) => p((long)(d * 1000), 1000, I18n.F("{0} (으)로 압축해 보는 중…", n)), ct)) || r == null) return null; return Pick(owner, r);
         }
@@ -97,6 +97,12 @@ namespace ZipNow
                 foreach (var x in r.Rows) { var c = new TCheck(I18n.F("{0} — {1} ({2}% 줄어듦) · {3}", x.Name, Kit.Size(x.Size), Math.Max(0, 100 - x.Size * 100 / Math.Max(1, r.Bytes)), Guess.Span(x.Seconds)) + (x.Size == min ? "  ·  " + I18n.T("가장 작음") : ""), true, "guess") { Checked = x.Ext == cur, Tag = x.Ext }; checks.Add(c); b.Body.Controls.Add(c); } if (!checks.Any(c => c.Checked)) checks[0].Checked = true;
             });
             return k == 0 ? checks.FirstOrDefault(c => c.Checked)?.Tag as string : null;
+        }
+
+        /// <summary>여러 줄 글 칸</summary>
+        internal static TextBox Area(Dialogs.Box b, string text, bool read, int h)
+        {
+            var c = T.Cur; var box = new Panel { Size = new Size(T.Dpi(510), T.Dpi(h)), BackColor = c.InputBorder, Padding = new Padding(1) }; var t = new TextBox { Multiline = true, Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = c.Surface, ForeColor = c.Text, Font = c.Font, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true, Text = text, ReadOnly = read, MaxLength = 400000 }; box.Controls.Add(t); t.HandleCreated += (s, e) => { try { MainForm.SetWindowTheme(t.Handle, c.Dark ? "DarkMode_Explorer" : "Explorer", null); } catch (EntryPointNotFoundException) { } }; b.Body.Controls.Add(box); b.Shown += (s, e) => t.Focus(); return t;
         }
 
         // ── 메모 · 이름 ──

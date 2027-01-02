@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -45,7 +46,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal fun levelNames() = listOf(t("빠르게", "Fast"), t("보통", "Normal"), t("작게", "Small"))
 internal fun fmtHint(f: Fmt) = when (f) {
     Fmt.ZIP -> t("어디서나 열리는 기본 형식 · 모든 코어로 동시에 압축 · 암호(AES-256) 가능", "Opens anywhere · uses every core · AES-256 password")
     Fmt.SEVENZ -> t("가장 작게 (LZMA2) · 느림", "Smallest (LZMA2) · slower")
@@ -101,14 +101,38 @@ internal fun CompressScreen(act: MainActivity) {
             if (here != null) Chips(listOfNotNull("here" to t("이 폴더: ", "Here: ") + Places.title(here), there?.let { "there" to t("받는 창: ", "Other pane: ") + Places.title(it) }, "pick" to t("다른 곳 고르기", "Choose elsewhere")), Ui.saveTo) { Ui.saveTo = it }
             Hint(if (Ui.saveTo == "pick" || here == null) t("다음 화면에서 저장할 곳을 고릅니다.", "You'll choose where to save next.") else t("같은 이름이 있으면 \"이름 (2)\" 로 만듭니다.", "If the name exists, \"name (2)\" is used."))
         }
-        Section(t("형식", "Format")) { Chips(Fmt.creatable.map { it.name to it.label }, Ui.fmt.name) { k -> Ui.fmt = Fmt.valueOf(k) }; Hint(fmtHint(Ui.fmt)); if (n > 0) SubButton(t("미리 재 보기", "Estimate first"), enabled = !Work.running) { startGuess(ctx, Ui.picks.toList(), Ui.level) } }
-        if (!more) QuietButton(if (Ui.fmt == Fmt.ZIP) t("암호 · 압축 수준", "Password · level") else t("압축 수준", "Level"), enabled = Ui.fmt != Fmt.TAR) { more = true }
+        Section(t("형식", "Format")) { Chips(Fmt.creatable.map { it.name to it.label }, Ui.fmt.name) { k -> Ui.fmt = Fmt.valueOf(k) }; Hint(fmtHint(Ui.fmt)); if (n > 0) SubButton(t("형식마다 재 보기", "Compare formats"), enabled = !Work.running) { startGuess(ctx, Ui.picks.toList(), Presets.of(Ui.preset, Ui.level)) } }
+        if (Ui.fmt != Fmt.TAR) Section(t("세기", "Strength")) { PresetCards() }
+        if (!more && Ui.fmt == Fmt.ZIP) QuietButton(t("암호 걸기", "Add a password")) { more = true }
         if (more && Ui.fmt == Fmt.ZIP) Section(t("암호 (선택)", "Password (optional)")) {
             if (badPw) Hint(t("암호에는 영어 · 숫자 · 특수문자만 쓸 수 있습니다 (한글 · 띄어쓰기 · \" · \\ 는 안 됨).", "Passwords can use English letters, digits and symbols only (no spaces, \" or \\)."), LocalPal.current.bad)      // 칸 위에: 자판이 떠 있어도 보이게
             Input(Ui.password, { x -> val y = ZipPass.typable(x); badPw = y != x; Ui.password = y }, hint = t("비워 두면 암호 없음", "Leave empty for none"), visual = if (showPw) VisualTransformation.None else PasswordVisualTransformation(),
                 keys = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), trailing = { IconBtn(if (showPw) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, t("암호 보기", "Show password"), tint = p.sub) { showPw = !showPw } })
             Hint(t("AES-256 으로 암호화합니다. 암호를 잊으면 풀 수 없습니다.", "Encrypted with AES-256. A forgotten password can't be recovered."))
         }
-        if (more && Ui.fmt != Fmt.TAR) Section(t("압축 수준", "Level")) { Chips(levelNames().mapIndexed { i, s -> i.toString() to s }, Ui.level.toString()) { Ui.level = it.toInt() } }
     }
+}
+
+/** 세 가지 세기를 나란히: 고른 것이 있으면 크기와 시간을 어림해 보여 줌. '자세히' 에서 단계를 직접 고르면 '직접 고름' */
+@Composable
+internal fun PresetCards() {
+    val p = LocalPal.current; val ctx = LocalContext.current; val est = remember { mutableStateMapOf<Preset, Presets.Est>() }; var sum by remember { mutableLongStateOf(0L) }; var whole by remember { mutableStateOf(true) }; var busy by remember { mutableStateOf(false) }; var more by remember { mutableStateOf(Ui.preset == Preset.OWN) }
+    val key = Ui.picks.toList()
+    LaunchedEffect(key, Ui.fmt, Work.running) {
+        est.clear(); if (key.isEmpty() || Work.running) return@LaunchedEffect; busy = true; val q = Prog(); kotlinx.coroutines.delay(300)
+        try { withContext(Dispatchers.IO) { runCatching { Presets.three(ctx, key, Ui.fmt, q) { e, s, w -> if (!q.cancelled) { est[e.kind] = e; sum = s; whole = w } } } } } finally { q.cancelled = true; busy = false }
+    }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (wide() == Wide.COMPACT && LocalContext.current.resources.configuration.fontScale > 1.2f) 1 else 3) {
+        Presets.THREE.forEach { k ->
+            val on = Ui.preset == k; val e = est[k]
+            Column(Modifier.weight(1f).heightIn(min = 132.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.accent.copy(alpha = .14f) else p.surface).then(Modifier.border(if (on) 2.dp else 1.dp, if (on) p.accent else p.border, RoundedCornerShape(12.dp))).clickable { Ui.preset = k }.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(k.label, color = p.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                if (e != null) { Text(t("약 ", "~") + sizeText(e.size) + if (sum > 0) " (${minOf(999, e.size * 100 / sum)}%)" else "", color = p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(Presets.span(e.seconds), color = p.sub, fontSize = 12.sp) } else if (busy) Text(t("재는 중…", "Measuring…"), color = p.sub, fontSize = 12.sp)
+                Text(e?.why?.takeIf { it.isNotEmpty() } ?: k.say, color = p.sub, fontSize = 12.sp, lineHeight = 16.sp)
+            }
+        }
+    }
+    if (est.isNotEmpty() && !whole) Hint(t("일부를 압축해 보고 어림했습니다.", "Estimated from a sample."))
+    CheckLine(t("자세히 (단계를 직접 고르기)", "Details (choose the level)"), more) { more = it; if (!it && Ui.preset == Preset.OWN) Ui.preset = Preset.AUTO }
+    if (more) { val now = if (Ui.preset == Preset.OWN) Ui.level else Presets.of(Ui.preset).level; Chips((1..9).map { "$it" to "$it" }, "$now") { Ui.level = it.toInt(); Ui.preset = Preset.OWN }; Hint(if (Ui.preset == Preset.OWN) t("직접 고름: ${Ui.level}단계", "Custom: level ${Ui.level}") else t("지금은 '${Ui.preset.label}' 이 고른 값입니다. 바꾸면 '직접 고름' 이 됩니다.", "Chosen by '${Ui.preset.label}'. Changing it switches to 'Custom'.")) }
 }

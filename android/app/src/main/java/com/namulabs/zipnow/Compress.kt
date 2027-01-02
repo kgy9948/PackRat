@@ -160,9 +160,6 @@ private fun walk(ctx: Context, tree: Uri, docId: String, prefix: String, out: Mu
     for ((id, path) in dirs) walk(ctx, tree, id, path, out, prog, missed)
 }
 
-/** 수준(0 빠르게 · 1 보통 · 2 작게) → 각 형식의 값 */
-private fun deflateLevel(l: Int) = intArrayOf(1, 6, 9)[l]
-private fun xzPreset(l: Int) = intArrayOf(1, 4, 6)[l]   // 6 = xz 기본값 (폰 메모리 고려)
 
 fun defaultArchiveName(picks: List<Pick>): String {
     if (picks.size == 1) return if (picks[0].tree) picks[0].name else baseName(picks[0].name)
@@ -171,8 +168,9 @@ fun defaultArchiveName(picks: List<Pick>): String {
 }
 
 /** 압축하기: 고른 것들 → out(만들어 둔 문서) */
-suspend fun compress(ctx: Context, picks: List<Pick>, fmt: Fmt, level: Int, password: String?, out: Uri, outName: String, prog: Prog): Outcome {
-    val missed = ArrayList<String>(); val srcs = gather(ctx, picks, prog, missed)
+suspend fun compress(ctx: Context, picks: List<Pick>, fmt: Fmt, level: Int, password: String?, out: Uri, outName: String, prog: Prog): Outcome = compress(ctx, picks, fmt, Presets.old(level), password, out, outName, prog)
+suspend fun compress(ctx: Context, picks: List<Pick>, fmt: Fmt, plan0: Plan, password: String?, out: Uri, outName: String, prog: Prog): Outcome {
+    val missed = ArrayList<String>(); val srcs = gather(ctx, picks, prog, missed); val level = if (plan0.kind == Preset.AUTO && plan0.why.isEmpty()) Presets.auto(ctx, fmt, srcs, prog) else plan0
     val files = srcs.count { !it.dir }
     prog.total = srcs.sumOf { if (it.dir || it.size < 0) 0L else it.size }.takeIf { it > 0 } ?: -1
     prog.phase = t("압축하는 중", "Compressing")
@@ -191,7 +189,7 @@ suspend fun compress(ctx: Context, picks: List<Pick>, fmt: Fmt, level: Int, pass
     val (_, size) = displayName(ctx, out)
     val ratio = if (size in 1 until prog.total) " · " + (size * 100 / prog.total) + "%" else ""
     return Outcome(missed.isEmpty(), if (missed.isEmpty()) t("압축 완료", "Compressed") else t("일부를 넣지 못했습니다", "Some items were left out"),
-        "$outName\n" + t("파일 ${files}개 · ", "$files files · ") + sizeText(prog.total) + " → " + sizeText(size) + ratio, missed)
+        "$outName\n" + t("파일 ${files}개 · ", nf(files) + " · ") + sizeText(prog.total) + " → " + sizeText(size) + ratio + if (level.why.isNotEmpty()) "\n" + Preset.AUTO.label + ": " + level.why else "", missed)
 }
 
 private fun openOut(ctx: Context, uri: Uri): OutputStream =
@@ -202,15 +200,16 @@ private fun openSrc(ctx: Context, s: Src, prog: Prog): InputStream =
     CountIn(ctx.contentResolver.openInputStream(s.uri!!) ?: throw IOException(s.path), prog)
 
 /** ZIP (암호 없음): 모든 코어에서 파일마다 따로 압축한 뒤 한 파일로 모은다 */
-private fun zipParallel(ctx: Context, srcs: List<Src>, level: Int, out: Uri, prog: Prog) {
-    val cores = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
-    val pool = Executors.newFixedThreadPool(cores)
+private fun zipParallel(ctx: Context, srcs: List<Src>, plan: Plan, out: Uri, prog: Prog) {
+    val pool = Executors.newFixedThreadPool(plan.threads)
     val tmp = File(ctx.cacheDir, "zn-scatter-" + System.nanoTime()).apply { mkdirs() }
     try {
-        val creator = ParallelScatterZipCreator(pool, DefaultBackingStoreSupplier(tmp.toPath()), deflateLevel(level))
+        // 세기가 다른 것은 만드는 줄을 따로 (한 줄은 한 단계로만 압축함)
+        val by = HashMap<Int, ParallelScatterZipCreator>(); fun line(l: Int) = by.getOrPut(l) { ParallelScatterZipCreator(pool, DefaultBackingStoreSupplier(tmp.toPath()), l) }
         for (s in srcs) {
+            val lv = if (s.dir) 0 else Presets.each(plan, s.path); val creator = line(if (lv == 0) plan.level else lv)
             val ze = ZipArchiveEntry(if (s.dir) s.path + "/" else s.path)
-            ze.method = if (s.dir || isStored(s.path)) ZipEntry.STORED else ZipEntry.DEFLATED
+            ze.method = if (lv == 0) ZipEntry.STORED else ZipEntry.DEFLATED
             ze.time = s.time
             creator.addArchiveEntry(ze) {
                 if (s.dir) ByteArrayInputStream(ByteArray(0))
@@ -220,7 +219,7 @@ private fun zipParallel(ctx: Context, srcs: List<Src>, level: Int, out: Uri, pro
         openOut(ctx, out).use { os ->
             ZipArchiveOutputStream(BufferedOutputStream(os, 1 shl 17)).wholeNames().use { z ->
                 z.setUseZip64(Zip64Mode.AsNeeded)
-                creator.writeTo(z)
+                by.toSortedMap().values.forEach { it.writeTo(z) }
                 prog.phase = t("저장하는 중", "Saving")
             }
         }
@@ -231,8 +230,7 @@ private fun zipParallel(ctx: Context, srcs: List<Src>, level: Int, out: Uri, pro
 }
 
 /** ZIP + 암호(AES-256) */
-private fun zipAes(ctx: Context, srcs: List<Src>, level: Int, password: String, out: Uri, prog: Prog) {
-    val lvl = arrayOf(CompressionLevel.FASTEST, CompressionLevel.HIGHER, CompressionLevel.ULTRA)[level]
+private fun zipAes(ctx: Context, srcs: List<Src>, plan: Plan, password: String, out: Uri, prog: Prog) {
     openOut(ctx, out).use { os ->
         net.lingala.zip4j.io.outputstream.ZipOutputStream(BufferedOutputStream(os, 1 shl 17), password.toCharArray()).use { z ->
             val buf = ByteArray(1 shl 16)
@@ -244,8 +242,8 @@ private fun zipAes(ctx: Context, srcs: List<Src>, level: Int, password: String, 
                     if (s.dir) {
                         compressionMethod = CompressionMethod.STORE; isEncryptFiles = false
                     } else {
-                        compressionMethod = if (isStored(s.path) && s.size >= 0) CompressionMethod.STORE else CompressionMethod.DEFLATE
-                        compressionLevel = lvl
+                        val lv = Presets.each(plan, s.path); compressionMethod = if (lv == 0 && s.size >= 0) CompressionMethod.STORE else CompressionMethod.DEFLATE
+                        compressionLevel = if (lv <= 1) CompressionLevel.FASTEST else if (lv <= 7) CompressionLevel.HIGHER else CompressionLevel.ULTRA
                         if (s.size >= 0) entrySize = s.size
                         isEncryptFiles = true
                         encryptionMethod = EncryptionMethod.AES
@@ -281,10 +279,10 @@ private fun <T> withSeekOut(ctx: Context, uri: Uri, prog: Prog, block: (Seekable
     } finally { f.delete() }
 }
 
-private fun sevenZ(ctx: Context, srcs: List<Src>, level: Int, out: Uri, prog: Prog) {
+private fun sevenZ(ctx: Context, srcs: List<Src>, plan: Plan, out: Uri, prog: Prog) {
     withSeekOut(ctx, out, prog) { ch ->
         SevenZOutputFile(ch).use { sz ->
-            sz.setContentMethods(listOf(SevenZMethodConfiguration(SevenZMethod.LZMA2, LZMA2Options(xzPreset(level)))))
+            sz.setContentMethods(listOf(SevenZMethodConfiguration(SevenZMethod.LZMA2, LZMA2Options(plan.xz))))
             val buf = ByteArray(1 shl 16)
             for (s in srcs) {
                 prog.check(); prog.cur = s.path
@@ -304,7 +302,7 @@ private fun sevenZ(ctx: Context, srcs: List<Src>, level: Int, out: Uri, prog: Pr
     }
 }
 
-private fun tar(ctx: Context, srcs: List<Src>, fmt: Fmt, level: Int, out: Uri, prog: Prog) {
+private fun tar(ctx: Context, srcs: List<Src>, fmt: Fmt, level: Plan, out: Uri, prog: Prog) {
     openOut(ctx, out).use { os ->
         tarOut(BufferedOutputStream(os, 1 shl 17), fmt, level).use { tar ->
             val buf = ByteArray(1 shl 16)
@@ -345,10 +343,11 @@ private object Whole : org.apache.commons.compress.archivers.zip.ZipEncoding {
 }
 
 /** tar 쓰기 (+ gz · xz · bz2) */
-internal fun tarOut(b: OutputStream, fmt: Fmt, level: Int): TarArchiveOutputStream = TarArchiveOutputStream(when (fmt) {
-    Fmt.TGZ -> GzipCompressorOutputStream(b, GzipParameters().apply { compressionLevel = deflateLevel(level) })
-    Fmt.TXZ -> XZCompressorOutputStream(b, xzPreset(level))
-    Fmt.TBZ2 -> BZip2CompressorOutputStream(b, intArrayOf(1, 5, 9)[level])
+internal fun tarOut(b: OutputStream, fmt: Fmt, level: Int) = tarOut(b, fmt, Presets.old(level))
+internal fun tarOut(b: OutputStream, fmt: Fmt, plan: Plan): TarArchiveOutputStream = TarArchiveOutputStream(when (fmt) {
+    Fmt.TGZ -> GzipCompressorOutputStream(b, GzipParameters().apply { compressionLevel = plan.level })
+    Fmt.TXZ -> XZCompressorOutputStream(b, plan.xz)
+    Fmt.TBZ2 -> BZip2CompressorOutputStream(b, plan.level)
     else -> b
 }, "UTF-8").wholeNames().apply {
     setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX); setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX); setAddPaxHeadersForNonAsciiNames(true)

@@ -25,7 +25,7 @@ namespace ZipNow
             Res = res; Test = test; _conflict = conflict; if (test) return; _dest = Zip.NoSlash(Path.GetFullPath(dest)); if (_dest.Length == 0) _dest = "/"; if (!Directory.Exists(_dest)) { Directory.CreateDirectory(_dest); _new[_dest] = true; } _real = Real(_dest); _dirs[_dest] = true;
         }
         static string Real(string p) { try { return new DirectoryInfo(p).ResolveLinkTarget(true)?.FullName ?? p; } catch (IOException) { return p; } }
-        public void Error(string name, string why) { lock (Res) Res.Errors.Add(Look.Show(name) + ": " + I18n.T(why)); }
+        public void Error(string name, string why) { lock (Res) { Res.Errors.Add(Look.Show(name) + ": " + I18n.T(why)); Res.Bad.Add(new(name, why)); } }
         void Note(string name, string text) { lock (Res) Res.Notes.Add(Look.Show(name) + ": " + text); }
         public void Skip() { lock (Res) Res.Skipped++; }
 
@@ -100,11 +100,11 @@ namespace ZipNow
                 if (n > 0)
                 {
                     if (mem != null) File.WriteAllBytes(tmp, mem.ToArray()); string q = Path.Combine(Path.GetDirectoryName(p), Path.GetFileNameWithoutExtension(p) + " " + I18n.T("(손상)") + Path.GetExtension(p)); lock (_mine) if (!_mine.Add(q) || Nix.Stat(q) != null) q = Free(q);
-                    q = Put(e, tmp, q, false); say += " — " + I18n.F("읽은 데까지 '{0}' (으)로 남겼습니다", Path.GetFileName(q));
+                    q = Put(e, tmp, q, false); say += " — " + I18n.F("읽은 데까지 '{0}' (으)로 남겼습니다", Path.GetFileName(q)); lock (Res) Res.Hurt.Add(q);
                 }
             }
             catch (IOException) { } catch (UnauthorizedAccessException) { }
-            if (had && !pw) say += " · " + I18n.T("있던 파일은 그대로 두었습니다"); lock (Res) Res.Errors.Add(Look.Show(e.Name) + ": " + say);
+            if (had && !pw) say += " · " + I18n.T("있던 파일은 그대로 두었습니다"); lock (Res) { Res.Errors.Add(Look.Show(e.Name) + ": " + say); Res.Bad.Add(new(e.Name, ex.Message)); }
         }
 
         /// <summary>폴더 · 링크 (파일이 아닌 것). 링크와 폴더의 권한 · 시간은 Finish 에서</summary>

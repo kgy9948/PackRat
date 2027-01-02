@@ -85,7 +85,7 @@ namespace ZipNow
             var workers = Enumerable.Range(0, Math.Max(1, Math.Min(threads, files.Count))).Select(_ => Task.Factory.StartNew(() =>
             {
                 var buf = new byte[1 << 20];
-                using (var fs = new FileStream(Disk.L(System.IO.Path.GetFullPath(path)), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.RandomAccess))
+                using (var fs = Parts.Open(path, FileOptions.RandomAccess))
                 {
                     var r = new BinaryReader(fs);
                     while (fatal == null && q.TryDequeue(out var e))
@@ -133,7 +133,7 @@ namespace ZipNow
         public static bool TryPassword(string path, List<ZEntry> list, string password)
         {
             var e = list.Where(x => x.Encrypted && !x.IsDir).OrderBy(x => x.USize).FirstOrDefault(); if (e == null) return true; if (string.IsNullOrEmpty(password)) return false;
-            try { using (var fs = new FileStream(Disk.L(System.IO.Path.GetFullPath(path)), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16)) Unpack(fs, new BinaryReader(fs), e, password, new byte[1 << 16], new Peek(), CancellationToken.None, null); return true; }
+            try { using (var fs = Parts.Open(path)) Unpack(fs, new BinaryReader(fs), e, password, new byte[1 << 16], new Peek(), CancellationToken.None, null); return true; }
             catch (Peeked) { return true; }
             catch (CryptographicException) { return false; }
             catch (InvalidDataException) { return e.Method == 99; }   // 옛 암호는 틀려도 1/256 로 통과해 엉뚱한 내용이 나옴
@@ -158,9 +158,9 @@ namespace ZipNow
                     var buf = new byte[1 << 20]; long rd = 0; int n; d.Enc = true; d.Real = level == Level.Store ? 0 : 8;
                     using (var a = new AesOut(dst, password))
                     {
-                        var z = d.Real == 8 ? new DeflateStream(a, level == Level.Fast ? CompressionLevel.Fastest : CompressionLevel.Optimal, true) : (Stream)a;
+                        var z = d.Real == 8 ? Deflater(a, level, it.Size, new SemaphoreSlim(1), 1, ct) : (Stream)a;
                         while ((n = Get(src, buf, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); z.Write(buf, 0, n); rd += n; step(n); }
-                        if (z != a) z.Dispose();
+                        (z as Line)?.Finish(); if (z != a) z.Dispose();
                     }
                     it.Size = rd; d.Method = 99; d.CSize = dst.Length;
                 }

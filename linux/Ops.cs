@@ -27,8 +27,9 @@ namespace ZipNow
         static string Lines(IEnumerable<string> l, int n = 15) => string.Join("\n", l.Take(n).Select(I18n.T));
 
         /// <summary>압축. '각각 압축' 이 켜져 있고 여럿이면 항목마다 하나씩. 결과 목록 (취소 = null)</summary>
-        public static async Task<List<OpResult>> Compress(Visual owner, IList<string> paths, string ext, int level, string password, string output = null)
+        public static async Task<List<OpResult>> Compress(Visual owner, IList<string> paths, string ext, Preset kind, int level, string password, string output = null, bool ask = false)
         {
+            if (ask) { var c = await PackUi.Choose(owner, paths, ext, kind, level); if (c == null) return null; ext = c.Ext; kind = c.Kind; level = c.Level; }
             if (string.IsNullOrEmpty(password)) password = null; if (!Archive.PasswordOk(password)) { await Dialogs.Error(owner, I18n.T(Archive.PasswordRule)); return null; } if (password != null && !Tar.CanLock(ext)) ext = ".zip"; if (output == null && !CanWrite(Path.GetDirectoryName(Path.GetFullPath(paths[0])) ?? "/")) { string d = await Dialogs.Confirm(owner, I18n.F("{0} 에 쓸 수 없습니다. 압축 파일을 둘 다른 폴더를 고를까요?", KitWindow.Tilde(Path.GetDirectoryName(Path.GetFullPath(paths[0])))), "폴더 고르기…") ? await Files.Folder(owner, "압축 파일을 둘 폴더", Kit.Home) : null; if (d == null) return null; output = Zip.Unique(Path.Combine(d, Path.GetFileName(Archive.DefaultOutput(paths, ext)))); }
             var groups = output == null && Each && paths.Count > 1 ? paths.Select(p => (IList<string>)new[] { p }).ToList() : new List<IList<string>> { paths }; if (groups.Count == 1) output ??= Archive.DefaultOutput(paths, ext);
             var excl = Excl.Parse(ExcludeText); bool verify = VerifyAfter || RecycleInputs;   // 원본을 치우려면 반드시 다시 읽어 확인
@@ -38,7 +39,7 @@ namespace ZipNow
                 for (int i = 0; i < groups.Count; i++)
                 {
                     var g = groups[i]; double b0 = i / (double)groups.Count, span = 1.0 / groups.Count; void Sub(double p, string m) => pr(p < 0 ? p : b0 + p * span, m); Sub(0, "파일 목록을 만드는 중…"); string o = output ?? Archive.DefaultOutput(g, ext); Mark(o);
-                    var r = await Task.Run(() => Archive.Create(o, g, level, password, UiProg(Sub), ct, excl)); if (verify && File.Exists(o)) { Sub(-1, "검사하는 중…"); await Task.Run(() => Archive.Verify(r, password, UiProg((p, m) => Sub(-1, m)), ct)); } res.Add(r);
+                    var r = await Task.Run(() => { var plan = Presets.Choose(kind, ext, g, excl, ct, level); if (plan.Why.Length > 0) Sub(0, Presets.Name(plan.Kind) + ": " + plan.Why); var x = Archive.Create(o, g, plan, password, UiProg(Sub), ct, excl); x.Why = plan.Why; return x; }); if (verify && File.Exists(o)) { Sub(-1, "검사하는 중…"); await Task.Run(() => Archive.Verify(r, password, UiProg((p, m) => Sub(-1, m)), ct)); } res.Add(r);
                 }
             });
             if (!ok || res.Count == 0) return null; var bad = res.Where(r => r.Errors.Count > 0).ToList();
@@ -110,20 +111,14 @@ namespace ZipNow
         }
 
         /// <summary>형식 바꾸기 (새 파일을 원본 옆에, 원본은 그대로). 취소 · 실패 = null</summary>
-        public static async Task<OpResult> Convert(Visual owner, Arc arc, string ext, int level)
+        public static async Task<OpResult> Convert(Visual owner, Arc arc, string ext, Preset kind, int level)
         {
             string pw = Tar.CanLock(ext) ? arc.Password : null;
             while (!Archive.PasswordOk(pw)) { pw = await Dialogs.Input(owner, I18n.T("새 파일에 걸 암호를 정해 주세요.") + "\n" + I18n.T(Archive.PasswordRule), "", Path.GetFileName(arc.Path), true); if (pw == null) return null; } if (pw == "") pw = null;   // 옛 암호에 한글 등이 있으면 새 파일의 암호를 새로 정함
             if (arc.Encrypted && pw == null && !await Dialogs.Confirm(owner, "암호가 걸린 압축 파일입니다. 고른 형식은 암호를 걸 수 없어 암호 없이 만들어집니다. 계속할까요?", "계속", danger: true)) return null;
             string dir = Path.GetDirectoryName(arc.Path); if (!CanWrite(dir)) { if (!await Dialogs.Confirm(owner, I18n.F("{0} 에 쓸 수 없습니다. 압축 파일을 둘 다른 폴더를 고를까요?", KitWindow.Tilde(dir)), "폴더 고르기…")) return null; dir = await Files.Folder(owner, "압축 파일을 둘 폴더", Kit.Home); if (dir == null) return null; } string output = Zip.Unique(Path.Combine(dir, Archive.BaseName(arc.Path) + ext)); Mark(output); OpResult res = null; bool verify = VerifyAfter;
-            bool ok = await Run(owner, I18n.F("변환: {0} → {1}", Path.GetFileName(arc.Path), Path.GetFileName(output)), async (pr, ct) => { pr(0, "푸는 중…"); res = await Task.Run(() => Archive.Convert(arc, output, level, pw, UiProg(pr), ct)); if (verify) { pr(-1, "검사하는 중…"); await Task.Run(() => Archive.Verify(res, pw, UiProg((p, m) => pr(-1, m)), ct)); } });
+            bool ok = await Run(owner, I18n.F("변환: {0} → {1}", Path.GetFileName(arc.Path), Path.GetFileName(output)), async (pr, ct) => { pr(0, "푸는 중…"); res = await Task.Run(() => Archive.Convert(arc, output, Presets.Of(kind, ext, level), pw, UiProg(pr), ct)); if (verify) { pr(-1, "검사하는 중…"); await Task.Run(() => Archive.Verify(res, pw, UiProg((p, m) => pr(-1, m)), ct)); } });
             if (!ok || res == null) return null; if (res.Errors.Count > 0) await Dialogs.Info(owner, I18n.F("{0} 을(를) 만들었지만 문제가 있었습니다:\n\n{1}", Path.GetFileName(output), Lines(res.Errors)), "변환"); return res;
-        }
-
-        public static async Task Test(Visual owner, Arc arc)
-        {
-            OpResult res = null; if (!await Run(owner, I18n.F("검사: {0}", Path.GetFileName(arc.Path)), async (pr, ct) => { pr(0, "검사하는 중…"); res = await Task.Run(() => Archive.Extract(arc, null, null, Conflict.Skip, UiProg(pr), ct, true)); }) || res == null) return;
-            if (res.Errors.Count == 0) await Dialogs.Info(owner, I18n.F("이상 없습니다. {0}", Summary(res)), "검사"); else await Dialogs.Error(owner, I18n.F("문제가 있는 항목 {0}개:\n\n{1}", res.Errors.Count, Lines(res.Errors, 20)));
         }
 
         internal static bool CanWrite(string dir) { try { string d = dir; while (!Directory.Exists(d)) { d = Path.GetDirectoryName(d); if (d == null) return false; } string t = Path.Combine(d, ".zipnow-w" + Guid.NewGuid().ToString("N").Substring(0, 6)); File.WriteAllText(t, ""); File.Delete(t); return true; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; } }

@@ -43,15 +43,17 @@ class EntryError(msg: String) : IOException(msg)
 class NeedPassword(val wrong: Boolean) : IOException("password")
 
 /** 작업 진행 상황: 작업 스레드(여러 개)에서 쓰고, 화면은 0.25초마다 읽는다 */
-class Prog {
-    @Volatile var cancelled = false
+/** parent = 여러 일을 나란히 할 때의 전체: 그만 · 잠깐 멈춤을 물려받는다 */
+class Prog(private val parent: Prog? = null) {
+    @Volatile var cancelled = false; get() = field || parent?.cancelled == true
+    @Volatile var paused = false; get() = field || parent?.paused == true
     val bytes = AtomicLong()
     @Volatile var total = -1L
     @Volatile var cur = ""
     @Volatile var phase = ""
     @Volatile var countOut = true      // 풀 때: 쓴 바이트로 셀지(ZIP·7z·RAR), 읽은 압축 바이트로 셀지(tar.*)
-    fun add(n: Long) { if (cancelled) throw CancelledIO(); bytes.addAndGet(n) }
-    fun check() { if (cancelled) throw CancelledIO() }
+    fun add(n: Long) { check(); bytes.addAndGet(n) }
+    fun check() { while (paused && !cancelled) Thread.sleep(80); if (cancelled) throw CancelledIO() }
 }
 
 class CountIn(i: InputStream, private val p: Prog, private val on: Boolean = true) : FilterInputStream(i) {
@@ -107,6 +109,10 @@ object Work {
     var result by mutableStateOf<Outcome?>(null)
     var ask by mutableStateOf<Ask?>(null)
     private var prog: Prog? = null
+    /** 잠깐 멈출 수 있는 작업인지 · 멈췄는지 (검사 · 성능 테스트) */
+    var pausable by mutableStateOf(false)
+    var paused by mutableStateOf(false); private set
+    fun pause(v: Boolean) { paused = v; prog?.paused = v }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val fraction: Float? get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
@@ -114,7 +120,7 @@ object Work {
     fun start(ctx: Context, title: String, block: suspend (Prog) -> Outcome) {
         if (running) return
         val p = Prog(); prog = p
-        this.title = title; phase = ""; cur = ""; done = 0; total = -1; speed = 0; result = null; ask = null
+        this.title = title; phase = ""; cur = ""; done = 0; total = -1; speed = 0; result = null; ask = null; pausable = false; paused = false
         running = true
         val app = ctx.applicationContext
         runCatching { ContextCompat.startForegroundService(app, Intent(app, WorkService::class.java)) }

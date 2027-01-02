@@ -30,7 +30,7 @@ namespace ZipNow
             Directory.CreateDirectory(Disk.L(_dest)); _dirs[_dest.TrimEnd('\\')] = true;
         }
 
-        public void Error(string name, string why) { lock (Res) Res.Errors.Add(Look.Show(name) + ": " + I18n.T(why)); }
+        public void Error(string name, string why) { lock (Res) { Res.Errors.Add(Look.Show(name) + ": " + I18n.T(why)); Res.Bad.Add(new KeyValuePair<string, string>(name, why)); } }
         public void Skip() { lock (Res) Res.Skipped++; }
 
         /// <summary>풀 공간이 있는지 먼저 봄 (모자라면 하나도 쓰지 않고 그만둠)</summary>
@@ -126,14 +126,14 @@ namespace ZipNow
                 {
                     string q; lock (_mine) { q = Path.Combine(Path.GetDirectoryName(p), Path.GetFileNameWithoutExtension(p) + " " + I18n.T("(손상)") + Path.GetExtension(p)); if (_mine.Contains(q) || Disk.Kind(q) != 0) q = Free(q); _mine.Add(q); }
                     if (mem != null) using (var f = new FileStream(Disk.L(q), FileMode.CreateNew, FileAccess.Write, FileShare.None)) f.Write(mem.GetBuffer(), 0, (int)n); else Disk.Put(tmp, q, false); if (_zone != null) Labs.WriteZone(q, _zone);
-                    say += " — " + I18n.F("읽은 데까지 '{0}' (으)로 남겼습니다", Path.GetFileName(q));
+                    say += " — " + I18n.F("읽은 데까지 '{0}' (으)로 남겼습니다", Path.GetFileName(q)); lock (Res) Res.Hurt.Add(q);
                 }
                 else if (mem == null) File.Delete(Disk.L(tmp));
             }
             catch (IOException) { if (mem == null) try { File.Delete(Disk.L(tmp)); } catch (IOException) { } }
             catch (UnauthorizedAccessException) { }
             if (had) say += " · " + I18n.T("있던 파일은 그대로 두었습니다");
-            lock (Res) Res.Errors.Add(Look.Show(e.Name) + ": " + say);
+            lock (Res) { Res.Errors.Add(Look.Show(e.Name) + ": " + say); Res.Bad.Add(new KeyValuePair<string, string>(e.Name, ex.Message)); }
         }
 
         public void Dir(ZEntry e)

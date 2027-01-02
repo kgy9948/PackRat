@@ -67,7 +67,7 @@ private fun brief(id: String): String = when (id) {
     "look" -> ThemeIds.name(NowThemes.id, isKo()) + " · " + when (Prefs.lang) { "ko" -> "한국어"; "en" -> "English"; else -> t("폰 언어", "phone's language") }
     "files" -> t("두 창, 목록, 복사 · 이동", "Panes, list, copy and move")
     "bin" -> if (!Cmd.useBin) t("바로 완전히 지움", "Deletes for good") else if (Cmd.binDays > 0) t("휴지통으로, ${Cmd.binDays}일 뒤 비움", "To the bin, emptied after ${Cmd.binDays} days") else t("휴지통으로", "To the bin")
-    "zip" -> Prefs.format.label + " · " + levelNames()[Prefs.level]
+    "zip" -> Prefs.format.label + " · " + Prefs.preset.label
     "access" -> if (Storage.allAccess) t("모든 파일 접근 허용됨", "All files access allowed") else t("고른 폴더만", "Picked folders only")
     "net" -> com.namulabs.zipnow.net.NetUi.places().size.let { if (it == 0) t("SFTP, NAS, Google 드라이브 …", "SFTP, NAS, Google Drive…") else t("${it}곳", "$it places") }
     "update" -> BuildConfig.VERSION_NAME + if (BuildConfig.BETA) t(" 베타", " beta") else ""
@@ -143,7 +143,8 @@ private fun BinSettings() {
 private fun ZipSettings() {
     val ctx = LocalContext.current
     Section(t("기본 압축 형식", "Default format")) { Chips(Fmt.creatable.map { it.name to it.label }, Prefs.format.name) { Prefs.saveFormat(Fmt.valueOf(it)) }; Hint(fmtHint(Prefs.format)) }
-    Section(t("기본 압축 수준", "Default level")) { Chips(levelNames().mapIndexed { i, s -> i.toString() to s }, Prefs.level.toString()) { Prefs.saveLevel(it.toInt()) } }
+    Section(t("기본 세기", "Default strength")) { Chips(Preset.entries.map { it.name to it.label }, Prefs.preset.name) { Prefs.savePreset(Preset.valueOf(it)) }; Hint(Prefs.preset.say); if (Prefs.preset == Preset.OWN) { Chips((1..9).map { "$it" to "$it" }, "${Prefs.ownLevel}") { Prefs.saveLevel(it.toInt()) }; Hint(t("1 은 빠르게, 9 는 가장 작게", "1 is fast, 9 is the smallest")) } }
+    Section(t("성능 테스트", "Speed test")) { Hint(t("이 폰이 형식과 세기마다 얼마나 빨리, 얼마나 작게 압축하는지 잽니다.", "Measures how fast and how small this phone compresses with each format and strength.")); SubButton(t("성능 테스트…", "Speed test…")) { BenchUi.open = true } }
     Section(t("최근 목록", "Recent list")) { SubButton(t("최근 압축 파일 목록 지우기", "Clear recent archives")) { Prefs.clearRecents(); Toast.makeText(ctx, t("지웠습니다", "Cleared"), Toast.LENGTH_SHORT).show() } }
 }
 

@@ -1,5 +1,87 @@
 # Changelog
 
+## 1.13.0 (2027-01-02) — 압축 파일 검사 · 세 가지 세기 · 성능 테스트 · Test archives, three strengths, speed test
+Windows · 리눅스 · Android 모두
+- **압축 파일 검사.** 압축 파일 여러 개나 폴더를 한꺼번에 검사합니다. 시작 화면과 왼쪽 메뉴의 '검사', 탐색기 · 파일 관리자의 오른쪽 클릭, 열어 둔 압축 파일의 '검사' 단추에서 시작합니다. 폰에서는 파일을 길게 눌러 여러 개를 골라도 됩니다
+  - 파일마다 이상 없음 · 손상됨(어느 파일이, 어디서) · 잘림 · 암호 필요 · 조각 없음(없는 조각의 이름) · 압축 파일 아님을 말하고, 무엇을 하면 되는지 한 문장으로 알려 줍니다
+  - 내용의 확인 값이 없는 형식(tar 등)은 '구조 이상 없음' 이라고만 합니다. 확인하지 못한 것을 이상 없다고 하지 않습니다
+  - 깨진 압축 파일에서 온전한 파일만 꺼내고, 옆에 나눠 둔 조각(.stash)이 있으면 그것으로 되살립니다. 손상된 것만 고른 폴더로 옮길 수 있습니다. 저절로 지우는 일은 없습니다
+  - SHA-256 · SHA-1 · MD5 · CRC32 값과 견줍니다. 옆에 있는 .sha256 · SHA256SUMS · .sfv 는 저절로 찾고, 붙여 넣어도 됩니다. 이런 파일을 만들 수도 있습니다 (만들기는 Windows · 리눅스)
+  - 안에 든 압축 파일까지 볼 수 있고, 보고서를 글이나 표로 저장합니다. 꾸민 이름 같은 조심할 것은 손상과 따로 보여 줍니다
+  - Windows: 원하면 그 파일만 Microsoft Defender 로도 살펴봅니다. 설정은 바꾸지 않고, 찾아도 지우지 않습니다
+- **세 가지 세기: 넉넉하게 · 자동 · 빡빡하게.** 압축하기 전에 셋의 크기와 시간을 나란히 보여 줍니다. '자동' 은 내용과 코어 · 메모리 · 배터리를 보고 고르고, 무엇을 왜 골랐는지 말해 줍니다. 예전의 단계는 '자세히' 안에 있습니다. 묻지 않고 바로 압축하게 끌 수도 있습니다
+- **성능 테스트.** 이 기기가 형식과 세기마다 얼마나 빨리, 얼마나 작게 압축하는지 15초나 1분 동안 잽니다
+- **7z 를 모든 코어로 만듭니다.** 전에는 한 코어만 썼습니다. 7z 검사도 여러 코어로 합니다. 큰 파일 하나뿐인 ZIP 과 tar.gz 도 여러 코어로 만듭니다
+- '빡빡하게' 로 만든 ZIP 은 보통 deflate 라 어디서나 열립니다
+- Windows: 나뉜 압축 파일(.001 · .z01 · .part1.rar)을 엽니다. 나뉜 ZIP(.z01)은 리눅스에서도, 나뉜 ZIP 과 7z 의 검사는 폰에서도 됩니다
+- 명령줄: `packrat t` 에 여러 파일과 폴더, `packrat sum`(확인 값), `packrat bench`(성능 테스트), `--preset loose|auto|tight`
+- 명령줄에서 세기를 정하지 않으면 이제 '자동' 입니다
+- Android: 크기를 알 수 없는 파일을 Now 서버로 올리면 늘 실패하던 것을 고쳤습니다
+
+**잰 값** (i5-12400F 12스레드, 다른 작업도 하던 PC, 번갈아 2번 중 빠른 값. 시간 · 원본에 대한 크기, 작을수록 좋음)
+
+| | 문서 · 소스 (157 MB, 12,528개) | 사진 · 영상 (230 MB, 2,524개) | 섞인 폴더 (142 MB, 1,256개) |
+|---|---|---|---|
+| ZIP PackRat 1.12.0 기본 | 15초 · 31.2% | 1.4초 · 100.2% | 1.0초 · 48.8% |
+| ZIP **넉넉하게** | 2.3초 · 35.4% | 0.8초 · 100.2% | 0.7초 · 51.6% |
+| ZIP **자동** | 7.1초 · 30.4% | 1.0초 · 100.2% | 1.2초 · 48.9% |
+| ZIP **빡빡하게** | 7.5초 · 30.4% | 2.9초 · 94.9% | 3.3초 · 46.6% |
+| ZIP 7-Zip 보통 (-mx5) | 5.0초 · 30.8% | 1.5초 · 94.7% | 2.1초 · 47.0% |
+| ZIP 7-Zip 최고 (-mx9) | 24초 · 30.4% | 13초 · 94.5% | 12초 · 46.4% |
+| 7z PackRat 1.12.0 기본 | 133초 · 16.1% | 86초 · 93.6% | 44초 · 38.7% |
+| 7z **넉넉하게** | 6.0초 · 24.1% | 1.3초 · 100.0% | 4.5초 · 42.9% |
+| 7z **자동** | 31초 · 14.9% | 14초 · 93.7% | 31초 · 37.3% |
+| 7z **빡빡하게** | 80초 · 11.8% | 72초 · 92.1% | 80초 · 35.5% |
+| 7z 7-Zip 보통 (-mx5) | 42초 · 13.1% | 12초 · 93.0% | 22초 · 35.2% |
+| 7z 7-Zip 최고 (-mx9) | 57초 · 10.0% | 22초 · 89.9% | 24초 · 34.2% |
+| tar.zst PackRat 1.12.0 기본 | 2.7초 · 21.2% | 2.1초 · 95.0% | 1.5초 · 44.4% |
+| tar.zst **넉넉하게** | 1.9초 · 33.0% | 0.8초 · 96.4% | 0.4초 · 51.4% |
+| tar.zst **자동** | 5.5초 · 21.0% | 1.6초 · 95.1% | 1.8초 · 44.4% |
+| tar.zst **빡빡하게** | 38초 · 11.0% | 29초 · 90.9% | 32초 · 37.2% |
+
+가장 작은 7z 는 아직 7-Zip 이 만듭니다. '자동' 7z 는 1.12.0 보다 빠르고, '빡빡하게' ZIP 은 7-Zip 최고와 비슷한 크기를 몇 배 빨리 만듭니다. '자동' ZIP 은 거의 줄지 않는 사진 · 영상을 그대로 담습니다.
+
+---
+Windows, Linux and Android
+- **Test archives.** Tests many archives or whole folders at once. Start it from 'Test' on the start page or the left menu, from the right-click menu of Explorer and Linux file managers, or with the Test button of an open archive. On the phone, long-press files and select several
+  - For each file it says fine, damaged (which files and where), cut off, password needed, parts missing (by name) or not an archive, and in one sentence what you can do
+  - Formats without checksums for the contents, such as tar, only get "structure is fine". What could not be proven is not called fine
+  - Rescues the good files from a damaged archive, or restores it from stash pieces (.stash) lying next to it. Damaged ones can be moved to a folder you choose. Nothing is ever deleted by itself
+  - Compares with SHA-256, SHA-1, MD5 and CRC32. A .sha256, SHA256SUMS or .sfv file next to the archive is found automatically, or you paste the value. It can also make such files (Windows, Linux)
+  - Looks into archives inside archives if you want, and saves a report as text or table. Things to watch out for, such as disguised names, are shown apart from damage
+  - Windows: on request, Microsoft Defender scans just that file. No settings are changed and nothing is deleted
+- **Three strengths: Loose, Auto, Tight.** Before compressing, size and time of all three are shown side by side. Auto looks at the contents, cores, memory and battery, and says what it chose and why. The old levels are under Details. The question can be switched off
+- **Speed test.** Measures in 15 seconds or a minute how fast and how small this device compresses with each format and strength
+- **7z is now made on every core.** It used only one before. Testing 7z uses several cores too, and so do ZIP and tar.gz with a single big file
+- ZIPs made with Tight are normal deflate and open everywhere
+- Windows: opens split archives (.001, .z01, .part1.rar). Split ZIP (.z01) also works on Linux, and the phone can test split ZIP and 7z
+- Command line: `packrat t` takes several files and folders, plus `packrat sum` (checksums), `packrat bench` (speed test) and `--preset loose|auto|tight`
+- Without a strength on the command line, Auto is used now
+- Android: uploading a file of unknown size to a Now server always failed. Fixed
+
+**Measured** (i5-12400F, 12 threads, PC also busy with other work, best of 2 alternating runs. Time · size compared with the original, smaller is better)
+
+| | Documents, source (157 MB, 12,528 files) | Photos, videos (230 MB, 2,524 files) | Mixed folder (142 MB, 1,256 files) |
+|---|---|---|---|
+| ZIP PackRat 1.12.0 default | 15 s · 31.2% | 1.4 s · 100.2% | 1.0 s · 48.8% |
+| ZIP **Loose** | 2.3 s · 35.4% | 0.8 s · 100.2% | 0.7 s · 51.6% |
+| ZIP **Auto** | 7.1 s · 30.4% | 1.0 s · 100.2% | 1.2 s · 48.9% |
+| ZIP **Tight** | 7.5 s · 30.4% | 2.9 s · 94.9% | 3.3 s · 46.6% |
+| ZIP 7-Zip normal (-mx5) | 5.0 s · 30.8% | 1.5 s · 94.7% | 2.1 s · 47.0% |
+| ZIP 7-Zip ultra (-mx9) | 24 s · 30.4% | 13 s · 94.5% | 12 s · 46.4% |
+| 7z PackRat 1.12.0 default | 133 s · 16.1% | 86 s · 93.6% | 44 s · 38.7% |
+| 7z **Loose** | 6.0 s · 24.1% | 1.3 s · 100.0% | 4.5 s · 42.9% |
+| 7z **Auto** | 31 s · 14.9% | 14 s · 93.7% | 31 s · 37.3% |
+| 7z **Tight** | 80 s · 11.8% | 72 s · 92.1% | 80 s · 35.5% |
+| 7z 7-Zip normal (-mx5) | 42 s · 13.1% | 12 s · 93.0% | 22 s · 35.2% |
+| 7z 7-Zip ultra (-mx9) | 57 s · 10.0% | 22 s · 89.9% | 24 s · 34.2% |
+| tar.zst PackRat 1.12.0 default | 2.7 s · 21.2% | 2.1 s · 95.0% | 1.5 s · 44.4% |
+| tar.zst **Loose** | 1.9 s · 33.0% | 0.8 s · 96.4% | 0.4 s · 51.4% |
+| tar.zst **Auto** | 5.5 s · 21.0% | 1.6 s · 95.1% | 1.8 s · 44.4% |
+| tar.zst **Tight** | 38 s · 11.0% | 29 s · 90.9% | 32 s · 37.2% |
+
+7-Zip still makes the smallest 7z files. Auto makes 7z faster than 1.12.0 did, and a Tight ZIP comes close to the size of 7-Zip ultra several times faster. Auto stores photos and videos in a ZIP as they are, because they hardly shrink.
+
 ## 1.12.0 (2027-01-02) — 나눠 두기 · 비교 · 모르는 압축 파일에 더 안전하게 · Stash in pieces, compare, safer with archives from strangers
 Windows · 리눅스 · Android 모두
 - **나눠 두기 · 조각 모으기.** 파일 하나를 조각 여러 개로 나눠 USB · 다른 PC · 클라우드에 둡니다. 예를 들어 5개로 나누고 2개까지 잃어도 되게 하면 아무 조각 3개로 원본이 똑같이 되살아납니다. 조각마다 다른 곳이 상해도 서로 고치고, 없는 조각은 다시 만들 수 있습니다. PackRat 이 없어도 되살릴 수 있게 조각의 모양과 작은 Python 프로그램을 함께 공개합니다. 조각은 암호가 아닙니다

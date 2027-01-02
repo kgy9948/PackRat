@@ -217,8 +217,7 @@ namespace ZipNow
             var fmts = Tar.Formats();
             var fc = new TCombo(220, fmts.Select(x => (object)x.name).ToArray());
             fc.SelectedIndex = Math.Max(0, fmts.FindIndex(x => x.ext == MainForm.Fmt));
-            var lv = new TSegment(MainForm.LevelNames.Select(I18n.T).ToArray());
-            int li = Array.IndexOf(MainForm.LevelVals, MainForm.Lv); lv.SelectedIndex = li >= 0 ? li : 2;
+            var lv = new TSegment(Presets.Three.Select(Presets.Name).ToArray()) { SelectedIndex = Math.Min(2, Presets.Saved == Preset.Own ? 1 : (int)Presets.Saved) };
             var each = new TSegment(I18n.T("하나로 묶기"), I18n.T("각각 따로")) { SelectedIndex = Ops.Each ? 1 : 0 };
             var vf = new TCheck("압축한 뒤 바로 검사 (다시 읽어 CRC 확인)") { Checked = Ops.VerifyAfter };
             var note = KitForm.Sub("");
@@ -232,7 +231,7 @@ namespace ZipNow
             }
             Note();
             fc.SelectedIndexChanged += (s, e) => { MainForm.Fmt = fmts[fc.SelectedIndex].ext; Note(); };
-            lv.SelectedIndexChanged += (s, e) => MainForm.Lv = MainForm.LevelVals[Math.Max(0, lv.SelectedIndex)];
+            lv.SelectedIndexChanged += (s, e) => Presets.Saved = Presets.Three[Math.Max(0, lv.SelectedIndex)];
             each.SelectedIndexChanged += (s, e) => Kit.Set("compress.each", each.SelectedIndex == 1 ? (object)true : null);
             vf.CheckedChanged += (s, e) => Kit.Set("verify.after", vf.Checked ? (object)true : null);
             KitForm.Row(c, "형식", fc); KitForm.Row(c, "압축 수준", lv); KitForm.Row(c, "여러 개를 놓으면", each);
@@ -292,7 +291,6 @@ namespace ZipNow
             var c = new TCard("고른 내용");
             string On(bool b) => I18n.T(b ? "켜짐" : "꺼짐");
             var fmts = Tar.Formats();
-            int li = Array.IndexOf(MainForm.LevelVals, MainForm.Lv);
             var langs = new Dictionary<string, string> { ["auto"] = I18n.T("자동 (Windows 언어)"), ["ko"] = "한국어", ["en"] = "English" };
             var rows = new List<(string, string)>
             {
@@ -300,7 +298,7 @@ namespace ZipNow
                 ("언어", langs.TryGetValue(Kit.Get("lang", "auto"), out var ln) ? ln : langs["auto"]),
                 ("탐색기 메뉴", On(Shell.MenuOn) + " · " + I18n.T("보내기") + " " + On(Shell.SendToOn) + " · " + I18n.T("연결 프로그램") + " " + On(Shell.OpenWithOn)),
                 ("자동 업데이트", On(Updater.AutoCheck)),
-                ("압축", (fmts.FirstOrDefault(x => x.ext == MainForm.Fmt).name ?? MainForm.Fmt) + " · " + I18n.T(MainForm.LevelNames[li >= 0 ? li : 2]) + " · " + I18n.T(Ops.Each ? "각각 따로" : "하나로 묶기") + (Ops.VerifyAfter ? " · " + I18n.T("검사") : "")),
+                ("압축", (fmts.FirstOrDefault(x => x.ext == MainForm.Fmt).name ?? MainForm.Fmt) + " · " + Presets.Name(Presets.Saved) + " · " + I18n.T(Ops.Each ? "각각 따로" : "하나로 묶기") + (Ops.VerifyAfter ? " · " + I18n.T("검사") : "")),
                 ("풀기", I18n.T(Ops.ExtractMode == "folder" ? "항상 새 폴더에" : Ops.ExtractMode == "here" ? "항상 압축 파일이 있는 곳에" : "똑똑하게") + " · " + I18n.T(new Dictionary<string, string> { ["ask"] = "물어보기", ["overwrite"] = "덮어쓰기", ["skip"] = "건너뛰기", ["rename"] = "이름 바꾸기" }.TryGetValue(Ops.ConflictMode, out var cm) ? cm : "물어보기")),
                 ("실험실", _shot ? I18n.F("{0}개 켜짐", 0) : I18n.F("{0}개 켜짐", Labs.All.Count(x => Labs.On(x.Id)))),
             };

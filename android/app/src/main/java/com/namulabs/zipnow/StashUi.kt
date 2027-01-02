@@ -110,7 +110,7 @@ object StashUi {
     @Composable internal fun Finds(info: ArchiveInfo, here: VPath?) {
         val p = LocalPal.current; var open by remember(info) { mutableStateOf(false) }; val bad = info.finds.isNotEmpty(); val first = if (bad) info.finds[0].substringBefore('\n') else t("메모: ", "Note: ") + info.note.lineSequence().first()
         Box2(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), onClick = { open = !open }, pad = 12.dp) {
-            if (!open) Text((if (bad) t("조심할 것 ${info.finds.size}가지 · ", "${info.finds.size} things to check · ") else "") + first, color = if (bad) p.warn else p.text, fontSize = 13.sp, maxLines = 2)
+            if (!open) Text((if (bad) t("조심할 것 ${info.finds.size}가지 · ", (if (info.finds.size == 1) "1 thing to check · " else "${info.finds.size} things to check · ")) else "") + first, color = if (bad) p.warn else p.text, fontSize = 13.sp, maxLines = 2)
             else {
                 info.finds.forEach { Text(it, color = p.text, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp)) }; if (bad) Hint(t("이름과 목록만 본 것입니다. 바이러스 검사는 아닙니다.", "Only names and the list were looked at. This is not a virus scan."))
                 if (info.note.isNotEmpty()) Text(t("메모: ", "Note: ") + info.note.take(2000), color = p.text, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
@@ -129,28 +129,33 @@ object StashUi {
     }
 }
 
+/** 모두 이어 붙였다고 보고 고른 간격으로 뽑아 src 폴더에. 돌려줌 = 뽑은 바이트 */
+internal fun sampleTo(ctx: Context, files: List<Src>, src: File, chunk: Long, parts: Int, p: Prog): Long {
+    val sum = files.sumOf { it.size.coerceAtLeast(0) }; if (sum <= 0) return 0; val whole = sum <= chunk * parts; val step = if (whole) chunk else sum / parts; var at = 0L; var next = 0L; var left = chunk; var took = 0L; var k = 0; val buf = ByteArray(1 shl 16)
+    for (f in files) {
+        p.check(); val size = f.size.coerceAtLeast(0); val end = at + size; if (end <= next) { at = end; continue }
+        ctx.contentResolver.openInputStream(f.uri!!)?.use { i ->
+            var pos = 0L
+            while (next < end) {
+                val from = maxOf(0, next - at); while (pos < from) { p.check(); val s = i.skip(from - pos); if (s <= 0) break; pos += s }
+                val n = minOf(left, size - from); File(src, "${k++}." + f.path.substringAfterLast('/').substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(8)).outputStream().use { o -> var g = n; while (g > 0) { val r = i.read(buf, 0, minOf(g, buf.size.toLong()).toInt()); if (r <= 0) break; o.write(buf, 0, r); g -= r; pos += r; took += r } }
+                next += n; left -= n; if (left == 0L) { left = chunk; if (!whole) next += step - chunk }
+            }
+        }
+        at = end
+    }
+    return took
+}
+
 /** 미리 재 보기: 고르게 뽑은 조각(많아야 6 MB)을 형식마다 정말로 압축해 보고 어림 */
-fun startGuess(ctx: Context, picks: List<Pick>, level: Int) = Work.start(ctx, t("미리 재 보는 중", "Estimating")) { p ->
+fun startGuess(ctx: Context, picks: List<Pick>, plan: Plan) = Work.start(ctx, t("미리 재 보는 중", "Estimating")) { p ->
     val tmp = File(ctx.cacheDir, "zn-guess-" + System.nanoTime()); val src = File(tmp, "s").apply { mkdirs() }
     try {
         val files = gather(ctx, picks, p).filter { !it.dir }; val sum = files.sumOf { it.size.coerceAtLeast(0) }; if (sum <= 0) return@start Outcome(false, t("잴 것이 없습니다", "Nothing to estimate"), t("크기를 알 수 있는 파일이 없습니다.", "No files with a known size."))
-        val chunk = 128 * 1024L; val parts = 48; val whole = sum <= chunk * parts; val step = if (whole) chunk else sum / parts; var at = 0L; var next = 0L; var left = chunk; var took = 0L; var k = 0; val buf = ByteArray(1 shl 16); p.phase = t("고르는 중", "Sampling")
-        for (f in files) {
-            p.check(); val size = f.size.coerceAtLeast(0); val end = at + size; if (end <= next) { at = end; continue }
-            ctx.contentResolver.openInputStream(f.uri!!)?.use { i ->
-                var pos = 0L
-                while (next < end) {
-                    val from = maxOf(0, next - at); while (pos < from) { p.check(); val s = i.skip(from - pos); if (s <= 0) break; pos += s }
-                    val n = minOf(left, size - from); File(src, "${k++}." + f.path.substringAfterLast('/').substringAfterLast('.', "bin").filter { it.isLetterOrDigit() }.take(8)).outputStream().use { o -> var g = n; while (g > 0) { val r = i.read(buf, 0, minOf(g, buf.size.toLong()).toInt()); if (r <= 0) break; o.write(buf, 0, r); g -= r; pos += r; took += r } }
-                    next += n; left -= n; if (left == 0L) { left = chunk; if (!whole) next += step - chunk }
-                }
-            }
-            at = end
-        }
+        p.phase = t("고르는 중", "Sampling"); val took = sampleTo(ctx, files, src, 128 * 1024L, 48, p)
         if (took == 0L) throw IOException(t("읽을 수 없습니다", "Can't read the files")); val times = sum / took.toDouble(); val rows = ArrayList<Triple<Fmt, Long, Double>>()
-        for (f in listOf(Fmt.ZIP, Fmt.SEVENZ, Fmt.TGZ, Fmt.TXZ)) { p.check(); val o = File(tmp, "g." + f.ext); val t0 = System.nanoTime(); p.bytes.set(0); compress(ctx, listOf(Pick(Uri.fromFile(src), "s", true, -1)), f, level, null, Uri.fromFile(o), f.label, p); rows += Triple(f, (o.length() * times).toLong(), (System.nanoTime() - t0) / 1e9 * times); o.delete() }
-        fun span(s: Double) = if (s < 1) t("1초 안팎", "about a second") else if (s < 90) t("약 ${s.toInt() + 1}초", "about ${s.toInt() + 1} s") else t("약 ${(s / 60).toInt() + 1}분", "about ${(s / 60).toInt() + 1} min")
+        for (f in listOf(Fmt.ZIP, Fmt.SEVENZ, Fmt.TGZ, Fmt.TXZ)) { p.check(); val o = File(tmp, "g." + f.ext); val t0 = System.nanoTime(); p.bytes.set(0); compress(ctx, listOf(Pick(Uri.fromFile(src), "s", true, -1)), f, plan, null, Uri.fromFile(o), f.label, p); rows += Triple(f, (o.length() * times).toLong(), (System.nanoTime() - t0) / 1e9 * times); o.delete() }
         val min = rows.minOf { it.second }
-        Outcome(true, t("미리 재 보기", "Estimate"), rows.joinToString("\n") { (f, s, d) -> "${f.label}: ${sizeText(s)} (${maxOf(0, 100 - s * 100 / sum)}% ${t("줄어듦", "smaller")}) · ${span(d)}" + if (s == min) " · " + t("가장 작음", "smallest") else "" } + "\n\n" + t("${sizeText(sum)} 가운데 ${sizeText(took)} 를 압축해 보고 어림했습니다. 실제와 다를 수 있습니다.", "Estimated by compressing ${sizeText(took)} of ${sizeText(sum)}. The real result may differ."))
+        Outcome(true, t("미리 재 보기", "Estimate"), rows.joinToString("\n") { (f, s, d) -> "${f.label}: ${sizeText(s)} (${maxOf(0, 100 - s * 100 / sum)}% ${t("줄어듦", "smaller")}) · ${Presets.span(d)}" + if (s == min) " · " + t("가장 작음", "smallest") else "" } + "\n\n" + t("${sizeText(sum)} 가운데 ${sizeText(took)} 를 압축해 보고 어림했습니다. 실제와 다를 수 있습니다.", "Estimated by compressing ${sizeText(took)} of ${sizeText(sum)}. The real result may differ."))
     } finally { tmp.deleteRecursively() }
 }

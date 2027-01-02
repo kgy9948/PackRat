@@ -74,8 +74,8 @@ namespace ZipNow
                 var buf = new byte[1 << 20]; long rd = 0; int n; d.Enc = true; d.Real = level == Level.Store || it.Data != null ? 0 : 8;
                 using (var a = new AesOut(dst, password))
                 {
-                    var z = d.Real == 8 ? new DeflateStream(a, level == Level.Fast ? CompressionLevel.Fastest : CompressionLevel.Optimal, true) : (Stream)a;
-                    while ((n = Get(src, buf, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); z.Write(buf, 0, n); rd += n; if (it.Data == null) step(n); } if (z != a) z.Dispose();
+                    var z = d.Real == 8 ? Deflater(a, level, it.Size, new SemaphoreSlim(1), 1, ct) : (Stream)a;
+                    while ((n = Get(src, buf, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); z.Write(buf, 0, n); rd += n; if (it.Data == null) step(n); } (z as Line)?.Finish(); if (z != a) z.Dispose();
                 }
                 it.Size = rd; d.Method = 99; d.CSize = dst.Length;
             }
@@ -121,20 +121,13 @@ namespace ZipNow
             var files = sel.Where(e => !e.IsDir).OrderByDescending(e => e.USize).ToList(); var q = new ConcurrentQueue<ZEntry>(files); threads = threads > 0 ? threads : Threads; Exception fatal = null; bool quiet = Labs.On("quiet");
             var workers = Enumerable.Range(0, Math.Max(1, Math.Min(threads, files.Count))).Select(_ => Task.Factory.StartNew(() =>
             {
-                if (quiet) Nix.LowerThread(); var buf = new byte[1 << 20]; using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.RandomAccess); var r = new BinaryReader(fs);
+                if (quiet) Nix.LowerThread(); var buf = new byte[1 << 20]; using var fs = Parts.Open(path, FileOptions.RandomAccess); var r = new BinaryReader(fs);
                 while (fatal == null && q.TryDequeue(out var e))
                 {
                     ct.ThrowIfCancellationRequested();
                     try
                     {
-                        long Copy(Stream o)
-                        {
-                            fs.Position = e.Offset; if (r.ReadUInt32() != 0x04034b50) throw new InvalidDataException("로컬 헤더가 손상되었습니다"); fs.Position = e.Offset + 26; int nl = r.ReadUInt16(), xl = r.ReadUInt16(); fs.Position = e.Offset + 30 + nl + xl;
-                            Stream raw = new Bounded(fs, e.CSize); AesIn aes = null; if (e.Encrypted) { if (string.IsNullOrEmpty(password)) throw new CryptographicException(Wrong); if (e.Method == 99 && (e.Aes < 1 || e.Aes > 3)) throw new InvalidDataException("CRC 오류 (손상)"); raw = e.Method == 99 ? aes = new AesIn(raw, password, e.Aes, e.CSize) : new OldCrypt(raw, password, (e.Flags & 8) != 0 ? (byte)(e.DosTime >> 8) : (byte)(e.Crc >> 24)); }
-                            var src = e.Real is 0 or 8 ? Decoder(raw, e) : new Managed.Safe(() => Decoder(new Managed.Dry(raw), e)); uint crc = 0; long w = 0; int n;
-                            while ((n = src.Read(buf, 0, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); if (w + n > e.USize) { w += n; break; } crc = Crc32.Update(crc, buf, 0, n); o.Write(buf, 0, n); w += n; prog?.Invoke(Interlocked.Add(ref done, n), total, e.Name); }
-                            if (src != raw) src.Dispose(); if (w != e.USize) throw new InvalidDataException("크기가 맞지 않음 (손상)"); if (!(e.Ae2 && e.Aes > 0) && crc != e.Crc) throw new InvalidDataException(e.Encrypted && aes == null ? Wrong : "CRC 오류 (손상)"); if (aes != null && !aes.Verify()) throw new InvalidDataException("CRC 오류 (손상)"); return w;
-                        }
+                        long Copy(Stream o) => Unpack(fs, r, e, password, buf, o, ct, n => prog?.Invoke(Interlocked.Add(ref done, n), total, e.Name));
                         if (e.IsLink && e.USize is > 0 and < 65536) { var ms = new MemoryStream(); long n = Copy(ms); if (test) { lock (res) { res.Files++; res.Bytes += n; } } else { e.Link = Encoding.UTF8.GetString(ms.ToArray()); sink.Link(e); } }
                         else if (!sink.File_(e, Copy)) Interlocked.Add(ref done, e.USize);
                     }
@@ -144,6 +137,15 @@ namespace ZipNow
             }, ct, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
             try { Task.WaitAll(workers); } catch (AggregateException ae) { throw ae.InnerExceptions.FirstOrDefault(x => x is OperationCanceledException) ?? ae.InnerException; }
             if (fatal != null) throw new IOException(Nix.Say(fatal)); sink.Finish(); res.Time = sw.Elapsed; return res;
+        }
+        /// <summary>항목 하나의 내용을 o 로. 크기 · CRC · 서명이 틀리면 예외</summary>
+        static long Unpack(Stream fs, BinaryReader r, ZEntry e, string password, byte[] buf, Stream o, CancellationToken ct, Action<int> step)
+        {
+            fs.Position = e.Offset; if (r.ReadUInt32() != 0x04034b50) throw new InvalidDataException("로컬 헤더가 손상되었습니다"); fs.Position = e.Offset + 26; int nl = r.ReadUInt16(), xl = r.ReadUInt16(); fs.Position = e.Offset + 30 + nl + xl;
+            Stream raw = new Bounded(fs, e.CSize); AesIn aes = null; if (e.Encrypted) { if (string.IsNullOrEmpty(password)) throw new CryptographicException(Wrong); if (e.Method == 99 && (e.Aes < 1 || e.Aes > 3)) throw new InvalidDataException("CRC 오류 (손상)"); raw = e.Method == 99 ? aes = new AesIn(raw, password, e.Aes, e.CSize) : new OldCrypt(raw, password, (e.Flags & 8) != 0 ? (byte)(e.DosTime >> 8) : (byte)(e.Crc >> 24)); }
+            var src = e.Real is 0 or 8 ? Decoder(raw, e) : new Managed.Safe(() => Decoder(new Managed.Dry(raw), e)); uint crc = 0; long w = 0; int n;
+            while ((n = src.Read(buf, 0, buf.Length)) > 0) { ct.ThrowIfCancellationRequested(); if (w + n > e.USize) { w += n; break; } crc = Crc32.Update(crc, buf, 0, n); o.Write(buf, 0, n); w += n; step?.Invoke(n); }
+            if (src != raw) src.Dispose(); if (w != e.USize) throw new InvalidDataException("크기가 맞지 않음 (손상)"); if (!(e.Ae2 && e.Aes > 0) && crc != e.Crc) throw new InvalidDataException(e.Encrypted && aes == null ? Wrong : "CRC 오류 (손상)"); if (aes != null && !aes.Verify()) throw new InvalidDataException("CRC 오류 (손상)"); return w;
         }
         internal const string Wrong = "암호가 필요하거나 틀렸습니다";
         /// <summary>암호가 맞는지 먼저 봄 (가장 작은 암호 항목 하나로). 틀린 암호로 풀기를 시작하지 않게</summary>

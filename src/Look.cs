@@ -32,7 +32,7 @@ namespace ZipNow
         /// <summary>풀면 지나치게 커지는지. 괜찮으면 null, 아니면 알릴 말</summary>
         public static string TooBig(Arc a, Func<ZEntry, bool> only = null)
         {
-            if (a.BigOk || !File.Exists(a.Path)) return null; long size = a.OnDisk, t = a.Entries.Where(e => !e.IsDir && !e.NoSize && (only == null || only(e))).Select(e => e.USize).Total();
+            if (a.BigOk || !Parts.Exists(a.Path)) return null; long size = a.OnDisk, t = a.Entries.Where(e => !e.IsDir && !e.NoSize && (only == null || only(e))).Select(e => e.USize).Total();
             return t > Limit(size) ? I18n.F("{0} 짜리 압축 파일인데 풀면 {1} 이(가) 됩니다. 디스크를 가득 채우려고 만든 파일일 수 있습니다.", Kit.Size(size), Kit.Size(t)) : null;
         }
         internal static BigException Over(long done) => new BigException(I18n.F("풀린 크기가 {0} 을(를) 넘어 멈췄습니다. 디스크를 가득 채우려고 만든 파일일 수 있습니다.", Kit.Size(done)));
@@ -89,7 +89,7 @@ namespace ZipNow
             var two = new List<string>(); long front = a.Entries.Count > 0 ? a.Entries.Min(e => e.Offset) : 0;
             try
             {
-                using (var fs = new FileStream(Disk.L(a.Path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.RandomAccess)) using (var r = new BinaryReader(fs))
+                using (var fs = Parts.Open(a.Path, FileOptions.RandomAccess)) using (var r = new BinaryReader(fs))
                     foreach (var e in files.Take(3000))
                     {
                         ct.ThrowIfCancellationRequested(); if (e.Offset < 0 || e.Offset > fs.Length - 30) continue; fs.Position = e.Offset; var h = r.ReadBytes(30); if (h.Length < 30 || BitConverter.ToUInt32(h, 0) != 0x04034b50) continue;

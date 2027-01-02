@@ -18,7 +18,7 @@ namespace ZipNow
         // 레지스트리 이름표(ZipNow.*)는 옛 이름 그대로: 사용자가 고른 기본 앱이 이 ProgID 를 가리키고, 등록된 메뉴도 이어받음. 보이는 글자만 새 이름
         /// <summary>시험 중 (NOWKIT_AUTOSTART_SIM): 레지스트리 · 보내기 · 휴지통을 건드리지 않음</summary>
         public static readonly bool Test = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NOWKIT_AUTOSTART_SIM"));
-        const string Cls = @"Software\Classes\";
+        static string Cls => Hive ?? @"Software\Classes\"; internal static string Hive;   // Hive = 시험용 자리 (HKCU 아래)
         /// <summary>파일 · 폴더 열기 · 탐색기에서 보기 (시험 중에는 기록만: 다른 프로그램을 켜지 않게)</summary>
         public static void Show(string p) { if (Test) Kit.Log("[시험] 열기 " + p); else Kit.Open(p); }
         public static void Reveal(string p) { if (Test) Kit.Log("[시험] 위치 " + p); else Kit.Reveal(p); }
@@ -44,12 +44,14 @@ namespace ZipNow
 
         public static void SetMenu(bool on)
         {
-            if (Test) return;
-            foreach (var root in new[] { "*", "Directory" }) Del(root + @"\shell\ZipNow.Compress");
+            if (Test && Hive == null) return;
+            foreach (var root in new[] { "*", "Directory" }) Del(root + @"\shell\ZipNow.Compress"); foreach (var k in new[] { @"*\shell\ZipNow.CompressAsk", @"Directory\shell\ZipNow.CompressAsk", @"Directory\shell\ZipNow.Test" }) Del(k);
             foreach (var e in Assoc) foreach (var v in new[] { "ZipNow.Smart", "ZipNow.Folder", "ZipNow.Open", "ZipNow" }) Del(@"SystemFileAssociations\" + e + @"\shell\" + v);
             if (on)
             {
                 foreach (var root in new[] { "*", "Directory" }) Verb(root + @"\shell\ZipNow.Compress", I18n.T("PackRat 으로 압축 (.zip)"), "--compress");
+                foreach (var root in new[] { "*", "Directory" }) Verb(root + @"\shell\ZipNow.CompressAsk", I18n.T("PackRat 으로 압축… (세기 고르기)"), "--compress-ask");
+                Verb(@"Directory\shell\ZipNow.Test", I18n.T("PackRat 으로 검사 (안의 압축 파일)"), "--test");
                 // 압축 파일 오른쪽 클릭 › ZipNow › 풀기 방식 (하위 메뉴). '후 삭제' 는 다 푼 뒤 압축 파일을 휴지통으로 (오류가 있으면 남김)
                 foreach (var e in Assoc)
                 {
@@ -84,6 +86,7 @@ namespace ZipNow
                     int n = 0;
                     foreach (var (fx, fname) in Tar.Formats())
                         Verb(root + @"\shell\07convert\shell\" + (++n).ToString("00") + fx.Replace(".", "_"), I18n.F("{0} 로", fname), "--convert-" + fx.TrimStart('.'));
+                    Verb(root + @"\shell\08atest", I18n.T("PackRat 으로 검사"), "--test"); using (var k = Registry.CurrentUser.CreateSubKey(Cls + root + @"\shell\08atest")) k.SetValue("CommandFlags", 0x20, RegistryValueKind.DWord);
                     Verb(root + @"\shell\08open", I18n.T("PackRat 으로 열기"), "--open", multi: false);
                     using (var k = Registry.CurrentUser.CreateSubKey(Cls + root + @"\shell\08open")) k.SetValue("CommandFlags", 0x20, RegistryValueKind.DWord);
                 }
@@ -159,6 +162,9 @@ namespace ZipNow
                 // 옛 이름이 적힌 메뉴 · 연결 프로그램 · 보내기는 새 이름으로
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"SystemFileAssociations\.zip\shell\ZipNow"))
                     if (PrefMenu && k != null && k.GetValue("MUIVerb") as string != "PackRat") SetMenu(true);
+                // 1.13 에서 더해진 '검사' 가 없으면 새로 씀
+                using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"SystemFileAssociations\.zip\shell\ZipNow")) using (var n = Registry.CurrentUser.OpenSubKey(Cls + @"SystemFileAssociations\.zip\shell\ZipNow\shell\08atest"))
+                    if (PrefMenu && k != null && n == null) SetMenu(true);
                 using (var k = Registry.CurrentUser.OpenSubKey(Cls + @"ZipNow.Archive\shell\open\command")) using (var a = Registry.CurrentUser.OpenSubKey(Cls + @"Applications\PackRat.exe"))
                     if (PrefOpenWith && k != null && (a == null || !((k.GetValue("") as string) ?? "").Contains(Exe))) SetOpenWith(true);
                 if (PrefSendTo) foreach (var f in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "*ZipNow*.lnk"))
@@ -171,7 +177,7 @@ namespace ZipNow
         }
 
         [DllImport("shell32.dll")] static extern void SHChangeNotify(int e, int f, IntPtr a, IntPtr b);
-        static void Notify() { try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { } }
+        static void Notify() { if (Hive != null) return; try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { } }
 
         // ── 여러 프로세스의 경로 모으기 ──
         /// <summary>같은 명령으로 거의 동시에 뜬 다른 ZipNow 들의 경로를 모은다. null = 이 프로세스는 넘겨주고 끝낼 것</summary>

@@ -48,11 +48,15 @@ namespace ZipNow
         static string Err(IntPtr a) => Tar.Friendly(Str(archive_error_string(a)) ?? "");
         static void Check(IntPtr a, int r) { if (r < Warn) throw new LaException(Err(a)); }
 
+        [DllImport(L)] static extern long archive_filter_bytes(IntPtr a, int n); [ThreadStatic] static Func<long> _at;
+        /// <summary>이 스레드가 읽는 압축 파일의 어디까지 왔는지 (바이트)</summary>
+        internal static long At => _at?.Invoke() ?? 0;
+
         /// <summary>압축 파일을 처음부터 끝까지 훑음. each(항목, 내용을 스트림에 쓰는 함수 → 쓴 바이트). 형식 이름이 없는 한 파일 압축(.xz 등)은 raw</summary>
         public static void Read(IList<string> parts, string password, bool raw, Action<ZEntry, Func<Stream, long>> each, CancellationToken ct, Stream from = null)
         {
             using var loc = new Loc(); var a = archive_read_new(); var names = new IntPtr[parts.Count + 1]; var feed = from == null ? null : new Feed { S = from }; GCHandle pin = default;
-            try
+            _at = () => from is GzIn g ? g.At : archive_filter_bytes(a, -1); try
             {
                 archive_read_support_filter_all(a); if (raw) archive_read_support_format_raw(a); else archive_read_support_format_all(a); if (!string.IsNullOrEmpty(password)) archive_read_add_passphrase(a, password);
                 for (int i = 0; i < parts.Count; i++) names[i] = Marshal.StringToCoTaskMemUTF8(parts[i]); if (feed != null) { feed.Buf = (byte*)NativeMemory.Alloc((nuint)feed.B.Length); pin = GCHandle.Alloc(feed); Check(a, archive_read_open(a, GCHandle.ToIntPtr(pin), IntPtr.Zero, &More, IntPtr.Zero)); } else fixed (IntPtr* p = names) Check(a, archive_read_open_filenames(a, p, 1 << 17)); var buf = new byte[1 << 20];
@@ -67,10 +71,26 @@ namespace ZipNow
             }
             catch (Exception ex) when (feed?.Bad != null && ex is not OperationCanceledException) { throw new LaException(Managed.Say(feed.Bad)); }
             catch (Exception ex) when (feed != null && ex is InvalidDataException or EndOfStreamException) { throw new LaException(Managed.Say(ex)); }
-            finally { archive_read_free(a); if (pin.IsAllocated) pin.Free(); if (feed != null) NativeMemory.Free(feed.Buf); foreach (var p in names) Marshal.FreeCoTaskMem(p); }
+            finally { _at = null; archive_read_free(a); if (pin.IsAllocated) pin.Free(); if (feed != null) NativeMemory.Free(feed.Buf); foreach (var p in names) Marshal.FreeCoTaskMem(p); }
         }
 
-        /// <summary>7z · tar.* 만들기</summary>
+        // ── 메모리 안에서 한 덩이씩 (Line · Lzma2) ──
+        [DllImport(L)] static extern int archive_write_set_format_raw(IntPtr a); [DllImport(L)] static extern int archive_write_fail(IntPtr a); [DllImport(L)] static extern int archive_write_open_memory(IntPtr a, byte* b, nint n, nint* used); [DllImport(L)] static extern int archive_read_open_memory(IntPtr a, byte* b, nint n); [DllImport(L)] static extern int archive_write_set_bytes_in_last_block(IntPtr a, int n);
+        /// <summary>이름 없는 한 파일 압축으로 (filter: gzip · xz · bzip2 · zstd)</summary>
+        internal static byte[] Encode(byte[] b, int n, string filter, string options, CancellationToken ct)
+        {
+            var o = new byte[(int)Math.Min(0x7FFFFFC7L, n + n / 50L + (1 << 17))]; nint used = 0; bool whole = false; var a = archive_write_new(); var e = archive_entry_new();
+            try { fixed (byte* p = b, q = o) { Check(a, archive_write_set_format_raw(a)); Check(a, archive_write_add_filter_by_name(a, filter)); if (options != null) Check(a, archive_write_set_options(a, options)); archive_write_set_bytes_in_last_block(a, 1); Check(a, archive_write_open_memory(a, q, o.Length, &used)); archive_entry_set_pathname(e, "data"); archive_entry_set_mode(e, 0x81A4); Check(a, archive_write_header(a, e)); for (int at = 0; at < n;) { ct.ThrowIfCancellationRequested(); nint k = archive_write_data(a, p + at, Math.Min(1 << 18, n - at)); if (k <= 0) throw new LaException(Err(a)); at += (int)k; } Check(a, archive_write_close(a)); whole = true; } return o[..(int)used]; }
+            finally { if (!whole) archive_write_fail(a); archive_entry_free(e); archive_write_free(a); }   // fail: 그만두면 남은 것을 마저 압축하지 않게
+        }
+        /// <summary>한 파일 압축을 풀어 take 에 차례로</summary>
+        internal static void Decode(byte[] b, Action<byte[], int> take, CancellationToken ct)
+        {
+            var a = archive_read_new(); var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { archive_read_support_filter_all(a); archive_read_support_format_raw(a); Check(a, archive_read_open_memory(a, (byte*)pin.AddrOfPinnedObject(), b.Length)); Check(a, archive_read_next_header(a, out _)); var o = new byte[1 << 20]; while (true) { ct.ThrowIfCancellationRequested(); nint k; fixed (byte* p = o) k = archive_read_data(a, p, o.Length); if (k == 0) return; if (k < 0) { if (k > Failed && k != Warn) continue; throw new LaException(Err(a)); } take(o, (int)k); } }
+            finally { archive_read_free(a); pin.Free(); }
+        }
+
+        /// <summary>tar.* 만들기 (7z 는 ../src/Seven.cs)</summary>
         public static void Write(string file, List<Zip.Src> items, string filter, string options, bool seven, OpResult res, Action<long, string> step, CancellationToken ct)
         {
             using var loc = new Loc(); var a = archive_write_new(); var seen = new Dictionary<(long, ulong), string>(); var buf = new byte[1 << 20];

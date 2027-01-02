@@ -32,7 +32,7 @@ namespace ZipNow
         static readonly string[] Exts = { ".7z", ".tar", ".tgz", ".tar.gz", ".tbz", ".tbz2", ".tar.bz2", ".txz", ".tar.xz", ".tzst", ".tar.zst", ".tar.lz4", ".tar.lz", ".rar", ".cab", ".iso", ".xar", ".cpio", ".lzh", ".lha", ".arj", ".ace", ".gz", ".bz2", ".xz", ".zst", ".lz4", ".lz", ".001" };
         public static bool Handles(string path) => Exts.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase)); public static string[] OpenExts => Exts;
         static readonly string[] Singles = { ".bz2", ".xz", ".zst", ".lz4", ".lz", ".lzma", ".z" };
-        static bool Single(string p) => Singles.Any(e => p.EndsWith(e, StringComparison.OrdinalIgnoreCase)) && !Path.GetFileNameWithoutExtension(p).EndsWith(".tar", StringComparison.OrdinalIgnoreCase);
+        static bool Single(string p) => Single_(ZipNow.Parts.Plain(p)); static bool Single_(string p) => Singles.Any(e => p.EndsWith(e, StringComparison.OrdinalIgnoreCase)) && !Path.GetFileNameWithoutExtension(p).EndsWith(".tar", StringComparison.OrdinalIgnoreCase);
 
         // ── 이름 ──
         static readonly Encoding Strict = new UTF8Encoding(false, true); static Encoding _kr;
@@ -51,7 +51,7 @@ namespace ZipNow
             List<string> Run(Func<int, string> f, int i) { var l = new List<string>(); for (; File.Exists(Path.Combine(dir, f(i))); i++) l.Add(Path.Combine(dir, f(i))); return l.Count > 0 ? l : one; }
         }
         /// <summary>7z 조각(.001 …)은 이어 붙여야 하므로 여러 권짜리 RAR 만 그대로 넘김</summary>
-        static bool NeedsManaged(List<string> parts) => parts.Count > 1;
+        static bool NeedsManaged(List<string> parts) { if (parts.Count < 2) return false; var h = new byte[4]; try { using var f = File.OpenRead(parts[0]); f.ReadAtLeast(h, 4, false); } catch (IOException) { } return h[0] == 'R' && h[1] == 'a' || h[0] == 0x37 && h[1] == 0x7A; }
 
         static T OnThread<T>(Func<T> f) { if (Labs.On("quiet")) { T r = default; Exception e = null; var t = new Thread(() => { Nix.LowerThread(); try { r = f(); } catch (Exception ex) { e = ex; } }) { IsBackground = true }; t.Start(); t.Join(); if (e != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e); return r; } return f(); }
 
@@ -109,9 +109,9 @@ namespace ZipNow
         }
 
         /// <summary>만들기. ext = .7z · .tar.gz … / level 0(저장) ~ 9</summary>
-        public static OpResult Create(string output, IList<string> inputs, string ext, int level, string password, Prog prog, CancellationToken ct, int fileCount, long totalBytes, Excl excl = null) => OnThread(() =>
+        public static OpResult Create(string output, IList<string> inputs, string ext, Plan plan, string password, Prog prog, CancellationToken ct, int fileCount, long totalBytes, Excl excl = null) => OnThread(() =>
         {
-            var sw = Stopwatch.StartNew(); var res = new OpResult { Output = output }; string part = Disk.Temp(Path.GetFullPath(output)); bool pw = !string.IsNullOrEmpty(password); if (pw && !CanLock(ext)) throw new NotSupportedException(ext == ".7z" ? "암호 걸린 7z 를 만들려면 7-Zip 이 필요합니다 (7zip 또는 p7zip 꾸러미). ZIP 은 그대로 암호를 걸 수 있습니다." : "이 형식은 암호를 걸 수 없습니다. ZIP 을 쓰세요.");
+            int level = plan.Level; var sw = Stopwatch.StartNew(); var res = new OpResult { Output = output }; string part = Disk.Temp(Path.GetFullPath(output)); bool pw = !string.IsNullOrEmpty(password); if (pw && !CanLock(ext)) throw new NotSupportedException(ext == ".7z" ? "암호 걸린 7z 를 만들려면 7-Zip 이 필요합니다 (7zip 또는 p7zip 꾸러미). ZIP 은 그대로 암호를 걸 수 있습니다." : "이 형식은 암호를 걸 수 없습니다. ZIP 을 쓰세요.");
             if (ext == ".7z" && !Lzma) throw new NotSupportedException("7z 를 만들려면 libarchive 나 7-Zip 이 필요합니다 (libarchive13 또는 7zip 꾸러미).");
             if (ext == ".tar.xz" && !Xz) throw new NotSupportedException("tar.xz 를 만들려면 libarchive 나 xz 가 필요합니다 (libarchive13 또는 xz-utils 꾸러미).");
             if (ext is not (".7z" or ".tar" or ".tar.gz" or ".tar.bz2" or ".tar.xz" or ".tar.zst")) throw new NotSupportedException("만들 수 없는 형식입니다: " + ext);
@@ -119,13 +119,14 @@ namespace ZipNow
             try
             {
                 if (ext == ".7z" && (pw || !La.Ok)) SevenZip(part, items, level, password, res, prog, ct);
+                else if (ext == ".7z") Seven7(part, items, plan, res, prog, total, ct);
                 else if (La.Ok && ext is not (".tar" or ".tar.gz" or ".tar.zst"))
                 {
-                    int th = Zip.Threads; var (f, o) = ext switch { ".7z" => (null, level == 0 ? "7zip:compression=store" : "7zip:compression=lzma2,7zip:compression-level=" + level), ".tar.xz" => ("xz", "xz:compression-level=" + level + ",xz:threads=" + th), _ => ("bzip2", "bzip2:compression-level=" + Math.Max(1, level)) };
-                    try { La.Write(part, items, f, o, ext == ".7z", res, Step, ct); } catch (LaException ex) when (done == 0 && ex.Message.Contains("ndefined option")) { La.Write(part, items, f, o.Split(',')[0], ext == ".7z", res, Step, ct); }   // 옛 libarchive 는 threads 를 모름
+                    int th = plan.Lzma; var (f, o) = ext switch { ".tar.xz" => ("xz", "xz:compression-level=" + level + ",xz:threads=" + th), _ => ("bzip2", "bzip2:compression-level=" + Math.Max(1, level)) };
+                    try { La.Write(part, items, f, o, false, res, Step, ct); } catch (LaException ex) when (done == 0 && ex.Message.Contains("ndefined option")) { La.Write(part, items, f, o.Split(',')[0], false, res, Step, ct); }   // 옛 libarchive 는 threads 를 모름
                 }
                 else if (ext == ".tar.xz") XzPipe(part, items, level, res, Step, ct);
-                else Managed.Write(part, items, ext, level, res, Step, ct);
+                else Managed.Write(part, items, ext, plan, res, Step, ct);
                 // 넣은 원본 적어 두기 (원본을 치우기 전에 견줌): 그사이 바뀌었거나 오류가 난 것은 빼고
                 res.Packed = new(StringComparer.Ordinal); foreach (var i in items) if (i.Link != null) res.Packed[i.Full] = new(i.St.Size, i.St.Time); else if (i.St.IsReg && Nix.Stat(i.Full, true) is { } now && now.Size == i.St.Size && now.Time == i.St.Time && !res.Errors.Any(x => x.StartsWith(i.Full, StringComparison.Ordinal))) res.Packed[i.Full] = new(i.St.Size, i.St.Time);
                 if (File.Exists(output)) { var t = Archive.Extract(Archive.Open(part, password), null, null, Conflict.Skip, null, ct, true); if (t.Errors.Count > 0 || t.Files != res.Files) throw new IOException(I18n.F("만든 압축 파일을 다시 읽어 보니 문제가 있어, 있던 파일을 그대로 두었습니다: {0}", t.Errors.FirstOrDefault() ?? "")); }
@@ -134,6 +135,17 @@ namespace ZipNow
             catch { try { File.Delete(part); } catch (IOException) { } throw; }
             res.Time = sw.Elapsed; return res;
         });
+
+        /// <summary>7z 를 여러 코어로 (../src/Seven.cs). 링크는 링크로, 권한도 함께</summary>
+        static void Seven7(string part, List<Zip.Src> items, Plan plan, OpResult res, Prog prog, long total, CancellationToken ct)
+        {
+            long at = 0; string now = ""; void Half(long k) { long v = Interlocked.Add(ref at, k); prog?.Invoke(Math.Min(v / 2, total), total, now); } var list = items.Select(i => new SevenItem { Name = i.Rel, Full = i.Full, Dir = i.St.IsDir, Time = i.St.Time, Size = i.St.Size, Data = i.Link == null ? null : Encoding.UTF8.GetBytes(i.Link), Attr = (i.St.IsDir ? 0x10u : 0x20u) | 0x8000u | i.St.Mode << 16 }).ToList(); int lv = plan.Level;
+            Lzma2.Write(part, list, lv, lv == 0 ? 1 : plan.Lzma, plan.Seg, (x, to) =>
+            {
+                now = x.Name; if (x.Data != null) { to(x.Data, x.Data.Length); res.Files++; return true; } FileStream f; try { f = new FileStream(x.Full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { res.Errors.Add(x.Full + ": " + Nix.Say(ex)); res.Skipped++; return false; }
+                using (f) { var b = new byte[1 << 20]; int n; long got = 0; while (true) { ct.ThrowIfCancellationRequested(); try { n = f.Read(b, 0, b.Length); } catch (IOException ex) { res.Errors.Add(x.Full + ": " + Nix.Say(ex)); break; } if (n == 0) break; to(b, n); got += n; Half(lv == 0 ? n * 2L : n); } if (got < x.Size) res.Errors.Add(x.Full + ": 압축하는 동안 파일이 줄어들었습니다"); res.Files++; res.Bytes += got; } return true;
+            }, lv == 0 ? null : n => Half(n), ct);
+        }
 
         /// <summary>7-Zip 명령으로 (암호는 표준 입력으로 넘겨 프로세스 목록에 보이지 않게)</summary>
         static void SevenZip(string part, List<Zip.Src> items, int level, string password, OpResult res, Prog prog, CancellationToken ct)

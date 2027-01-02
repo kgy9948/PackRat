@@ -116,6 +116,7 @@ fun baseName(name: String): String {
 }
 
 fun displayName(ctx: Context, uri: Uri): Pair<String, Long> {
+    Joined.of(uri)?.let { return it.name to Joined.size(ctx, it) }
     // 파일 탐색기(모든 파일 접근)에서 온 file:// 은 파일에서 바로
     if (uri.scheme == "file") uri.path?.let { val f = File(it); return f.name to (if (f.isFile) f.length() else -1L) }
     var name: String? = null; var size = -1L
@@ -142,9 +143,9 @@ private fun readHead(i: InputStream, n: Int): ByteArray {
 }
 
 fun detect(ctx: Context, uri: Uri, name: String): Fmt {
-    val head = ctx.contentResolver.openInputStream(uri)!!.use { readHead(it, 512) }
+    val head = openIn(ctx, uri).use { readHead(it, 512) }
     fun inner(kind: Fmt, tar: Fmt): Fmt = runCatching {
-        ctx.contentResolver.openInputStream(uri)!!.use { raw ->
+        openIn(ctx, uri).use { raw ->
             val h = readHead(decompress(kind, BufferedInputStream(raw)), 512)
             if (h.size >= 263 && TarArchiveInputStream.matches(h, h.size)) tar else kind
         }
@@ -178,12 +179,33 @@ internal fun memKiB() = (Runtime.getRuntime().maxMemory() / 1024 * 3 / 4).coerce
 
 /* ───────────── 임의 접근 (ZIP · 7z · RAR) ───────────── */
 
+/** 파일 하나가 아닌 것을 파일처럼 열기: 나뉜 압축 파일(조각들) · 압축 파일 안의 압축 파일(메모리) */
+internal object Joined {
+    class Set(val name: String, val parts: List<Uri>, val zip: Boolean, val bytes: ByteArray?)
+    private val sets = java.util.concurrent.ConcurrentHashMap<String, Set>(); private val n = java.util.concurrent.atomic.AtomicInteger()
+    fun of(u: Uri) = if (u.scheme == "zn-joined") sets[u.toString()] else null
+    fun put(s: Set): Uri { val u = Uri.parse("zn-joined://x/" + n.incrementAndGet()); sets[u.toString()] = s; return u }
+    fun drop(u: Uri) { sets.remove(u.toString()) }
+    fun size(ctx: Context, s: Set) = s.bytes?.size?.toLong() ?: s.parts.sumOf { displayName(ctx, it).second }
+    fun seek(ctx: Context, s: Set): Seek {
+        if (s.bytes != null) return Seek(org.apache.commons.compress.utils.SeekableInMemoryByteChannel(s.bytes), emptyList(), null)
+        val l = s.parts.map { openSeek(ctx, it, null) }; val ch = l.map { it.ch }.toTypedArray()
+        return Seek(if (s.zip) org.apache.commons.compress.archivers.zip.ZipSplitReadOnlySeekableByteChannel.forOrderedSeekableByteChannels(*ch) else org.apache.commons.compress.utils.MultiReadOnlySeekableByteChannel.forSeekableByteChannels(*ch), l, null)
+    }
+}
+/** 내용을 차례로 읽기 (나뉜 것 · 메모리에 든 것도) */
+internal fun openIn(ctx: Context, uri: Uri): InputStream {
+    val s = Joined.of(uri) ?: return ctx.contentResolver.openInputStream(uri) ?: throw IOException(uri.lastPathSegment); s.bytes?.let { return java.io.ByteArrayInputStream(it) }
+    return java.io.SequenceInputStream(java.util.Collections.enumeration(s.parts.map { u -> object : InputStream() { val i by lazy { ctx.contentResolver.openInputStream(u)!! }; override fun read() = i.read(); override fun read(b: ByteArray, o: Int, l: Int) = i.read(b, o, l); override fun close() = i.close() } as InputStream }))
+}
+
 /** 고른 파일을 앞뒤로 오가며 읽기. 진짜 파일이면 그대로, 파이프 · 클라우드면 임시 파일로 복사 */
 class Seek(val ch: SeekableByteChannel, private val closers: List<Closeable>, private val temp: File?) : Closeable {
     override fun close() { closers.forEach { runCatching { it.close() } }; temp?.delete() }
 }
 
 fun openSeek(ctx: Context, uri: Uri, prog: Prog?): Seek {
+    Joined.of(uri)?.let { return Joined.seek(ctx, it) }
     try {
         val pfd = ctx.contentResolver.openFileDescriptor(uri, "r")
         if (pfd != null) {
@@ -350,7 +372,7 @@ fun list(ctx: Context, uri: Uri, password: String?, prog: Prog): ArchiveInfo {
         Fmt.GZ, Fmt.XZ, Fmt.BZ2 -> out += Entry(cleanPath(singleName(name)) ?: "file", false, -1, size, 0, false)
         Fmt.TAR, Fmt.TGZ, Fmt.TXZ, Fmt.TBZ2 -> {
             prog.total = size; prog.phase = t("목록 읽는 중", "Reading the list")
-            ctx.contentResolver.openInputStream(uri)!!.use { raw ->
+            openIn(ctx, uri).use { raw ->
                 val dec = decompress(fmt, BufferedInputStream(CountIn(raw, prog), 1 shl 16))
                 val tin = TarArchiveInputStream(dec, "UTF-8")
                 try {
@@ -452,7 +474,7 @@ suspend fun read(ctx: Context, info: ArchiveInfo, password: String?, want: (Entr
         }
         Fmt.GZ, Fmt.XZ, Fmt.BZ2, Fmt.TAR, Fmt.TGZ, Fmt.TXZ, Fmt.TBZ2 -> {
             prog.countOut = false; prog.total = info.size
-            ctx.contentResolver.openInputStream(info.uri)!!.use { raw ->
+            openIn(ctx, info.uri).use { raw ->
                 val dec = decompress(info.fmt, BufferedInputStream(CountIn(raw, prog), 1 shl 16))
                 if (info.fmt == Fmt.GZ || info.fmt == Fmt.XZ || info.fmt == Fmt.BZ2) {
                     val e = info.entries.first()

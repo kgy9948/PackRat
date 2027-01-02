@@ -14,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Scr { HOME, COMPRESS, ARCHIVE, SETTINGS, FILES, SETUP, SEARCH, SYNC, RENAME, VIEW, CLEAN, TRASH }
+enum class Scr { HOME, COMPRESS, ARCHIVE, SETTINGS, FILES, SETUP, SEARCH, SYNC, RENAME, VIEW, CLEAN, TRASH, CHECK }
 
 /** 암호 묻기 */
 class PwAsk(val wrong: Boolean, val onOk: (String) -> Unit)
@@ -32,7 +32,9 @@ object Ui {
     // 압축 화면
     val picks = mutableStateListOf<Pick>()
     var fmt by mutableStateOf(Fmt.ZIP)
-    var level by mutableStateOf(1)
+    /** 세기와, 직접 골랐을 때의 단계(1~9) */
+    var preset by mutableStateOf(Preset.AUTO)
+    var level by mutableStateOf(6)
     var password by mutableStateOf("")
     var outName by mutableStateOf("")
     /** 커맨더에서 왔으면 그 폴더와 받는 창의 폴더 (압축 파일을 '여기에 저장') */
@@ -52,7 +54,7 @@ object Ui {
     fun newCompress(items: List<Pick>, from: VPath? = null, there: VPath? = null) {
         picks.clear(); picks.addAll(items)
         saveHere = from; saveThere = there?.takeIf { it.key != from?.key && Places.canAsk(it) }; saveTo = if (from != null) "here" else "pick"
-        fmt = Prefs.format; level = Prefs.level; password = ""
+        fmt = Prefs.format; preset = Prefs.preset; level = Prefs.ownLevel; password = ""
         outName = if (items.isEmpty()) "" else defaultArchiveName(items)
         go(Scr.COMPRESS)
     }
@@ -149,11 +151,11 @@ fun startTest(ctx: Context, info: ArchiveInfo, password: String? = null) {
 }
 
 fun startCompress(ctx: Context, out: Uri) {
-    val picks = Ui.picks.toList(); val fmt = Ui.fmt; val level = Ui.level
+    val picks = Ui.picks.toList(); val fmt = Ui.fmt; val plan = Presets.of(Ui.preset, Ui.level)
     val pw = Ui.password.takeIf { fmt == Fmt.ZIP && it.isNotEmpty() }
     Work.start(ctx, t("압축하는 중", "Compressing")) { p ->
         val name = displayName(ctx, out).first
-        val r = compress(ctx, picks, fmt, level, pw, out, name, p)
+        val r = compress(ctx, picks, fmt, plan, pw, out, name, p)
         withContext(Dispatchers.Main) {
             Prefs.addRecent(ctx, out, name, true)
             if (Ui.saveTo == "here" && Ui.saveHere != null) Cmd.pane.reveal = name
@@ -178,7 +180,7 @@ fun convert(ctx: Context, box: VPath, fmt: Fmt, password: String? = null) {
             val out = createIn(at, outName)
             val picks = tmp.listFiles().orEmpty().map { f -> Pick(Uri.fromFile(f), f.name, f.isDirectory, if (f.isDirectory) -1 else f.length()) }
             p.phase = t("압축하는 중", "Compressing"); p.bytes.set(0)
-            val r = compress(ctx, picks, fmt, 1, null, out, outName, p)
+            val r = compress(ctx, picks, fmt, Presets.of(Prefs.preset, Prefs.ownLevel), null, out, outName, p)
             withContext(Dispatchers.Main) { Cmd.tick++; Cmd.panes.forEach { it.sel = emptySet() } }
             Outcome(r.ok, if (r.ok) t("변환 완료", "Converted") else r.title, "'${box.name}' → '$outName'", r.errors)
         } catch (e: NeedPassword) { pwOutcome(e) { pw -> convert(ctx, box, fmt, pw) } }

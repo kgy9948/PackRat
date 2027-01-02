@@ -56,7 +56,7 @@ internal fun ProgressDialog() {
             Text(sizeText(Work.done) + (if (Work.total > 0) " / " + sizeText(Work.total) else "") + (if (f != null) "  ·  ${(f * 100).toInt()}%" else ""), fontSize = 13.sp, color = p.text, modifier = Modifier.weight(1f))
             if (Work.speed > 0) Text(sizeText(Work.speed) + "/s", fontSize = 13.sp, color = p.sub)
         }
-        SheetButtons { QuietButton(t("취소", "Cancel"), danger = true) { Work.cancel() } }
+        SheetButtons { if (Work.pausable) SubButton(if (Work.paused) t("계속", "Resume") else t("잠깐 멈춤", "Pause")) { Work.pause(!Work.paused) }; QuietButton(t("취소", "Cancel"), danger = true) { Work.cancel() } }
     }
 }
 

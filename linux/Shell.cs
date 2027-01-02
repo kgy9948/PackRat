@@ -17,7 +17,7 @@ namespace ZipNow
         {
             var l = new List<FmItem>
             {
-                new() { Id = "compress", Text = "PackRat 으로 압축", Args = new[] { "--compress" } }, new() { Id = "smart", Text = "알아서 압축 해제", Args = new[] { "--extract-smart" }, Only = true }, new() { Id = "here", Text = "압축 해제 (여기에)", Args = new[] { "--extract-here" }, Only = true }, new() { Id = "folder", Text = "파일 이름 폴더로 압축 해제", Args = new[] { "--extract-folder" }, Only = true },
+                new() { Id = "compress", Text = "PackRat 으로 압축", Args = new[] { "--compress" } }, new() { Id = "compressask", Text = "PackRat 으로 압축… (세기 고르기)", Args = new[] { "--compress-ask" }, Main = false }, new() { Id = "test", Text = "PackRat 으로 검사", Args = new[] { "--test" }, Only = true }, new() { Id = "smart", Text = "알아서 압축 해제", Args = new[] { "--extract-smart" }, Only = true }, new() { Id = "here", Text = "압축 해제 (여기에)", Args = new[] { "--extract-here" }, Only = true }, new() { Id = "folder", Text = "파일 이름 폴더로 압축 해제", Args = new[] { "--extract-folder" }, Only = true },
                 new() { Id = "smartdel", Text = "알아서 압축 해제 후 삭제", Args = new[] { "--extract-smart-del" }, Only = true, Main = false },
             };
             foreach (var (ext, name) in Tar.Formats()) l.Add(new FmItem { Id = "to" + ext.Replace(".", ""), Text = I18n.F("{0} 로 바꾸기", name), Args = new[] { "--convert-" + ext.TrimStart('.') }, Only = true, Main = false }); return l;

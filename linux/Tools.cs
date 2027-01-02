@@ -16,7 +16,7 @@ namespace ZipNow
     {
         static Prog Say(Action<double, string> pr) { long last = 0; return (d, t, cur) => { long n = Environment.TickCount64; if (n - Interlocked.Read(ref last) < 80) return; Interlocked.Exchange(ref last, n); pr(t > 0 ? Math.Min(1, d / (double)t) : -1, Look.Show(cur, 90)); }; }
         /// <summary>진행 창과 함께. 취소 · 실패(알림은 이미 함) = false</summary>
-        static async Task<bool> Work(Visual owner, string title, Action<Prog, CancellationToken> f) { Interlocked.Increment(ref Ops.Busy); try { return await Dialogs.Progress(owner, title, async (pr, ct) => await Task.Run(() => f(Say(pr), ct))); } finally { Interlocked.Decrement(ref Ops.Busy); } }
+        internal static async Task<bool> Work(Visual owner, string title, Action<Prog, CancellationToken> f) { Interlocked.Increment(ref Ops.Busy); try { return await Dialogs.Progress(owner, title, async (pr, ct) => await Task.Run(() => f(Say(pr), ct))); } finally { Interlocked.Decrement(ref Ops.Busy); } }
 
         // ── 나눠 두기 ──
         public static async Task Split(Visual owner, string file)
@@ -76,7 +76,7 @@ namespace ZipNow
         static string When(DiffRow x) { string D(DateTime d) => d == default ? "–" : d.ToString("yy-MM-dd HH:mm"); return x.SizeA < 0 ? D(x.TimeB) : x.SizeB < 0 || x.Kind == DiffKind.Same ? D(x.TimeA) : x.TimeA > x.TimeB ? I18n.T("왼쪽이 새것") : x.TimeB > x.TimeA ? I18n.T("오른쪽이 새것") : D(x.TimeA); }
 
         // ── 미리 재 보기 ──
-        public static async Task<string> GuessUi(Visual owner, IList<string> paths, int level) { Guess.Result r = null; return await Work(owner, I18n.T("미리 재 보기"), (p, ct) => r = Guess.Run(paths, level, Excl.Parse(Ops.ExcludeText), (d, n) => p((long)(d * 1000), 1000, I18n.F("{0} (으)로 압축해 보는 중…", n)), ct)) && r != null ? await Pick(owner, r) : null; }
+        public static async Task<string> GuessUi(Visual owner, IList<string> paths, Plan level) { Guess.Result r = null; return await Work(owner, I18n.T("미리 재 보기"), (p, ct) => r = Guess.Run(paths, level, Excl.Parse(Ops.ExcludeText), (d, n) => p((long)(d * 1000), 1000, I18n.F("{0} (으)로 압축해 보는 중…", n)), ct)) && r != null ? await Pick(owner, r) : null; }
         internal static async Task<string> Pick(Visual owner, Guess.Result r)
         {
             if (r.Rows.Count == 0) { await Dialogs.Info(owner, "압축할 내용이 없습니다."); return null; } var checks = new List<(TCheck c, string ext)>(); long min = r.Rows.Min(x => x.Size); string cur = Kit.Get("format", ".zip");
